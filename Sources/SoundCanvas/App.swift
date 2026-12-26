@@ -50,6 +50,9 @@ struct DiaryView: View {
     @State private var raw = false
     @State private var confirm = false
     @State private var sheet: DocumentSheet?
+    @State private var editing: DocumentSheet?
+    @State private var draft = ""
+    @FocusState private var editorFocused: Bool
     @State private var copied = false
     private let mint = Color(red: 0.39, green: 0.94, blue: 0.81)
 
@@ -85,7 +88,7 @@ struct DiaryView: View {
             }
             .padding(20).frame(width: 255)
             .background(Color(white: 0.085))
-            .disabled(recorder.state != .idle)
+            .disabled(recorder.state != .idle || editing != nil)
             VStack(alignment: .leading, spacing: 20) {
                 HStack {
                     Text(recorder.selected?.started ?? "今天的记录").font(.title3.bold())
@@ -122,8 +125,24 @@ struct DiaryView: View {
                             }
                         }
                     }
-                }.controlSize(.large).disabled(recorder.state == .requesting || recorder.state == .transcribing || recorder.state == .correcting)
-                if recorder.state == .idle, let entry = recorder.selected, entry.status != "audio" {
+                }.controlSize(.large).disabled(editing != nil || recorder.state == .requesting || recorder.state == .transcribing || recorder.state == .correcting)
+                if let editing {
+                    HStack {
+                        Button("保存", systemImage: "checkmark") {
+                            do {
+                                try editing.entry.revise(draft, basedOn: editing.base)
+                                recorder.refresh(editing.entry.id)
+                                endEditing()
+                            } catch { recorder.message = error.localizedDescription }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(mint)
+                        .keyboardShortcut("s", modifiers: .command)
+                        .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Button("取消") { endEditing() }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else if recorder.state == .idle, let entry = recorder.selected, entry.status != "audio" {
                     HStack {
                         Button(copied ? "已复制" : "复制", systemImage: "doc.on.doc") {
                             do {
@@ -145,22 +164,30 @@ struct DiaryView: View {
                 if !recorder.message.isEmpty {
                     Text(recorder.message).foregroundStyle(.orange).textSelection(.enabled)
                 }
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        if recorder.state == .recording || recorder.state == .paused || recorder.state == .transcribing {
-                            Text(recorder.transcript.isEmpty ? (recorder.state == .paused ? "已暂停" : "等待语音…") : recorder.transcript)
-                                .font(.body).lineSpacing(7).textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Color.clear.frame(height: 1).id("end")
-                        } else if let entry = recorder.selected, entry.status != "audio" {
-                            Text((try? entry.read(raw: raw)) ?? "无法打开稿件")
-                                .font(.body).lineSpacing(7).textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        } else if recorder.state == .idle {
-                            Text("开始说话后，文字会在这里实时更新。").foregroundStyle(.secondary)
+                if editing != nil {
+                    TextEditor(text: $draft)
+                        .font(.body).lineSpacing(7)
+                        .scrollContentBackground(.hidden)
+                        .focused($editorFocused)
+                        .onAppear { editorFocused = true }
+                } else {
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            if recorder.state == .recording || recorder.state == .paused || recorder.state == .transcribing {
+                                Text(recorder.transcript.isEmpty ? (recorder.state == .paused ? "已暂停" : "等待语音…") : recorder.transcript)
+                                    .font(.body).lineSpacing(7).textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Color.clear.frame(height: 1).id("end")
+                            } else if let entry = recorder.selected, entry.status != "audio" {
+                                Text((try? entry.read(raw: raw)) ?? "无法打开稿件")
+                                    .font(.body).lineSpacing(7).textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            } else if recorder.state == .idle {
+                                Text("开始说话后，文字会在这里实时更新。").foregroundStyle(.secondary)
+                            }
                         }
+                        .onChange(of: recorder.transcript) { proxy.scrollTo("end", anchor: .bottom) }
                     }
-                    .onChange(of: recorder.transcript) { proxy.scrollTo("end", anchor: .bottom) }
                 }
             }
             .padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -188,12 +215,25 @@ struct DiaryView: View {
         do {
             let versions = try entry.revisions()
             guard let base = versions.last else { return }
-            sheet = DocumentSheet(entry: entry, versions: versions, base: base,
-                                  text: try base.read(), history: history)
+            let document = DocumentSheet(entry: entry, versions: versions, base: base, text: try base.read())
+            if history { sheet = document }
+            else {
+                draft = document.text
+                recorder.message = ""
+                copied = false
+                editing = document
+            }
         } catch { recorder.message = error.localizedDescription }
     }
 
+    private func endEditing() {
+        editing = nil
+        draft = ""
+        recorder.message = ""
+    }
+
     var status: String {
+        if editing != nil { return "编辑中" }
         switch recorder.state {
         case .idle: return "本地转录"
         case .requesting: return "等待麦克风权限"
