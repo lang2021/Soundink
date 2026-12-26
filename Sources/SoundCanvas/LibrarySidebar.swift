@@ -60,6 +60,9 @@ struct LibrarySidebar: View {
     let generation: Int
     let enter: (String) -> Void
     let copyPath: (Entry) -> Void
+    @AppStorage("scratchSidebar") private var scratch = true
+    @State private var previews: [String: JournalPreview] = [:]
+    @State private var failed = false
     @State private var cursor: String?
     @FocusState private var listFocused: Bool
     let entries: [Entry]
@@ -99,6 +102,7 @@ struct LibrarySidebar: View {
         if !library.query.isEmpty { library.query = "" }
         else { library.close() }
         if library.showing { library.open() }
+        else if scratch { library.listFocus += 1 }
         else { listFocused = true }
     }
 
@@ -106,81 +110,15 @@ struct LibrarySidebar: View {
         let visible = rows
         VStack(spacing: 0) {
             Color.clear.frame(height: 40)
-            HStack(spacing: 6) {
-                Text("日记").font(.system(size: 16, weight: .semibold))
-                Text("\(visible.count)").monospacedDigit().font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(ink.secondary).padding(.horizontal, 5).padding(.vertical, 2)
-                    .background(ink.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 4))
-                Spacer()
-                ToolButton("搜索全部日记 ⇧⌘F", "magnifyingglass") {
-                    if library.showing { library.close() } else { library.open() }
-                }.disabled(locked)
-                ToolButton("新建录音", "plus", action: start).disabled(locked)
+            if scratch {
+                scratchPanel(visible)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                nativePanel(visible)
             }
-            .padding(.leading, 16).padding(.trailing, 10).frame(height: 40)
-            if library.showing {
-                HStack(spacing: 4) {
-                    QueryField(hint: "搜索日期、标题或正文", value: $library.query, focus: library.focus,
-                               submit: { _ in openResult(fromField: true) }, escape: escape,
-                               move: { navigate($0, fromField: true) })
-                    ToolButton("清空或退出搜索", "xmark.circle.fill", action: escape)
-                        .foregroundStyle(ink.secondary)
-                }
-                .padding(.leading, 9).padding(.trailing, 2)
-                .background(ink.text.opacity(0.055), in: RoundedRectangle(cornerRadius: 6))
-                .padding(.horizontal, 10).padding(.bottom, 9)
-            }
-            ink.rule
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        if visible.isEmpty && !library.query.isEmpty {
-                            Text(library.searching ? "正在搜索…" : "没有匹配的日记")
-                                .font(.callout).foregroundStyle(ink.secondary).padding(.top, 24)
-                        }
-                        ForEach(visible) { entry in
-                            let pinned = library.pinned.contains(entry.id)
-                            LibraryRow(entry: entry, ink: ink, selected: selected == entry.id,
-                                       active: selected == entry.id ? active : nil,
-                                       locked: locked, pinned: pinned, generation: generation,
-                                       focused: listFocused && (cursor ?? selected) == entry.id) { id in
-                                cursor = id
-                                listFocused = true
-                                select(id)
-                            }
-                            .contextMenu {
-                                if !locked {
-                                    Button(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash" : "pin") {
-                                        library.toggle(entry.id)
-                                    }
-                                    if entry.current != nil {
-                                        Button("复制文件路径", systemImage: "doc.on.doc") { copyPath(entry) }
-                                    }
-                                }
-                            }
-                            .id(entry.id)
-                        }
-                    }
-                    .padding(6)
-                }
-                .scrollIndicators(.hidden)
-                .focusable(!locked).focused($listFocused).focusEffectDisabled()
-                .onKeyPress(.upArrow) { navigate(-1); return .handled }
-                .onKeyPress(.downArrow) { navigate(1); return .handled }
-                .onKeyPress(.return) { openResult(); return .handled }
-                .onKeyPress(.escape) { escape(); return .handled }
-                .onChange(of: cursor) { if let cursor { proxy.scrollTo(cursor) } }
-                .onChange(of: library.listFocus) {
-                    cursor = selected
-                    listFocused = true
-                    if let selected { proxy.scrollTo(selected) }
-                }
-                .onChange(of: selected) { _, id in
-                    if let id { proxy.scrollTo(id) }
-                }
-                .onAppear {
-                    if let selected { proxy.scrollTo(selected) }
-                }
+            if failed {
+                Text("侧栏加载失败，已切回原生版").font(.caption)
+                    .foregroundStyle(ink.secondary).padding(6)
             }
             ink.rule
             HStack(spacing: 6) {
@@ -190,6 +128,8 @@ struct LibrarySidebar: View {
                 .help("在访达中打开日记文件夹")
                 Spacer()
                 Menu {
+                    Toggle("使用 Scratch 侧栏", isOn: $scratch)
+                    Divider()
                     Picker("外观", selection: $theme) {
                         ForEach(PaperTheme.allCases, id: \.self) { Text($0.rawValue) }
                     }
@@ -198,13 +138,14 @@ struct LibrarySidebar: View {
                         .frame(width: 28, height: 28)
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("外观").help("外观 · " + theme.rawValue)
+                .accessibilityLabel("外观").help("侧栏与外观 · " + theme.rawValue)
             }
             .buttonStyle(.plain).foregroundStyle(ink.secondary)
             .padding(.leading, 16).padding(.trailing, 10).frame(height: 43)
         }
         .foregroundStyle(ink.text)
         .background(ink.sidebar)
+        .onChange(of: scratch) { if scratch { failed = false } }
         .onChange(of: library.focus) { listFocused = false }
         .task(id: Request(query: library.query, generation: generation, urls: entries.map { $0.current ?? $0.audio })) {
             let query = library.query
@@ -216,6 +157,135 @@ struct LibrarySidebar: View {
             library.hits = matches
             library.searching = false
             cursor = nil
+        }
+    }
+
+    private func scratchPanel(_ visible: [Entry]) -> some View {
+        let items = visible.map { entry in
+            let preview = previews[entry.id]
+            return SidebarState.Row(id: entry.id, title: preview?.title ?? entry.started,
+                                    detail: preview?.detail ?? "", time: entry.shortTime,
+                                    pinned: library.pinned.contains(entry.id))
+        }
+        let state = SidebarState(rows: items, selected: selected, active: active, dark: ink.dark,
+                                 locked: locked, showing: library.showing, query: library.query,
+                                 searching: library.searching, focus: library.focus, listFocus: library.listFocus)
+        return ScratchSidebar(state: state, perform: handle) {
+            failed = true
+            scratch = false
+        }
+        .task(id: Request(query: "", generation: generation, urls: entries.map { $0.current ?? $0.audio })) {
+            let updated = await Self.loadPreviews(entries)
+            if !Task.isCancelled { previews = updated }
+        }
+    }
+
+    private nonisolated static func loadPreviews(_ entries: [Entry]) async -> [String: JournalPreview] {
+        var previews = [String: JournalPreview]()
+        for entry in entries {
+            if Task.isCancelled { break }
+            previews[entry.id] = JournalPreview(entry)
+        }
+        return previews
+    }
+
+    private func handle(_ action: SidebarState.Action, _ value: String) {
+        guard !locked else { return }
+        switch action {
+        case .search:
+            if library.showing { library.close() } else { library.open() }
+        case .escape:
+            escape()
+        case .query:
+            guard library.showing, library.query != value else { return }
+            library.searching = !value.isEmpty
+            library.query = value
+        case .start: start()
+        case .enter: enter(value)
+        case .select: select(value)
+        case .menu:
+            guard let entry = entries.first(where: { $0.id == value }) else { return }
+            SidebarMenu(pin: { library.toggle(value) }, copy: { copyPath(entry) })
+                .show(pinned: library.pinned.contains(value), canCopy: entry.current != nil)
+        }
+    }
+
+    @ViewBuilder private func nativePanel(_ visible: [Entry]) -> some View {
+        HStack(spacing: 6) {
+            Text("日记").font(.system(size: 16, weight: .semibold))
+            Text("\(visible.count)").monospacedDigit().font(.system(size: 12, weight: .medium))
+                .foregroundStyle(ink.secondary).padding(.horizontal, 5).padding(.vertical, 2)
+                .background(ink.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 4))
+            Spacer()
+            ToolButton("搜索全部日记 ⇧⌘F", "magnifyingglass") {
+                if library.showing { library.close() } else { library.open() }
+            }.disabled(locked)
+            ToolButton("新建录音", "plus", action: start).disabled(locked)
+        }
+        .padding(.leading, 16).padding(.trailing, 10).frame(height: 40)
+        if library.showing {
+            HStack(spacing: 4) {
+                QueryField(hint: "搜索日期、标题或正文", value: $library.query, focus: library.focus,
+                           submit: { _ in openResult(fromField: true) }, escape: escape,
+                           move: { navigate($0, fromField: true) })
+                ToolButton("清空或退出搜索", "xmark.circle.fill", action: escape)
+                    .foregroundStyle(ink.secondary)
+            }
+            .padding(.leading, 9).padding(.trailing, 2)
+            .background(ink.text.opacity(0.055), in: RoundedRectangle(cornerRadius: 6))
+            .padding(.horizontal, 10).padding(.bottom, 9)
+        }
+        ink.rule
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    if visible.isEmpty && !library.query.isEmpty {
+                        Text(library.searching ? "正在搜索…" : "没有匹配的日记")
+                            .font(.callout).foregroundStyle(ink.secondary).padding(.top, 24)
+                    }
+                    ForEach(visible) { entry in
+                        let pinned = library.pinned.contains(entry.id)
+                        LibraryRow(entry: entry, ink: ink, selected: selected == entry.id,
+                                   active: selected == entry.id ? active : nil,
+                                   locked: locked, pinned: pinned, generation: generation,
+                                   focused: listFocused && (cursor ?? selected) == entry.id) { id in
+                            cursor = id
+                            listFocused = true
+                            select(id)
+                        }
+                        .contextMenu {
+                            if !locked {
+                                Button(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash" : "pin") {
+                                    library.toggle(entry.id)
+                                }
+                                if entry.current != nil {
+                                    Button("复制文件路径", systemImage: "doc.on.doc") { copyPath(entry) }
+                                }
+                            }
+                        }
+                        .id(entry.id)
+                    }
+                }
+                .padding(6)
+            }
+            .scrollIndicators(.hidden)
+            .focusable(!locked).focused($listFocused).focusEffectDisabled()
+            .onKeyPress(.upArrow) { navigate(-1); return .handled }
+            .onKeyPress(.downArrow) { navigate(1); return .handled }
+            .onKeyPress(.return) { openResult(); return .handled }
+            .onKeyPress(.escape) { escape(); return .handled }
+            .onChange(of: cursor) { if let cursor { proxy.scrollTo(cursor) } }
+            .onChange(of: library.listFocus) {
+                cursor = selected
+                listFocused = true
+                if let selected { proxy.scrollTo(selected) }
+            }
+            .onChange(of: selected) { _, id in
+                if let id { proxy.scrollTo(id) }
+            }
+            .onAppear {
+                if let selected { proxy.scrollTo(selected) }
+            }
         }
     }
 }

@@ -12,6 +12,7 @@ struct DiaryView: View {
     @State private var sheet: DocumentSheet?
     @State private var confirm = false
     @State private var copied = false
+    @State private var focusBody: String?
 
     init(recorder: Recorder) {
         self.recorder = recorder
@@ -234,6 +235,12 @@ struct DiaryView: View {
             if editor.page != nil {
                 ManuscriptView(editor: editor, find: find, back: { perform(.list) }, ink: NSColor(ink.text))
                     .id(entry.id)
+                    .task(id: focusBody) {
+                        guard !Task.isCancelled, focusBody == entry.id,
+                              recorder.selected?.id == entry.id else { return }
+                        (find.textView as? ManuscriptTextView)?.requestFocus()
+                        focusBody = nil
+                    }
                     .frame(maxWidth: 720)
                     .padding(.horizontal, 32)
             } else {
@@ -289,11 +296,7 @@ struct DiaryView: View {
 
     private func enter(_ id: String) {
         recorder.select(id)
-        guard recorder.selected?.id == id else { return }
-        DispatchQueue.main.async {
-            guard let view = find.textView else { return }
-            view.window?.makeFirstResponder(view)
-        }
+        if recorder.selected?.id == id, editor.page != nil { focusBody = id }
     }
 
     private func perform(_ action: DiaryAction) {

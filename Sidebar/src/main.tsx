@@ -1,0 +1,149 @@
+import "./sidebar.css";
+import { memo, useLayoutEffect, useRef, type KeyboardEvent } from "react";
+import { createRoot } from "react-dom/client";
+import { IconButton, Input, ListItem, ToolbarButton, TooltipProvider } from "./components/ui";
+import { PlusIcon, SearchIcon, XIcon } from "./components/icons";
+import { mod, shift, shortcut } from "./lib/platform";
+
+type Row = { id: string; title: string; time: string; detail: string; pinned: boolean };
+type State = {
+  rows: Row[];
+  selected?: string;
+  active?: string;
+  dark: boolean;
+  locked: boolean;
+  showing: boolean;
+  query: string;
+  searching: boolean;
+  focus: number;
+  listFocus: number;
+  epoch: number;
+};
+type Action = "start" | "search" | "query" | "escape" | "select" | "enter" | "menu";
+
+declare global {
+  interface Window {
+    webkit: { messageHandlers: { sidebar: { postMessage: (message: object) => void } } };
+    renderSidebar: (state: State, updateRows: boolean) => void;
+  }
+}
+
+const CachedItem = memo(ListItem);
+const post = (message: object) => window.webkit.messageHandlers.sidebar.postMessage(message);
+
+function Sidebar({ state }: { state: State }) {
+  const list = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const composing = useRef(false);
+  const selectedIndex = state.rows.findIndex(row => row.id === state.selected);
+  const send = (action: Action, value = "") => {
+    if (!state.locked) post({ action, value, epoch: state.epoch });
+  };
+  const buttonAt = (i: number) => list.current?.children[i]?.querySelector<HTMLElement>("[role=button]");
+  function focusRow(i: number) {
+    const button = buttonAt(i);
+    (button || list.current)?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: "nearest" });
+  }
+
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle("dark", state.dark);
+  }, [state.dark]);
+  useLayoutEffect(() => {
+    if (state.showing && field.current) {
+      field.current.value = state.query;
+      field.current.focus();
+    }
+  }, [state.showing, state.focus]);
+  const lastFocus = useRef(state.listFocus);
+  useLayoutEffect(() => {
+    if (state.listFocus !== lastFocus.current) focusRow(selectedIndex);
+    lastFocus.current = state.listFocus;
+  }, [state.listFocus]);
+  useLayoutEffect(() => {
+    buttonAt(selectedIndex)?.scrollIntoView({ block: "nearest" });
+  }, [state.selected, state.showing, state.locked]);
+
+  function navigate(e: KeyboardEvent<HTMLElement>) {
+    if (state.locked || composing.current || e.nativeEvent.isComposing ||
+        e.nativeEvent.keyCode === 229 || e.metaKey || e.altKey || e.ctrlKey) return;
+    const input = e.target === field.current;
+    const current = (e.target as HTMLElement).closest<HTMLElement>("[data-entry]");
+    if (!input && !current && e.target !== list.current) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      send("escape");
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp", "Enter"].includes(e.key)) return;
+    e.preventDefault();
+    if (!state.rows.length || state.searching || (field.current && field.current.value !== state.query)) return;
+    const index = current ? Number(current.dataset.entry) : -1;
+    if (e.key === "Enter") {
+      send("enter", state.rows[Math.max(index, 0)].id);
+      return;
+    }
+    const delta = e.key === "ArrowDown" ? 1 : -1;
+    const start = index < 0 && delta < 0 ? state.rows.length : index;
+    focusRow(Math.max(0, Math.min(start + delta, state.rows.length - 1)));
+  }
+
+  return (
+    <TooltipProvider>
+      <main className="flex h-full flex-col" onKeyDown={navigate} onContextMenu={e => e.preventDefault()}>
+        <header className="flex h-10 shrink-0 items-center gap-1.5 pl-4 pr-2.5">
+          <h1 className="text-base font-semibold">日记</h1>
+          <span className="rounded bg-bg-muted px-1.5 text-2xs font-medium text-text-muted tabular-nums">
+            {state.rows.length}
+          </span>
+          <div className="grow"/>
+          <ToolbarButton title={"搜索全部日记 " + shortcut(shift, mod, "F")} isActive={state.showing}
+                         disabled={state.locked} tabIndex={0} onClick={() => send("search")}>
+            <SearchIcon className="size-4.5 stroke-[1.65]"/>
+          </ToolbarButton>
+          <IconButton title="新建录音" disabled={state.locked} tabIndex={0} onClick={() => send("start")}>
+            <PlusIcon/>
+          </IconButton>
+        </header>
+        {state.showing && (
+          <div className="relative mx-2.5 mb-2">
+            <Input ref={field} aria-label="搜索日期、标题或正文" placeholder="搜索日期、标题或正文"
+              defaultValue={state.query} className="h-8 border-transparent bg-bg-muted pr-8 pl-2 text-[13px]"
+              onCompositionStart={() => { composing.current = true; }}
+              onCompositionEnd={e => { composing.current = false; send("query", e.currentTarget.value); }}
+              onBlur={() => { composing.current = false; }}
+              onChange={e => { if (!composing.current) send("query", e.currentTarget.value); }}/>
+            <IconButton title="清空或退出搜索" className="absolute right-0.5 top-0.5"
+                        onClick={() => send("escape")} tabIndex={0}><XIcon className="size-3.5"/></IconButton>
+          </div>
+        )}
+        <div ref={list} aria-label="日记列表" tabIndex={0} aria-disabled={state.locked}
+             className="entries min-h-0 flex-1 space-y-0.5 overflow-x-hidden overflow-y-auto border-t border-border p-1.5 outline-none">
+          {!state.rows.length && state.query && <p className="mt-6 text-center text-xs text-text-muted">
+            {state.searching ? "正在搜索…" : "没有匹配的日记"}
+          </p>}
+          {state.rows.map((row, i) => {
+            const selected = state.selected === row.id;
+            const active = selected && state.active;
+            return (
+              <div key={row.id} data-entry={i} data-current={selected} data-active={!!active}
+                   onClick={() => { if (!state.locked) { focusRow(i); send("select", row.id); } }}
+                   onContextMenu={e => { e.preventDefault(); send("menu", row.id); }}>
+                <CachedItem title={active || row.title} meta={row.time} subtitle={active ? "" : row.detail}
+                            isSelected={selected} isPinned={row.pinned}/>
+              </div>
+            );
+          })}
+        </div>
+      </main>
+    </TooltipProvider>
+  );
+}
+
+const root = createRoot(document.getElementById("root")!);
+let rows: Row[] = [];
+window.renderSidebar = (state, updateRows) => {
+  if (updateRows) rows = state.rows;
+  root.render(<Sidebar state={{ ...state, rows }}/>);
+};
+post({ action: "ready" });

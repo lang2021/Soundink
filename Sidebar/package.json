@@ -1,0 +1,24 @@
+{
+  "name": "soundcanvas-sidebar",
+  "private": true,
+  "version": "0.7.1",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build && node bundle.mjs"
+  },
+  "dependencies": {
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "@radix-ui/react-tooltip": "1.2.8",
+    "clsx": "2.1.1",
+    "tailwind-merge": "3.5.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "typescript": "5.8.3",
+    "tailwindcss": "4.2.1",
+    "@tailwindcss/vite": "4.2.1",
+    "vite": "7.3.1"
+  }
+}

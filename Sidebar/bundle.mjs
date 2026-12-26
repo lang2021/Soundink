@@ -1,0 +1,15 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+const read = path => readFileSync(path, "utf8");
+const script = read("dist/sidebar.js");
+const style = read("dist/sidebar.css");
+if (/<\/script/i.test(script) || /<\/style/i.test(style)) throw Error("Invalid inline bundle");
+const hash = createHash("sha256").update(script).digest("base64");
+writeFileSync("dist/Sidebar.html", [
+  '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
+  `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`,
+  "<style>", style, "</style></head><body><div id='root'></div><script>",
+  script, "</script></body></html>",
+].join(""));
+writeFileSync("dist/Sidebar-Licenses.txt",
+  ["LICENSE", "src/components/icons/LICENSE", "dist/.vite/license.md"].map(read).join("\n\n"));

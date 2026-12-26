@@ -1,0 +1,17 @@
+# Scratch 侧栏
+
+上游为本地 [Scratch](../../scratch) 1.0.1，提交 `9a0cf13d1fa5c466bfeba0305835dfe22042f830`。按 [上游 MIT 声明](../../scratch/README.md#license) 使用。构建只依赖本目录的源码和锁文件。
+
+| 本地文件 | 与上游的关系 |
+| --- | --- |
+| src/components/ui/Input.tsx、Tooltip.tsx，src/lib/platform.ts | 原文件 |
+| src/components/ui/index.tsx | 原 ToolbarButton、IconButton、ListItem，保留所需导出，列表行增加 aria-current |
+| src/components/icons/index.tsx | 原 PlusIcon、SearchIcon、XIcon、PinIcon。保留 [Lucide 与 Feather 许可](src/components/icons/LICENSE) |
+| src/lib/utils.ts、src/theme.css | 原 cn 函数和 App.css 的主题部分，省去未使用的排版插件 |
+| src/main.tsx、src/sidebar.css | 本地组合、中文输入保护、焦点和状态交接 |
+
+执行 `./script/build_sidebar.sh` 构建独立资源。应用打包时将 HTML 和第三方许可放入 Contents/Resources。运行不需要 npm、Tauri、开发服务器或远程脚本。Sidebar.html 对脚本内容做哈希校验，阻止外部加载。所有标题、摘要通过 WebKit 的结构化参数传入，由 React 作为普通文本显示。
+
+Swift 负责存储、排序、查找、编辑、录音与权限。组件发送动作和日记 ID，原生端根据当前状态校验并回传选中项。切篇和暂停时只发送状态变化，列表未变时复用最近一次数据。导航切换、录音状态改变或搜索框开关都会更新事件序号。陈旧的操作会被丢弃。
+
+更新上游时保留版本号和改动说明，运行 `./script/quality_gate.sh`。功能对应关系见 [复用清单](../docs/V0.7.0/README.md)。
