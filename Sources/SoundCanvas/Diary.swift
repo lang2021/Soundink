@@ -83,12 +83,14 @@ struct Entry: Identifiable, Encodable {
         try Self.files.linkItem(at: temporary, to: destination)
     }
 
+    static let model = ProcessInfo.processInfo.environment["SOUNDCANVAS_MODEL"]
+        ?? home.appending(path: ".cache/whisper-cpp/ggml-large-v3-turbo.bin").path
+
     func transcribe() throws {
         let lock = try lock()
         defer { try? lock.close() }
         guard !Self.files.fileExists(atPath: original.path) else { throw Failure("已有原稿") }
-        let model = ProcessInfo.processInfo.environment["SOUNDCANVAS_MODEL"]
-            ?? Self.home.appending(path: ".cache/whisper-cpp/ggml-large-v3-turbo.bin").path
+        let model = Self.model
         guard Self.files.isReadableFile(atPath: model) else { throw Failure("找不到本地模型 " + model) }
         try withScratch { scratch in
             let prefix = scratch.appending(path: "result")

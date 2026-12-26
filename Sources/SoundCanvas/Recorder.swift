@@ -2,7 +2,7 @@ import AVFoundation
 import AppKit
 
 @MainActor
-final class Recorder: NSObject, ObservableObject, AVAudioRecorderDelegate {
+final class Recorder: ObservableObject {
     enum State { case idle, requesting, recording, paused, transcribing, correcting }
     @Published var state = State.idle
     @Published var entries: [Entry] = []
@@ -10,14 +10,22 @@ final class Recorder: NSObject, ObservableObject, AVAudioRecorderDelegate {
     @Published var message = ""
     @Published var elapsed = 0
     @Published var levels = [CGFloat](repeating: 0, count: 160)
-    private var recorder: AVAudioRecorder?
+    @Published var transcript = ""
+    private var engine: AVAudioEngine?
+    private var capture: AudioCapture?
+    private var live: LiveTranscriber?
+    private var loading: Task<WhisperModel, Error>?
     private var recordingLock: FileHandle?
     private var timer: Timer?
     private var player: AVAudioPlayer?
 
-    override init() {
-        super.init()
+    init() {
+        preload()
         refresh()
+    }
+
+    private func preload() {
+        loading = Task.detached(priority: .userInitiated) { try WhisperModel() }
     }
 
     func refresh(_ id: String? = nil) {
@@ -40,19 +48,29 @@ final class Recorder: NSObject, ObservableObject, AVAudioRecorderDelegate {
                 return
             }
             do {
+                let engine = AVAudioEngine()
+                let node = engine.inputNode
+                let format = node.outputFormat(forBus: 0)
+                guard format.sampleRate > 0, format.channelCount > 0 else {
+                    throw Failure("没有可用的麦克风")
+                }
                 let entry = try Entry.create(at: started)
-                let audio = try AVAudioRecorder(url: entry.audio, settings: [
-                    AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000,
-                    AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16,
-                    AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false
-                ])
-                audio.delegate = self
-                audio.isMeteringEnabled = true
-                guard audio.prepareToRecord() else { throw Failure("无法创建录音文件") }
+                let capture = try AudioCapture(input: format, destination: entry.audio)
                 let lock = try entry.lock(recording: true)
-                guard audio.record() else { throw Failure("无法启动麦克风") }
+                node.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+                    capture.receive(buffer)
+                }
+                do { try engine.start() }
+                catch {
+                    node.removeTap(onBus: 0)
+                    capture.close()
+                    throw error
+                }
+                self.engine = engine
+                self.capture = capture
+                transcript = ""
+                startLive(capture)
                 recordingLock = lock
-                recorder = audio
                 selected = entry
                 elapsed = 0
                 levels = Array(repeating: 0, count: 160)
@@ -71,54 +89,88 @@ final class Recorder: NSObject, ObservableObject, AVAudioRecorderDelegate {
         }
     }
 
-    private func sample() {
-        guard let recorder, state == .recording else { return }
-        recorder.updateMeters()
-        elapsed = Int(recorder.currentTime)
-        let power = CGFloat(recorder.peakPower(forChannel: 0))
-        levels.removeFirst()
-        levels.append(max(0, min(1, (power + 55) / 48)))
-    }
-
-    func togglePause() {
-        guard let recorder else { return }
-        if state == .recording {
-            sample()
-            recorder.pause()
-            state = .paused
-        } else if state == .paused {
-            if recorder.record() {
-                message = ""
-                state = .recording
+    private func startLive(_ session: AudioCapture) {
+        if loading == nil { preload() }
+        Task {
+            do {
+                guard let model = try await loading?.value, capture === session else { return }
+                attach(model)
+                sample()
+            } catch {
+                guard capture === session else { return }
+                message = error.localizedDescription
+                loading = nil
             }
-            else { message = "继续录音失败，请结束并保存已有录音。" }
         }
     }
 
-    func finish() {
-        guard let recorder, let entry = selected else { return }
+    private func attach(_ model: WhisperModel) {
+        live = LiveTranscriber(model: model, update: { [weak self] text in
+            self?.transcript = text
+        }, failure: { [weak self] error in
+            self?.message = error.localizedDescription
+        })
+    }
+
+    private func sample() {
+        guard let capture, state == .recording || state == .paused else { return }
+        guard live != nil || loading == nil else { return }
+        do {
+            let audio = try capture.drain()
+            elapsed = audio.frames / 16_000
+            guard !audio.samples.isEmpty else { return }
+            live?.append(audio.samples)
+            let peak = audio.samples.reduce(Float.zero) { max($0, abs($1)) }
+            let power = CGFloat(20 * log10(max(peak, 0.00001)))
+            levels.removeFirst()
+            levels.append(max(0, min(1, (power + 55) / 48)))
+        } catch {
+            closeCapture()
+            preload()
+            state = .idle
+            refresh()
+            message = error.localizedDescription
+        }
+    }
+
+    func togglePause() {
+        guard let engine else { return }
+        if state == .recording {
+            engine.pause()
+            state = .paused
+            sample()
+        } else if state == .paused {
+            do {
+                try engine.start()
+                if live != nil { message = "" }
+                state = .recording
+            } catch { message = "继续录音失败，请结束并保存已有录音。" }
+        }
+    }
+
+    private func closeCapture() {
         timer?.invalidate()
-        recorder.stop()
-        self.recorder = nil
+        engine?.stop()
+        engine?.inputNode.removeTap(onBus: 0)
+        engine = nil
+        capture?.close()
+        capture = nil
         recordingLock = nil
+        live?.stop()
+        live = nil
+        loading = nil
+    }
+
+    func finish() {
+        guard let entry = selected, engine != nil else { return }
+        closeCapture()
         refresh(entry.id)
         process(entry, correction: false)
     }
 
-    nonisolated func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully flag: Bool) {
-        Task { @MainActor in
-            guard self.recorder === recorder else { return }
-            timer?.invalidate()
-            self.recorder = nil
-            recordingLock = nil
-            state = .idle
-            refresh()
-            message = "录音中断，请检查录音并重试转录。"
-        }
-    }
-
     func process(_ entry: Entry, correction: Bool) {
         message = ""
+        if !correction { loading = nil }
         state = correction ? .correcting : .transcribing
         Task {
             do {
@@ -129,6 +181,7 @@ final class Recorder: NSObject, ObservableObject, AVAudioRecorderDelegate {
             } catch { message = error.localizedDescription }
             refresh(entry.id)
             state = .idle
+            if loading == nil { preload() }
         }
     }
 
