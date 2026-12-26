@@ -1,0 +1,378 @@
+/* SoundCanvas — Dark neon glassmorphism styles */
+
+/* ── CSS Variables (theme defaults: cyan) ──────────────────────────────────── */
+:root {
+  --color-primary:   #00d2ff;
+  --color-accent:    #00ff88;
+  --color-secondary: #0077aa;
+  --color-bg:        #0a0a0f;
+  --bar-height:      72px;
+  --transition:      0.3s ease;
+}
+
+/* ── Reset ───────────────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%; height: 100%;
+  overflow: hidden;
+  background: var(--color-bg);
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  color: #e0e0e0;
+  user-select: none;
+}
+
+/* ── App wrapper ─────────────────────────────────────────────────────────────── */
+#app {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ── Main canvas (2D modes) ──────────────────────────────────────────────────── */
+#main-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ── Sphere container (3D mode) ──────────────────────────────────────────────── */
+#sphere-container {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: none;
+}
+
+/* ── Mode transition fade ───────────────────────────────────────────────────── */
+.fade-out {
+  opacity: 0 !important;
+  transition: opacity 0.25s ease !important;
+}
+#main-canvas, #sphere-container {
+  transition: opacity 0.25s ease;
+  opacity: 1;
+}
+
+/* ── Mic permission overlay ─────────────────────────────────────────────────── */
+#overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 10, 15, 0.96);
+  backdrop-filter: blur(12px);
+  gap: 20px;
+}
+
+.overlay-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  padding: 48px 56px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 24px;
+  box-shadow: 0 8px 40px rgba(0,0,0,0.5), 0 0 60px rgba(0, 210, 255, 0.06);
+  text-align: center;
+  max-width: 420px;
+}
+
+.overlay-icon {
+  font-size: 52px;
+  filter: drop-shadow(0 0 16px var(--color-primary));
+  animation: pulse-icon 2s ease-in-out infinite;
+}
+
+@keyframes pulse-icon {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 12px var(--color-primary)); }
+  50% { transform: scale(1.08); filter: drop-shadow(0 0 28px var(--color-primary)); }
+}
+
+.overlay-title {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.overlay-subtitle {
+  font-size: 14px;
+  color: rgba(255,255,255,0.45);
+  line-height: 1.6;
+}
+
+#start-btn {
+  padding: 14px 40px;
+  border: none;
+  border-radius: 50px;
+  background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 24px rgba(0, 210, 255, 0.35);
+}
+
+#start-btn:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 6px 32px rgba(0, 210, 255, 0.55);
+}
+
+#start-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+#overlay-error {
+  font-size: 13px;
+  color: #ff6b6b;
+  min-height: 18px;
+}
+
+/* ── Control bar ─────────────────────────────────────────────────────────────── */
+#control-bar {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 22px;
+  background: rgba(10, 10, 20, 0.72);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255,255,255,0.09);
+  border-radius: 60px;
+  box-shadow:
+    0 8px 32px rgba(0,0,0,0.6),
+    0 0 0 1px rgba(255,255,255,0.04) inset,
+    0 0 40px rgba(0, 210, 255, 0.05);
+  transition: opacity 0.5s ease, transform 0.5s ease;
+}
+
+#control-bar.bar-hidden {
+  opacity: 0;
+  transform: translateX(-50%) translateY(16px);
+  pointer-events: none;
+}
+
+/* Divider */
+.bar-divider {
+  width: 1px;
+  height: 28px;
+  background: rgba(255,255,255,0.1);
+  flex-shrink: 0;
+}
+
+/* ── Mic status indicator ────────────────────────────────────────────────────── */
+.mic-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  color: rgba(255,255,255,0.4);
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.mic-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.2);
+  transition: background 0.3s;
+}
+
+.mic-dot.active {
+  background: #00ff88;
+  box-shadow: 0 0 8px #00ff88, 0 0 16px #00ff8866;
+  animation: mic-pulse 1.8s ease-in-out infinite;
+}
+
+.mic-dot.error { background: #ff4444; box-shadow: 0 0 8px #ff4444; }
+
+@keyframes mic-pulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 8px #00ff88, 0 0 16px #00ff8866; }
+  50% { opacity: 0.6; box-shadow: 0 0 4px #00ff88; }
+}
+
+/* ── Mode buttons ────────────────────────────────────────────────────────────── */
+.mode-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.mode-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 40px;
+  background: transparent;
+  color: rgba(255,255,255,0.4);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.mode-btn .icon {
+  font-size: 18px;
+  line-height: 1;
+  transition: all 0.2s ease;
+}
+
+.mode-btn:hover {
+  color: rgba(255,255,255,0.75);
+  background: rgba(255,255,255,0.06);
+}
+
+.mode-btn.active {
+  color: var(--color-primary);
+  background: rgba(0, 210, 255, 0.1);
+  box-shadow: 0 0 16px rgba(0, 210, 255, 0.15), inset 0 0 12px rgba(0,210,255,0.05);
+}
+
+.mode-btn.active .icon {
+  filter: drop-shadow(0 0 6px var(--color-primary));
+  text-shadow: 0 0 12px var(--color-primary);
+}
+
+/* ── Sensitivity slider ──────────────────────────────────────────────────────── */
+.sensitivity-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sensitivity-label {
+  font-size: 10px;
+  color: rgba(255,255,255,0.35);
+  letter-spacing: 0.04em;
+}
+
+#sensitivity {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 90px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255,255,255,0.12);
+  outline: none;
+  cursor: pointer;
+}
+
+#sensitivity::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  box-shadow: 0 0 8px var(--color-primary);
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+#sensitivity::-webkit-slider-thumb:hover {
+  transform: scale(1.25);
+  box-shadow: 0 0 16px var(--color-primary);
+}
+
+#sensitivity::-moz-range-thumb {
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  border: none;
+  box-shadow: 0 0 8px var(--color-primary);
+  cursor: pointer;
+}
+
+/* ── Theme buttons ───────────────────────────────────────────────────────────── */
+.theme-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.theme-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+}
+
+.theme-btn:hover { transform: scale(1.2); }
+
+.theme-btn.active {
+  border-color: rgba(255,255,255,0.7);
+  box-shadow: 0 0 12px currentColor;
+  transform: scale(1.15);
+}
+
+.theme-btn[data-theme="cyan"]   { background: linear-gradient(135deg, #00d2ff, #00ff88); }
+.theme-btn[data-theme="purple"] { background: linear-gradient(135deg, #aa44ff, #ff006e); }
+.theme-btn[data-theme="gold"]   { background: linear-gradient(135deg, #ffaa00, #ff4400); }
+
+/* ── Fullscreen button ───────────────────────────────────────────────────────── */
+#fullscreen-btn {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.06);
+  color: rgba(255,255,255,0.45);
+  cursor: pointer;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+#fullscreen-btn:hover {
+  background: rgba(255,255,255,0.12);
+  color: rgba(255,255,255,0.8);
+}
+
+/* ── App title watermark ─────────────────────────────────────────────────────── */
+#app-title {
+  position: fixed;
+  top: 18px;
+  left: 24px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: rgba(255,255,255,0.18);
+  pointer-events: none;
+  z-index: 10;
+  text-transform: uppercase;
+}
+
+/* ── Scrollbar (in case) ─────────────────────────────────────────────────────── */
+::-webkit-scrollbar { display: none; }
+
+/* Subtitle Overlay */
+.subtitle-overlay {
+  opacity: 0;
+}

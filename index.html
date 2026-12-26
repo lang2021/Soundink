@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SoundCanvas</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="app">
+    <!-- 2D Visualizer Canvas -->
+    <canvas id="main-canvas"></canvas>
+
+    <!-- 3D Sphere Container -->
+    <div id="sphere-container"></div>
+
+    <!-- Mic Permission Overlay -->
+    <div id="overlay">
+      <div class="overlay-card">
+        <div class="overlay-icon">🎤</div>
+        <div class="overlay-title">SoundCanvas</div>
+        <div class="overlay-subtitle">点击下方按钮开始<br>让声音化为视觉</div>
+        <button id="start-btn">开始体验</button>
+        <div id="overlay-error"></div>
+      </div>
+    </div>
+
+    <!-- App Title Watermark -->
+    <div id="app-title">SoundCanvas</div>
+
+    <!-- Control Bar -->
+    <div id="control-bar">
+      <!-- Mode Buttons -->
+      <div class="mode-buttons">
+        <button class="mode-btn active" data-mode="bars">
+          <span class="icon">📊</span>
+        </button>
+        <button class="mode-btn" data-mode="waveform">
+          <span class="icon">〰️</span>
+        </button>
+        <button class="mode-btn" data-mode="radial">
+          <span class="icon">◉</span>
+        </button>
+        <button class="mode-btn" data-mode="sphere">
+          <span class="icon">🌐</span>
+        </button>
+      </div>
+
+      <div class="bar-divider"></div>
+
+      <!-- Sensitivity Slider -->
+      <div class="sensitivity-group">
+        <span class="sensitivity-label">灵敏度</span>
+        <input type="range" id="sensitivity" min="1" max="100" value="50">
+      </div>
+
+      <div class="bar-divider"></div>
+
+      <!-- Theme Buttons -->
+      <div class="theme-buttons">
+        <button class="theme-btn active" data-theme="cyan"></button>
+        <button class="theme-btn" data-theme="purple"></button>
+        <button class="theme-btn" data-theme="gold"></button>
+      </div>
+
+      <div class="bar-divider"></div>
+
+      <!-- Mic Status -->
+      <div class="mic-status">
+        <div class="mic-dot" id="mic-dot"></div>
+        <span id="mic-label">未连接</span>
+      </div>
+
+      <div class="bar-divider"></div>
+
+      <!-- Fullscreen Button -->
+      <button id="fullscreen-btn">⛶</button>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
