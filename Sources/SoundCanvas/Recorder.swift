@@ -2,11 +2,33 @@ import AVFoundation
 import AppKit
 import Combine
 
+protocol RecordingInput: AnyObject {
+    func start() throws
+    func pause()
+    func disconnect()
+}
+
+extension AVAudioEngine: RecordingInput {
+    func disconnect() {
+        stop()
+        inputNode.removeTap(onBus: 0)
+    }
+}
+
 @MainActor
 final class Recorder: ObservableObject {
     enum State { case idle, requesting, recording, paused, transcribing, correcting }
     @Published var state = State.idle
     @Published var entries: [Entry] = []
+    // The recorder owns its entry even when the editor is displaying a different one.
+    @Published private(set) var recordingEntry: Entry?
+    enum QuitPhase { case none, confirm, saving, approved }
+    @Published private(set) var quitPhase = QuitPhase.none
+    var canBrowse: Bool { quitPhase == .none && (state == .idle || state == .paused) }
+    var pageState: State {
+        state == .paused && selected?.id != recordingEntry?.id ? .idle : state
+    }
+
     let editor = JournalEditor()
     let reading = ReadingPreferences()
     let actions = PassthroughSubject<DiaryAction, Never>()
@@ -32,7 +54,7 @@ final class Recorder: ObservableObject {
     @Published var interrupted = false
     @Published var activeEngine = SubtitleEngine.whisper
     private var meter = InputMeter()
-    private var engine: AVAudioEngine?
+    private var engine: RecordingInput?
     private var capture: AudioCapture?
     private var live: CaptionSession?
     private var loading: Task<WhisperModel, Error>?
@@ -40,8 +62,13 @@ final class Recorder: ObservableObject {
     private var timer: Timer?
     let playback = RecordingPlayback()
 
-    init() {
-        preload()
+    private let preloadModel: Bool
+    private let terminate: @MainActor () -> Void
+
+    init(preloadModel: Bool = true, terminate: @escaping @MainActor () -> Void = { NSApp.terminate(nil) }) {
+        self.terminate = terminate
+        self.preloadModel = preloadModel
+        if preloadModel { preload() }
         refresh()
     }
 
@@ -56,17 +83,26 @@ final class Recorder: ObservableObject {
         _ = await pending?.result
     }
 
+    private func libraryEntries() throws -> [Entry] {
+        // Entry.list intentionally excludes the locked WAV from other processes.
+        var items = try Entry.list()
+        if let recordingEntry, !items.contains(where: { $0.id == recordingEntry.id }) {
+            items.insert(recordingEntry, at: 0)
+        }
+        return items
+    }
+
     func refresh(_ id: String? = nil) {
         do {
-            entries = try Entry.list()
+            entries = try libraryEntries()
             selected = entries.first { $0.id == (id ?? selected?.id) } ?? entries.first
         } catch { message = error.localizedDescription }
     }
 
     func checkForUpdates() {
-        guard state == .idle else { return }
+        guard canBrowse else { return }
         do {
-            let fresh = try Entry.list()
+            let fresh = try libraryEntries()
             if let selected {
                 changedExternally = editor.changedOnDisk(fresh.first { $0.id == selected.id })
             } else {
@@ -78,14 +114,14 @@ final class Recorder: ObservableObject {
     }
 
     func reload() {
-        guard state == .idle, !editor.dirty else { return }
+        guard pageState == .idle, !editor.dirty else { return }
         editor.cancel()
         message = ""
         refresh()
     }
 
     func discardFailedEdits() {
-        guard editor.saveError != nil, state == .idle else { return }
+        guard editor.saveError != nil, pageState == .idle else { return }
         editor.cancel()
         reload()
     }
@@ -113,7 +149,7 @@ final class Recorder: ObservableObject {
     }
 
     func select(_ id: String) {
-        guard state == .idle, id != selected?.id, saveEdits(),
+        guard canBrowse, id != selected?.id, saveEdits(),
               let target = entries.first(where: { $0.id == id }) else { return }
         playback.stop()
         message = ""
@@ -122,14 +158,51 @@ final class Recorder: ObservableObject {
 
     func readyToClose() -> Bool {
         guard state == .idle else {
-            message = "请先结束录音或等待处理完成。"
+            message = "请等待处理完成后再退出。"
             return false
         }
         return saveEdits()
     }
 
+    func requestQuit() {
+        guard quitPhase == .none else { return }
+        if recordingEntry != nil {
+            quitPhase = .confirm
+        } else if readyToClose() {
+            exitAfterSaving(nil)
+        }
+    }
+
+    func cancelQuit() {
+        if quitPhase == .confirm { quitPhase = .none }
+    }
+
+    func confirmQuit() {
+        guard quitPhase == .confirm else { return }
+        guard saveEdits(), let result = finishRecording() else {
+            quitPhase = .none
+            return
+        }
+        exitAfterSaving(result)
+    }
+
+    // Let AppKit return to its normal run loop while the last caption drains.
+    // Only reissue termination once both the file and the model are closed.
+    private func exitAfterSaving(_ result: Task<Bool, Never>?) {
+        quitPhase = .saving
+        Task {
+            if let result, !(await result.value) {
+                quitPhase = .none
+                return
+            }
+            await unloadModel()
+            quitPhase = .approved
+            terminate()
+        }
+    }
+
     func start(using choice: SubtitleEngine) {
-        guard state == .idle, saveEdits() else { return }
+        guard quitPhase == .none, state == .idle, saveEdits() else { return }
         playback.stop()
         let started = Date()
         state = .requesting
@@ -162,19 +235,11 @@ final class Recorder: ObservableObject {
                 }
                 do { try engine.start() }
                 catch {
-                    node.removeTap(onBus: 0)
+                    engine.disconnect()
                     capture.close()
                     throw error
                 }
-                self.engine = engine
-                self.capture = capture
-                recordingLock = lock
-                entries.insert(entry, at: 0)
-                selected = entry
-                elapsed = 0
-                levels = Array(repeating: 0, count: 160)
-                state = .recording
-                startTimer()
+                beginRecording(entry, capture: capture, lock: lock, engine: engine, session: live)
             } catch {
                 live?.stop()
                 live = nil
@@ -182,6 +247,21 @@ final class Recorder: ObservableObject {
                 message = error.localizedDescription
             }
         }
+    }
+
+    func beginRecording(_ entry: Entry, capture: AudioCapture, lock: FileHandle,
+                        engine: RecordingInput, session: CaptionSession?) {
+        self.engine = engine
+        self.capture = capture
+        live = session
+        recordingLock = lock
+        recordingEntry = entry
+        entries.insert(entry, at: 0)
+        selected = entry
+        elapsed = 0
+        levels = Array(repeating: 0, count: 160)
+        state = .recording
+        startTimer()
     }
 
     private func startTimer() {
@@ -236,7 +316,9 @@ final class Recorder: ObservableObject {
             live = nil
             self.capture = nil
             recordingLock = nil
-            preload()
+            recordingEntry = nil
+            cancelQuit()
+            if preloadModel { preload() }
             state = .idle
             refresh()
             message = error.localizedDescription
@@ -244,8 +326,9 @@ final class Recorder: ObservableObject {
     }
 
     func togglePause() {
-        guard let engine else { return }
+        guard quitPhase == .none, let engine, let recordingEntry, recordingEntry.id == selected?.id else { return }
         if state == .recording {
+            timer?.invalidate()
             engine.pause()
             state = .paused
             sample()
@@ -253,6 +336,7 @@ final class Recorder: ObservableObject {
         } else if state == .paused {
             do {
                 try engine.start()
+                startTimer()
                 if !interrupted { message = "" }
                 state = .recording
             } catch { message = "继续录音失败，请结束并保存已有录音。" }
@@ -261,14 +345,20 @@ final class Recorder: ObservableObject {
 
     private func closeCapture() {
         timer?.invalidate()
-        engine?.stop()
-        engine?.inputNode.removeTap(onBus: 0)
+        engine?.disconnect()
         engine = nil
         capture?.close()
     }
 
     func finish() {
-        guard let entry = selected, let capture, engine != nil else { return }
+        guard quitPhase == .none, pageState == .recording || pageState == .paused else { return }
+        _ = finishRecording()
+    }
+
+    private func finishRecording() -> Task<Bool, Never>? {
+        guard let entry = recordingEntry, let capture, engine != nil else { return nil }
+        playback.stop()
+        if selected?.id != entry.id { selected = entry }
         closeCapture()
         self.capture = nil
         state = .transcribing
@@ -276,13 +366,14 @@ final class Recorder: ObservableObject {
         live = nil
         // Hold the audio lock until the manuscript is saved. A CLI client must
         // not race the last caption by treating the recording as abandoned.
-        Task {
+        recordingEntry = nil
+        return Task {
             defer {
                 recordingLock = nil
                 retranscribing = false
                 refresh(entry.id)
                 state = .idle
-                if loading == nil { preload() }
+                if preloadModel && quitPhase != .saving && loading == nil { preload() }
             }
             do {
                 message = ""
@@ -297,14 +388,17 @@ final class Recorder: ObservableObject {
                     loading = nil
                 }
                 message = reused ? "" : "实时字幕不完整，已用 Whisper 重新转录。"
+                return true
             } catch {
                 session?.stop()
                 message = "录音已保留，文字未保存。" + error.localizedDescription
+                return false
             }
         }
     }
 
     func process(_ entry: Entry, correction: Bool) {
+        guard quitPhase == .none, state == .idle else { return }
         playback.stop()
         message = ""
         if !correction {
@@ -324,7 +418,7 @@ final class Recorder: ObservableObject {
             retranscribing = false
             refresh(entry.id)
             state = .idle
-            if loading == nil { preload() }
+            if preloadModel && quitPhase != .saving && loading == nil { preload() }
         }
     }
 }

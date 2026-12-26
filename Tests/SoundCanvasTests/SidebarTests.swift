@@ -5,13 +5,13 @@ import XCTest
 
 @MainActor
 final class SidebarTests: XCTestCase {
-    private func sample(locked: Bool = false, showing: Bool = true) -> SidebarState {
+    private func sample(locked: Bool = false, showing: Bool = true, paused: Bool = false) -> SidebarState {
         let rows = (1...3).map { i in
             SidebarState.Row(id: "id-\(i)", title: "第\(i)篇 <b>标题</b>",
                              detail: "测试正文", time: "12月26日 18:32", pinned: i == 1)
         }
-        return SidebarState(rows: rows, selected: "id-1", active: locked ? "已暂停" : nil, dark: true,
-                            locked: locked, showing: showing, query: "", searching: false, focus: 1, listFocus: 0)
+        return SidebarState(rows: rows, selected: "id-1", active: locked ? "正在听" : (paused ? "已暂停" : nil), dark: true,
+                            locked: locked, showing: showing, query: "", searching: false, focus: 1, listFocus: 0, pausedID: paused ? "id-1" : nil)
     }
 
     func testOnlyCurrentVisibleEntriesAndKnownCommandsAreAccepted() async {
@@ -84,15 +84,32 @@ final class SidebarTests: XCTestCase {
             if try await web.evaluateJavaScript("document.querySelector('[data-active=true]') !== null") as? Bool == true { break }
             try await Task.sleep(for: .milliseconds(25))
         }
-        let paused = try await web.evaluateJavaScript("""
+        let recording = try await web.evaluateJavaScript("""
             document.querySelectorAll('[data-entry]').length === 3 &&
-            document.querySelector('[data-active=true]').textContent.includes('已暂停') &&
+            document.querySelector('[data-active=true]').textContent.includes('正在听') &&
             document.querySelectorAll('[data-entry][inert]').length === 3 &&
             Number(getComputedStyle(document.querySelector('[data-active=false]')).opacity) < 0.6 &&
             Number(getComputedStyle(document.querySelector('[data-active=true]')).opacity) === 1 &&
             document.querySelector('[aria-label="新建录音"]').disabled
             """)
-        XCTAssertEqual(paused as? Bool, true)
+        XCTAssertEqual(recording as? Bool, true)
+
+        changed.state = sample(paused: true)
+        host.rootView = changed
+        for _ in 0..<40 {
+            if try await web.evaluateJavaScript("document.querySelector('[data-active=true]')?.textContent.includes('已暂停')") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let unlocked = try await web.evaluateJavaScript("""
+            document.querySelector('[data-active=true]').textContent.includes('已暂停') &&
+            !document.querySelector('[data-entry][inert]') &&
+            document.querySelector('[aria-label="新建录音"]').disabled &&
+            Number(getComputedStyle(document.querySelector('[data-active=false]')).opacity) === 1
+            """)
+        XCTAssertEqual(unlocked as? Bool, true)
+        _ = try await web.evaluateJavaScript("document.querySelector('[data-entry=\"1\"] [role=button]').click()")
+        for _ in 0..<30 where events.count < 4 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(events.last, "selectid-2")
         web.navigationDelegate?.webViewWebContentProcessDidTerminate?(web)
         XCTAssertTrue(failed)
     }

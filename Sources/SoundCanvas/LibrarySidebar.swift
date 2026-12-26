@@ -69,6 +69,7 @@ struct LibrarySidebar: View {
     let selected: String?
     let active: String?
     let locked: Bool
+    let pausedID: String?
     let ink: Ink
     let settings: () -> Void
     let select: (String) -> Void
@@ -153,13 +154,14 @@ struct LibrarySidebar: View {
     private func scratchPanel(_ visible: [Entry]) -> some View {
         let items = visible.map { entry in
             let preview = previews[entry.id]
-            return SidebarState.Row(id: entry.id, title: preview?.title ?? entry.started,
-                                    detail: preview?.detail ?? "", time: entry.shortTime,
+            let paused = entry.id == pausedID
+            return SidebarState.Row(id: entry.id, title: paused ? "已暂停 · 可继续录音" : preview?.title ?? entry.started,
+                                    detail: paused ? "" : preview?.detail ?? "", time: entry.shortTime,
                                     pinned: library.pinned.contains(entry.id))
         }
         let state = SidebarState(rows: items, selected: selected, active: active, dark: ink.dark,
                                  locked: locked, showing: library.showing, query: library.query,
-                                 searching: library.searching, focus: library.focus, listFocus: library.listFocus)
+                                 searching: library.searching, focus: library.focus, listFocus: library.listFocus, pausedID: pausedID)
         return ScratchSidebar(state: state, perform: handle) {
             failed = true
             scratch = false
@@ -210,7 +212,8 @@ struct LibrarySidebar: View {
             ToolButton("搜索全部日记 ⇧⌘F", "magnifyingglass") {
                 if library.showing { library.close() } else { library.open() }
             }.disabled(locked).opacity(locked ? 0.4 : 1)
-            ToolButton("新建录音", "plus", action: start).disabled(locked).opacity(locked ? 0.4 : 1)
+            ToolButton("新建录音", "plus", action: start)
+                .disabled(locked || pausedID != nil).opacity(locked || pausedID != nil ? 0.4 : 1)
         }
         .padding(.leading, 16).padding(.trailing, 10).frame(height: 40)
         if library.showing {
@@ -236,7 +239,7 @@ struct LibrarySidebar: View {
                     ForEach(visible) { entry in
                         let pinned = library.pinned.contains(entry.id)
                         LibraryRow(entry: entry, ink: ink, selected: selected == entry.id,
-                                   active: selected == entry.id ? active : nil,
+                                   active: selected == entry.id ? active : (entry.id == pausedID ? "已暂停 · 可继续录音" : nil),
                                    locked: locked, pinned: pinned, generation: generation,
                                    focused: listFocused && (cursor ?? selected) == entry.id) { id in
                             cursor = id
