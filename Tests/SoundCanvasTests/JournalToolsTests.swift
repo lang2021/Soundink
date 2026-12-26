@@ -20,6 +20,48 @@ final class JournalToolsTests: XCTestCase {
     }
 
     @MainActor
+    func testToolbarUndoAndStyleDoNotCreateHistory() async throws {
+        _ = NSApplication.shared
+        let entry = try fixture("reading", "# 标题\n\n海风🌊，今天很好。")
+        let editor = JournalEditor()
+        try editor.open(entry)
+        let original = try entry.read()
+        let find = PageSearch()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 400),
+                              styleMask: .titled, backing: .buffered, defer: false)
+        var view = ManuscriptView(editor: editor, find: find, back: {}, ink: .labelColor)
+        let host = NSHostingView(rootView: view)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let text = try XCTUnwrap(find.textView)
+        text.setSelectedRange((text.string as NSString).range(of: "海风🌊"))
+        MarkdownAction.bold.apply(to: text, editor: editor)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(editor.editing && editor.dirty)
+        XCTAssertTrue(editor.draft.contains("**海风🌊**"))
+        let draft = editor.snapshot
+        let selection = text.selectedRange()
+        view.reading = ReadingStyle(family: .serif, size: 22, lineHeight: 2, width: .wide)
+        host.rootView = view
+        host.layoutSubtreeIfNeeded()
+        XCTAssertTrue(text === find.textView)
+        XCTAssertEqual(editor.snapshot, draft)
+        XCTAssertEqual(text.selectedRange(), selection)
+        let undo = try XCTUnwrap(text.undoManager)
+        undo.undo()
+        XCTAssertFalse(editor.dirty)
+        XCTAssertEqual(editor.snapshot, original)
+        undo.redo()
+        XCTAssertEqual(editor.snapshot, draft)
+        undo.undo()
+        try editor.save()
+        let reopened = try Entry(entry.original.deletingLastPathComponent())
+        XCTAssertEqual(try reopened.read(), original)
+        XCTAssertEqual(try reopened.revisions().count, 1)
+    }
+
+    @MainActor
     func testSearchCurrentOnlyAndPersistentOrder() async throws {
         let a = try fixture("2026-12-26_a", "# 海面\n\n海面")
         let b = try fixture("b", "# hello\n" + String(repeating: "前", count: 10000) + "海面")

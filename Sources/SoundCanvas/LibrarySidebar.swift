@@ -57,6 +57,9 @@ struct ToolButton: View {
 
 struct LibrarySidebar: View {
     @ObservedObject var library: LibrarySearch
+    @ObservedObject var reading: ReadingPreferences
+    @State private var expanded = false
+    @State private var settingsFailed = false
     let generation: Int
     let enter: (String) -> Void
     let copyPath: (Entry) -> Void
@@ -120,13 +123,29 @@ struct LibrarySidebar: View {
                 Text("侧栏加载失败，已切回原生版").font(.caption)
                     .foregroundStyle(ink.secondary).padding(6)
             }
+            if expanded && !locked {
+                ink.rule
+                if settingsFailed {
+                    NativeReadingControl(preferences: reading).padding(8)
+                } else {
+                    TypographyWeb(preferences: reading, dark: ink.dark, fallback: { settingsFailed = true })
+                        .frame(height: reading.style.width == .custom ? 335 : 302)
+                }
+            }
             ink.rule
             HStack(spacing: 6) {
                 Button(action: openDirectory) {
                     Label("日记文件夹", systemImage: "folder")
                 }
                 .help("在访达中打开日记文件夹")
-                Spacer()
+                Spacer(minLength: 0)
+                Button { expanded.toggle() } label: {
+                    Text("Aa").font(.system(size: 14, weight: .medium))
+                        .frame(width: 28, height: 28)
+                        .background(ink.text.opacity(expanded ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 5))
+                        .contentShape(Rectangle())
+                }
+                .help("正文排版").accessibilityLabel("正文排版").disabled(locked)
                 Menu {
                     Toggle("使用 Scratch 侧栏", isOn: $scratch)
                     Divider()

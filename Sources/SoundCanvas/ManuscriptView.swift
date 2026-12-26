@@ -10,8 +10,32 @@ final class ManuscriptTextView: NSTextView {
         window.makeFirstResponder(self)
     }
 
+    private static let historyEvents: [Notification.Name] = [.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange]
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        for name in Self.historyEvents {
+            NotificationCenter.default.removeObserver(self, name: name, object: nil)
+        }
+    }
+
+    // An undo after focus leaves the text view can finish without textDidChange.
+    @objc private func historyChanged(_ notification: Notification) {
+        guard notification.object as? UndoManager === undoManager,
+              let coordinator = delegate as? ManuscriptView.Coordinator,
+              coordinator.find.textView === self, coordinator.editor.editing,
+              coordinator.editor.draft != string else { return }
+        coordinator.synchronize(self)
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if window != nil {
+            for name in Self.historyEvents {
+                NotificationCenter.default.addObserver(self, selector: #selector(historyChanged(_:)),
+                                                       name: name, object: nil)
+            }
+        }
         if pendingFocus, window != nil { requestFocus() }
     }
 }
@@ -22,6 +46,7 @@ struct ManuscriptView: NSViewRepresentable {
     let find: PageSearch
     let back: () -> Void
     let ink: NSColor
+    var reading = ReadingStyle()
 
     func makeCoordinator() -> Coordinator { Coordinator(editor, find, back) }
 
@@ -57,7 +82,8 @@ struct ManuscriptView: NSViewRepresentable {
         if changed { text.string = value }
         if !text.isSelectable { text.isSelectable = true }
         if text.isEditable != editing { text.isEditable = editing }
-        if changed || switched || coordinator.ink != ink {
+        if changed || switched || coordinator.ink != ink || coordinator.reading != reading {
+            coordinator.reading = reading
             coordinator.ink = ink
             coordinator.style(text)
         }
@@ -79,6 +105,7 @@ struct ManuscriptView: NSViewRepresentable {
         let editor: JournalEditor
         var ink = NSColor.labelColor
         var editing = false
+        var reading = ReadingStyle()
         let find: PageSearch
         let back: () -> Void
         init(_ editor: JournalEditor, _ find: PageSearch, _ back: @escaping () -> Void) {
@@ -97,6 +124,10 @@ struct ManuscriptView: NSViewRepresentable {
 
         func textDidChange(_ notification: Notification) {
             guard let text = notification.object as? NSTextView, editor.editing else { return }
+            synchronize(text)
+        }
+
+        func synchronize(_ text: NSTextView) {
             editor.draft = text.string
             if !text.hasMarkedText() {
                 style(text)
@@ -106,11 +137,10 @@ struct ManuscriptView: NSViewRepresentable {
 
         func style(_ text: NSTextView) {
             guard let storage = text.textStorage, !text.hasMarkedText() else { return }
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.lineSpacing = 6
-            paragraph.paragraphSpacing = 3
+            let size = reading.pointSize
             let body: [NSAttributedString.Key: Any] = [
-                .font: NSFont.systemFont(ofSize: 16), .foregroundColor: ink, .paragraphStyle: paragraph
+                .font: JournalFonts.base(reading, size: size, heading: false),
+                .foregroundColor: ink, .paragraphStyle: JournalFonts.paragraph(reading)
             ]
             storage.beginEditing()
             storage.setAttributes(body, range: NSRange(location: 0, length: storage.length))
@@ -121,19 +151,23 @@ struct ManuscriptView: NSViewRepresentable {
             while location < source.length {
                 let range = source.paragraphRange(for: NSRange(location: location, length: 0))
                 if range.length == 1 && source.character(at: location) == 10 {
-                    storage.addAttributes([.font: NSFont.systemFont(ofSize: 8),
+                    storage.addAttributes([.font: NSFont.systemFont(ofSize: size / 2),
                                            .paragraphStyle: NSParagraphStyle.default], range: range)
                 }
                 location = NSMaxRange(range)
             }
+            var start = 0
             if storage.length > 0, editor.page?.showsHeading == true {
                 let heading = source.paragraphRange(for: NSRange(location: 0, length: 0))
-                let title = NSMutableParagraphStyle()
-                title.paragraphSpacing = 6
-                storage.addAttributes([.font: NSFont.systemFont(ofSize: heading.length > 80 ? 21 : 30,
-                                                               weight: .semibold),
-                                       .paragraphStyle: title], range: heading)
+                let titleSize = size * (heading.length > 80 ? 21.0 : 30.0) / 16
+                storage.addAttributes([.font: JournalFonts.base(reading, size: titleSize, heading: true),
+                                       .paragraphStyle: JournalFonts.paragraph(reading, heading: true)], range: heading)
+                JournalFonts.applyChinese(to: storage, range: heading, style: reading, size: titleSize, heading: true)
+                start = NSMaxRange(heading)
             }
+            JournalFonts.applyChinese(to: storage, range: NSRange(location: start, length: storage.length - start),
+                                      style: reading, size: size, heading: false)
+            ManuscriptMarks.apply(to: storage, style: reading, ink: ink)
             storage.endEditing()
             text.typingAttributes = body
             text.insertionPointColor = ink

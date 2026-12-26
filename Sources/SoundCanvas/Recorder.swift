@@ -8,6 +8,7 @@ final class Recorder: ObservableObject {
     @Published var state = State.idle
     @Published var entries: [Entry] = []
     let editor = JournalEditor()
+    let reading = ReadingPreferences()
     let actions = PassthroughSubject<DiaryAction, Never>()
     let library = LibrarySearch()
     let find = PageSearch()

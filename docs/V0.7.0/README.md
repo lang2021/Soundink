@@ -4,7 +4,7 @@
 
 **先接一块侧栏，优先使用原组件。** 最值得拿来的是能接收数据和点击回调的 ListItem、IconButton 与 Input。整块 Sidebar 还负责文件夹、拖放和笔记服务，把它一起搬进来会引入第二套文件管理。第一轮保留 Swift 管理的录音、选中日记、草稿和持久化。
 
-对标为 Scratch 1.0.1（9a0cf13），起点为 SoundCanvas V0.6.0（d08b971）。**原用**指保留组件实现，在离线 WebKit 页面传入数据。**适配**指需要改接口、依赖或行为。**沿用**指已有原生实现继续负责，对照上游补缺。**暂缓**给出重评条件。☑ 为本轮已验收，◐ 为部分实施或仍有场景待验，☐ 为未开展。[V0.7.1 实装证据](../V0.7.1/README.md) 与 [R-00 隔离验证](验证记录.md) 分开记录。
+对标为 Scratch 1.0.1（9a0cf13），起点为 SoundCanvas V0.6.0（d08b971）。**原用**指保留组件实现，在离线 WebKit 页面传入数据。**适配**指需要改接口、依赖或行为。**沿用**指已有原生实现继续负责，对照上游补缺。**暂缓**给出重评条件。☑ 为本轮已验收，◐ 为部分实施或仍有场景待验，☐ 为未开展。[V0.7.2 排版与格式栏](../V0.7.2/README.md) · [V0.7.1 实装证据](../V0.7.1/README.md) 与 [R-00 隔离验证](验证记录.md) 分开记录。
 
 ## 一、UI 组件
 
@@ -19,9 +19,9 @@
 | ☑ U07 | [Sidebar](../../../scratch/src/components/layout/Sidebar.tsx)、[NoteList](../../../scratch/src/components/notes/NoteList.tsx) | LibrarySidebar | 适配。用上述小组件组合单一侧栏视图，沿用分组与右键交互。去掉 NotesContext、文件夹树、拖放与 Git 页脚 | 百篇列表滚动时焦点可见，右键针对目标行，未保存时可正常切篇，录音时禁止切换 |
 | ◐ U08 | [SidebarResizeHandle](../../../scratch/src/components/layout/SidebarResizeHandle.tsx)、[sidebar.ts](../../../scratch/src/lib/sidebar.ts) | SidebarSplit、DiaryView | 沿用原生分隔线及窗口约束，复用默认宽度 256 的设定。Scratch 范围 180–800 px，当前 194–460 pt 且需为正文留宽 | 拖动、双击复位、收栏、重启均恢复正确。760×550 时暂停和结束仍可见 |
 | ◐ U09 | [SearchToolbar](../../../scratch/src/components/editor/SearchToolbar.tsx) | FindBar、PageSearch、QueryField | 适配。可复用展开、计数、前后和替换控件。先保留原生篇内条，若进入 Web 再加中文文案、组字拦截、只读限制和焦点恢复 | 三处高亮，双向跳转，组字回车不跳，原稿不能替换，全部替换一次撤销 |
-| ☐ U10 | [Select](../../../scratch/src/components/ui/Select.tsx)、[EditorSettingsSection](../../../scratch/src/components/settings/EditorSettingsSection.tsx)、[editorFonts](../../../scratch/src/lib/editorFonts.ts) | [ManuscriptView](../../Sources/SoundCanvas/ManuscriptView.swift)，无设置页 | 原用 Select，适配排版样例和选项。字体枚举留在 macOS，跳过 Tauri 字体调用。参考 15 px、行高 1.6、字重 600 | EDIT-05。中英标点可预览，字体缺失可恢复，字幕不受影响 |
-| ☐ U11 | [EditorWidthHandle](../../../scratch/src/components/editor/EditorWidthHandle.tsx)、ThemeContext | DiaryView 的 720 pt 上限 | 适配。参考 36、48、64 rem 的档位比例，建议首测 540、720、960 pt，按可用宽度收窄。手柄依赖 ProseMirror，暂缓 | EDIT-06。切换不改文字和历史，窄窗不溢出。保留原来的 720 pt 标准档 |
-| ☐ U12 | [Editor](../../../scratch/src/components/editor/Editor.tsx)、[Frontmatter](../../../scratch/src/components/editor/Frontmatter.ts) | JournalPage、ManuscriptView | 暂缓整套 Tiptap。先用只读样例对照标题、列表、引用和强调。原位编辑、撤销与时间戳仍由原生维护 | EDIT-01、02。长稿切换不能改 Markdown，不能新增历史或丢失选区 |
+| ☑ U10 | [Select](../../../scratch/src/components/ui/Select.tsx)、[EditorSettingsSection](../../../scratch/src/components/settings/EditorSettingsSection.tsx)、[editorFonts](../../../scratch/src/lib/editorFonts.ts) | [ManuscriptView](../../Sources/SoundCanvas/ManuscriptView.swift)，左下角 Aa 展开设置 | 原用 Select，适配排版样例和选项。字体枚举留在 macOS，跳过 Tauri 字体调用。默认 16 pt、行高 1.6、字重 600 | EDIT-05。中英标点可预览，字体缺失可恢复，字幕不受影响 |
+| ☑ U11 | [EditorWidthHandle](../../../scratch/src/components/editor/EditorWidthHandle.tsx)、ThemeContext | DiaryView 与 WidthHandles | 适配。参考 36、48、64 rem 的档位比例，采用 540、720、960 pt，附全宽和自定义。原生手柄支持拖动、吸附与双击复位 | EDIT-06。切换不改文字和历史，窄窗不溢出。保留原来的 720 pt 标准档 |
+| ◐ U12 | [Editor](../../../scratch/src/components/editor/Editor.tsx)、[Frontmatter](../../../scratch/src/components/editor/Frontmatter.ts) | JournalPage、ManuscriptView | 暂缓整套 Tiptap。按原 FormatBar 复用 19 个 SVG 和 ToolbarButton，原生插入 Markdown。原位编辑、撤销与时间戳仍由原生维护 | EDIT-01、02。长稿切换不能改 Markdown，不能新增历史或丢失选区 |
 | ☐ U13 | [CommandItem](../../../scratch/src/components/ui/index.tsx)、[CommandPalette](../../../scratch/src/components/command-palette/CommandPalette.tsx) | 日记菜单和 LibrarySearch，无统一面板 | 暂缓面板，日后原用 CommandItem。只注册实际可执行的日记动作，不接 Git、PDF 或其他 AI 服务 | EDIT-07。命令与日记分组，键盘可选，状态不允许时不能执行 |
 | ☐ U14 | [App 的 focusMode](../../../scratch/src/App.tsx)、[AiEditModal](../../../scratch/src/components/ai/AiEditModal.tsx) | 侧栏显隐、原位编辑、[RevisionSheet](../../Sources/SoundCanvas/RevisionSheet.swift) | 沿用手动收栏与原生历史窗口。专注模式仅由用户触发。普通编辑和校对结果不套遮罩弹窗 | EDIT-04、08。编辑不变暗、不锁侧栏。历史可独立打开，正文原地查看差异 |
 

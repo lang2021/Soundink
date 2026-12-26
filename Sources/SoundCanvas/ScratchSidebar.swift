@@ -49,24 +49,7 @@ struct ScratchSidebar: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
-        let bridge = context.coordinator
-        config.userContentController.add(bridge, name: "sidebar")
-        let web = WKWebView(frame: .zero, configuration: config)
-        web.navigationDelegate = bridge
-        web.setAccessibilityLabel("Scratch 日记侧栏")
-        bridge.web = web
-        guard let url = resource,
-              let html = try? String(contentsOf: url, encoding: .utf8) else {
-            DispatchQueue.main.async { bridge.fail() }
-            return web
-        }
-        web.loadHTMLString(html, baseURL: nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak bridge] in
-            if bridge?.ready == false { bridge?.fail() }
-        }
-        return web
+        context.coordinator.makeView(resource: resource, name: "sidebar", label: "Scratch 日记侧栏")
     }
 
     func updateNSView(_ web: WKWebView, context: Context) {
@@ -76,22 +59,16 @@ struct ScratchSidebar: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ web: WKWebView, coordinator: Coordinator) {
-        coordinator.web = nil
-        web.navigationDelegate = nil
-        web.configuration.userContentController.removeScriptMessageHandler(forName: "sidebar")
-        web.stopLoading()
+        coordinator.detach(web)
     }
 
-    @MainActor final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+    @MainActor final class Coordinator: LocalWebBridge {
         var parent: ScratchSidebar
-        weak var web: WKWebView?
-        var ready = false
         private var last: SidebarState?
-        private var initialLoad = true
 
         init(_ parent: ScratchSidebar) { self.parent = parent }
 
-        func render() {
+        override func render() {
             guard ready, let web else { return }
             var state = parent.state
             state.epoch = last?.epoch ?? 0
@@ -119,35 +96,11 @@ struct ScratchSidebar: NSViewRepresentable {
             } catch { fail() }
         }
 
-        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard message.frameInfo.isMainFrame, message.webView === web,
-                  let body = message.body as? [String: Any] else { return }
-            if !ready && body["action"] as? String == "ready" {
-                ready = true
-                render()
-            } else if let (action, value) = last?.validate(body) {
-                parent.perform(action, value)
-            }
+        override func receive(_ body: [String: Any]) {
+            if let (action, value) = last?.validate(body) { parent.perform(action, value) }
         }
 
-        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            let allow = initialLoad && action.targetFrame?.isMainFrame == true &&
-                action.request.url?.absoluteString == "about:blank"
-            if allow { initialLoad = false }
-            decisionHandler(allow ? .allow : .cancel)
-        }
-
-        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { fail() }
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail() }
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
-                     withError error: Error) { fail() }
-
-        func fail() {
-            guard web != nil else { return }
-            web = nil
-            parent.fallback()
-        }
+        override func fallback() { parent.fallback() }
     }
 }
 

@@ -1,4 +1,5 @@
 import "./sidebar.css";
+import { Typography, type TypographyState } from "./Typography";
 import { memo, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { IconButton, Input, ListItem, ToolbarButton, TooltipProvider } from "./components/ui";
@@ -23,7 +24,11 @@ type Action = "start" | "search" | "query" | "escape" | "select" | "enter" | "me
 
 declare global {
   interface Window {
-    webkit: { messageHandlers: { sidebar: { postMessage: (message: object) => void } } };
+    webkit: { messageHandlers: {
+      sidebar: { postMessage: (message: object) => void };
+      typography?: { postMessage: (message: object) => void };
+    } };
+    renderTypography: (state: TypographyState) => void;
     renderSidebar: (state: State, updateRows: boolean) => void;
   }
 }
@@ -146,4 +151,10 @@ window.renderSidebar = (state, updateRows) => {
   if (updateRows) rows = state.rows;
   root.render(<Sidebar state={{ ...state, rows }}/>);
 };
-post({ action: "ready" });
+const typography = window.webkit.messageHandlers.typography;
+if (typography) {
+  window.renderTypography = state => root.render(<Typography state={state} post={event => typography.postMessage(event)}/>);
+  typography.postMessage({ action: "ready" });
+} else {
+  post({ action: "ready" });
+}
