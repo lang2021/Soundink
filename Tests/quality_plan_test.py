@@ -1,0 +1,52 @@
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "script"))
+from quality_plan import changed, plan
+
+
+class QualityPlanTests(unittest.TestCase):
+    def test_docs_and_no_changes(self):
+        self.assertEqual(plan(["AGENTS.md", "docs/修改记录.md", "docs/V0.7.6/find.png"]), "none")
+        self.assertEqual(plan([]), "none")
+
+    def test_ui_does_not_run_models(self):
+        paths = ["Sidebar/src/DocumentTools.tsx", "Sources/SoundCanvas/DiaryView.swift",
+                 "script/build_and_run.sh", "Tests/SoundCanvasTests/ReadingTests.swift"]
+        self.assertEqual(plan(paths), "journal node swift ui")
+
+    def test_journal_and_subtitle_tests_do_not_require_frontend(self):
+        self.assertEqual(plan(["Sources/SoundCanvas/JournalPage.swift"]), "journal swift")
+        self.assertEqual(plan(["Tests/SoundCanvasTests/TranscriptTests.swift"]), "swift transcript")
+
+    def test_mixed_work_keeps_replay(self):
+        scope = plan(["Sidebar/src/theme.css", "Sources/SoundCanvas/AudioCapture.swift"])
+        self.assertEqual(scope, "audio journal model node swift transcript ui")
+
+    def test_cli_and_shared_storage(self):
+        self.assertEqual(plan(["Tests/cli.py"]), "cli model swift")
+        self.assertEqual(plan(["Sources/SoundCanvas/Diary.swift"]), "audio cli journal model swift transcript")
+        self.assertIn("audio", plan(["Sources/WhisperBridge/WhisperBridge.c"]))
+
+    def test_gate_and_web_are_independent(self):
+        self.assertEqual(plan([".github/workflows/quality.yml", "script/quality_gate.sh"]), "gate")
+        self.assertEqual(plan(["src/main.js"]), "node website")
+
+    def test_unknown_code_and_explicit_full(self):
+        for paths in [["Package.swift"], ["Sources/SoundCanvas/New.swift"], ["Tests/new.py"]]:
+            self.assertEqual(plan(paths), plan([], full=True))
+        self.assertEqual(plan(["README.md"], full=True), "audio cli full gate journal model node swift transcript ui")
+
+    @patch("quality_plan.subprocess.run")
+    @patch("quality_plan.git")
+    def test_merge_checks_index_and_both_sides_of_renames(self, git, run):
+        git.return_value = b"Sources/SoundCanvas/AudioCapture.swift\0docs/old name.md\0"
+        self.assertIn("audio", plan(changed(staged=True)))
+        git.assert_called_once_with("diff", "--name-only", "--no-renames", "-z", "--cached", "--")
+        run.assert_called_once_with(["git", "diff", "--check", "--cached", "--"], check=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

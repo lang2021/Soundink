@@ -1,0 +1,101 @@
+"""Select the same checks for a local diff, a merge index, and a PR merge tree."""
+import argparse
+from pathlib import Path
+import subprocess
+
+
+UI = {
+    "App", "CloseGuard", "DiaryView", "DocumentTools", "LibrarySidebar",
+    "LocalWebBridge", "ManuscriptMarks", "ManuscriptView", "MarkdownAction",
+    "PageSearch", "ReadingStyle", "RevisionSheet", "ScratchSidebar", "SettingsPage",
+    "TypographyWeb", "ReadingTests", "SidebarTests",
+}
+JOURNAL = {"JournalPage", "JournalTools", "JournalToolsTests", "JournalTests", "RevisionTests"}
+AUDIO = {"AppleCaptions", "AudioCapture", "Captions", "LiveTranscriber", "SpeechWindows",
+         "FinishTests", "ReplayTests"}
+GATE = {"script/quality_gate.sh", "script/quality_plan.py", "Tests/quality_plan_test.py",
+        ".github/workflows/quality.yml", ".githooks/pre-merge-commit"}
+FULL = {"full", "gate", "ui", "journal", "audio", "cli", "transcript"}
+
+
+def groups_for(name):
+    path = Path(name)
+    if name.startswith("docs/") or path.suffix == ".md" or name in {"LICENSE", "Sidebar/LICENSE"}:
+        return set()
+    if name in GATE:
+        return {"gate"}
+    if name.startswith(("src/", "public/")) or name in {
+            "package.json", "package-lock.json", "index.html", "vite.config.js"}:
+        return {"website"}
+    if name.startswith("Sidebar/") or name in {"script/build_sidebar.sh", "script/build_and_run.sh"}:
+        return {"ui"}
+    if name.startswith("Sources/WhisperBridge/") or name in {"script/prepare_vad.sh", "Tests/fixture.py"}:
+        return {"audio", "cli"}
+    if name == "Tests/cli.py":
+        return {"cli"}
+    if path.suffix == ".swift" and str(path.parent) in {"Sources/SoundCanvas", "Tests/SoundCanvasTests"}:
+        stem = path.stem
+        if stem in UI:
+            return {"ui"}
+        if stem in JOURNAL:
+            return {"journal"}
+        if stem == "Command":
+            return {"cli"}
+        if stem == "Diary":
+            return {"journal", "cli", "audio"}
+        if stem == "Recorder":
+            return {"ui", "audio", "cli"}
+        if stem == "SubtitleView":
+            return {"ui", "transcript"}
+        if stem == "TranscriptTests":
+            return {"transcript"}
+        if stem in AUDIO:
+            return {"audio"}
+    # Unmapped code or shared build configuration must not silently lose coverage.
+    return FULL
+
+
+def plan(paths, full=False):
+    groups = set(FULL) if full else set()
+    for path in paths:
+        groups.update(groups_for(path))
+    if "ui" in groups:
+        groups.add("journal")
+    if "audio" in groups:
+        groups.add("transcript")
+    if groups & {"journal", "transcript", "cli"}:
+        groups.add("swift")
+    if groups & {"audio", "cli"}:
+        groups.add("model")
+    if groups & {"ui", "website"}:
+        groups.add("node")
+    return " ".join(sorted(groups)) or "none"
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args])
+
+
+def changed(staged=False, base=None):
+    if staged:
+        revision = ["--cached"]
+    elif base:
+        revision = [git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip().decode(), "HEAD"]
+    else:
+        # Include committed changes on topic branches, unstaged files and new files.
+        revision = [git("merge-base", "HEAD", "main").strip().decode()]
+    subprocess.run(["git", "diff", "--check", *revision, "--"], check=True)
+    data = git("diff", "--name-only", "--no-renames", "-z", *revision, "--")
+    if not staged and not base:
+        data += git("ls-files", "--others", "--exclude-standard", "-z")
+    return [p.decode(errors="surrogateescape") for p in data.split(b"\0") if p]
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--base", metavar="REV", help="compare REV with HEAD")
+    source.add_argument("--staged", action="store_true", help="inspect the pending merge index")
+    parser.add_argument("--full", action="store_true", help="run all desktop checks")
+    args = parser.parse_args()
+    print(plan(changed(args.staged, args.base), args.full))
