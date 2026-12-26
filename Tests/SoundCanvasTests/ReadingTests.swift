@@ -296,6 +296,20 @@ final class ReadingTests: XCTestCase {
             !document.body.textContent.includes('版本控制')
             """)
         XCTAssertEqual(folder as? Bool, true)
+        _ = try await web.evaluateJavaScript("document.querySelectorAll('nav button')[4].click()")
+        let iconReady = """
+            (() => {
+                const icon = document.querySelector('.preferences section img');
+                return !!icon && icon.src.startsWith('data:image/svg+xml') && icon.complete &&
+                    icon.naturalWidth > 0 && icon.width === 64 && icon.height === 64;
+            })()
+            """
+        for _ in 0..<40 {
+            if try await web.evaluateJavaScript(iconReady) as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let aboutIcon = try await web.evaluateJavaScript(iconReady)
+        XCTAssertEqual(aboutIcon as? Bool, true)
         _ = try await web.evaluateJavaScript("document.querySelectorAll('nav button')[1].click()")
         for _ in 0..<60 {
             if try await web.evaluateJavaScript("!!document.querySelector('#engine')") as? Bool == true { break }

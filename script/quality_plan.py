@@ -15,7 +15,7 @@ AUDIO = {"AppleCaptions", "AudioCapture", "Captions", "LiveTranscriber", "Speech
          "FinishTests", "ReplayTests"}
 GATE = {"script/quality_gate.sh", "script/quality_plan.py", "Tests/quality_plan_test.py",
         ".github/workflows/quality.yml", ".githooks/pre-merge-commit"}
-FULL = {"full", "gate", "ui", "journal", "audio", "cli", "transcript"}
+FULL = {"full", "gate", "bundle", "ui", "journal", "audio", "cli", "transcript"}
 
 
 def groups_for(name):
@@ -27,7 +27,9 @@ def groups_for(name):
     if name.startswith(("src/", "public/")) or name in {
             "package.json", "package-lock.json", "index.html", "vite.config.js"}:
         return {"website"}
-    if name.startswith("Sidebar/") or name in {"script/build_sidebar.sh", "script/build_and_run.sh"}:
+    if name in {"Assets/AppIcon.icns", "Assets/AppIcon.svg", "script/build_and_run.sh", "script/package_app.sh"}:
+        return {"bundle", "ui"}
+    if name.startswith("Sidebar/") or name == "script/build_sidebar.sh":
         return {"ui"}
     if name.startswith("Sources/WhisperBridge/") or name in {"script/prepare_vad.sh", "Tests/fixture.py"}:
         return {"audio", "cli"}

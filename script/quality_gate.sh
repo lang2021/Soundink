@@ -46,4 +46,18 @@ elif has journal || has transcript; then
 else
     swift build
 fi
+if has bundle; then
+    app="$SOUNDCANVAS_DIR/SoundCanvas.app"
+    ./script/package_app.sh "$app" "$(swift build --show-bin-path)/SoundCanvas"
+    icon="$(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")"
+    resource="$app/Contents/Resources/$icon"
+    cmp Assets/AppIcon.icns "$resource"
+    iconutil -c iconset "$resource" -o "$SOUNDCANVAS_DIR/AppIcon.iconset"
+    for size in 16 32 128 256 512; do
+        for scale in '' '@2x'; do
+            test -s "$SOUNDCANVAS_DIR/AppIcon.iconset/icon_${size}x${size}${scale}.png"
+        done
+    done
+    echo "Signed app and ten icon representations verified"
+fi
 if has cli; then python3 Tests/cli.py "$(swift build --show-bin-path)/SoundCanvas"; fi
