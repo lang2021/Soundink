@@ -21,6 +21,7 @@ struct SidebarState: Encodable, Equatable {
     let searching: Bool
     let focus: Int
     let listFocus: Int
+    var pausedID: String?
     var epoch = 0
 
     enum Action: String { case start, search, query, escape, select, enter, menu }
@@ -33,7 +34,9 @@ struct SidebarState: Encodable, Equatable {
             guard !searching, rows.contains(where: { $0.id == value }) else { return nil }
         case .query:
             guard showing else { return nil }
-        case .start, .search, .escape:
+        case .start:
+            guard pausedID == nil, value.isEmpty else { return nil }
+        case .search, .escape:
             guard value.isEmpty else { return nil }
         }
         return (action, value)

@@ -25,8 +25,8 @@ struct DiaryView: View {
     }
 
     private var ink: Ink { Ink(dark: (theme.scheme ?? scheme) == .dark) }
-    private var idle: Bool { recorder.state == .idle }
-    private var recording: Bool { recorder.state == .recording || recorder.state == .paused }
+    private var idle: Bool { recorder.pageState == .idle }
+    private var recording: Bool { recorder.pageState == .recording || recorder.pageState == .paused }
     private var active: Bool { recording || recorder.state == .transcribing }
 
     var body: some View {
@@ -37,7 +37,8 @@ struct DiaryView: View {
                 if !hidden {
                     LibrarySidebar(library: recorder.library, generation: recorder.generation,
                                    enter: enter, copyPath: copyPath, entries: recorder.entries, selected: recorder.selected?.id,
-                                   active: active ? status : nil, locked: !idle, ink: ink,
+                                   active: active ? status : nil, locked: !recorder.canBrowse,
+                                   pausedID: recorder.state == .paused ? recorder.recordingEntry?.id : nil, ink: ink,
                                    settings: { perform(.settings) }, select: recorder.select, start: start,
                                    openDirectory: openDirectory)
                         .frame(width: width)
@@ -119,11 +120,30 @@ struct DiaryView: View {
                              openDirectory: openDirectory)
             }
         }
+        .blur(radius: recorder.quitPhase == .confirm ? 1.8 : 0)
+        .disabled(recorder.quitPhase != .none)
+        .allowsHitTesting(recorder.quitPhase == .none)
+        .accessibilityHidden(recorder.quitPhase == .confirm)
+        .overlay {
+            if recorder.quitPhase == .confirm, let entry = recorder.recordingEntry {
+                QuitRecordingPrompt(recorder: recorder, entry: entry, ink: ink)
+            }
+        }
+        .onChange(of: recorder.quitPhase) {
+            if recorder.quitPhase == .confirm {
+                sheet = nil
+                NSApp.keyWindow?.makeFirstResponder(nil)
+            }
+            if recorder.quitPhase == .saving { settingsOpen = false }
+        }
         .foregroundStyle(ink.text)
         .background(ink.paper)
         .ignoresSafeArea(.container, edges: .top)
         .preferredColorScheme(theme.scheme)
-        .onChange(of: recorder.selected?.id) { copied = false }
+        .onChange(of: recorder.selected?.id) {
+            copied = false
+            if recorder.pageState == .paused { recorder.library.close() }
+        }
         .onReceive(recorder.actions, perform: perform)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
             if idle && !discard { recorder.saveEdits() }
@@ -137,8 +157,8 @@ struct DiaryView: View {
             copied = false
             if !editor.editing && find.replacing { find.close(restore: false) }
         }
-        .onChange(of: idle) {
-            if !idle {
+        .onChange(of: recorder.state) {
+            if recorder.state != .idle && recorder.state != .paused {
                 settingsOpen = false
                 find.close(restore: false)
                 recorder.library.close()
@@ -163,18 +183,27 @@ struct DiaryView: View {
         HStack(spacing: compact ? 2 : 5) {
             ToolButton(hidden ? "显示侧栏" : "隐藏侧栏", "sidebar.left") { hidden.toggle() }
                 .keyboardShortcut("\\", modifiers: .command)
-                .opacity(idle ? 1 : 0.36)
+                .opacity(recorder.canBrowse ? 1 : 0.36)
             Text((compact ? recorder.selected?.shortTime : recorder.selected?.started) ?? "语音日记")
                 .help(recorder.selected?.started ?? "语音日记")
                 .font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 2)
+            if hidden { ToolButton("设置", "gearshape") { perform(.settings) } }
             Group {
-                if hidden { ToolButton("设置", "gearshape") { perform(.settings) } }
                 if let entry = recorder.selected {
-                    ToolButton("开始录音", "mic", action: start)
+                    if recorder.state == .paused, let paused = recorder.recordingEntry {
+                        ToolButton("返回暂停的录音", "pause.circle") {
+                            recorder.library.close()
+                            recorder.select(paused.id)
+                        }
+                    } else {
+                        ToolButton("开始录音", "mic", action: start)
+                    }
                     ink.line.frame(width: 1, height: 15).padding(.horizontal, 3)
                     if idle && entry.status == "audio" {
                         Button("转录") { recorder.process(entry, correction: false) }.buttonStyle(.plain)
+                            .disabled(recorder.state != .idle)
+                            .help(recorder.state == .paused ? "请先结束暂停的录音" : "转录")
                     } else if editor.document != nil || !idle {
                         ToolButton(copied ? "已复制" : "复制", copied ? "checkmark" : "doc.on.doc") {
                             if let snapshot = editor.snapshot { copy(snapshot) }
@@ -193,9 +222,10 @@ struct DiaryView: View {
                 }
             }
             .opacity(idle ? 1 : 0.36)
+            .disabled(!idle)
             .allowsHitTesting(idle)
         }
-        .disabled(!idle)
+        .disabled(!recorder.canBrowse)
         .font(.system(size: 13)).foregroundStyle(ink.secondary).lineLimit(1)
         .padding(.leading, hidden ? 85 : 12).padding(.trailing, 16)
         .frame(height: 44)
@@ -262,8 +292,9 @@ struct DiaryView: View {
     }
 
     private func perform(_ action: DiaryAction) {
-        guard idle, sheet == nil, !discard, NSApp.keyWindow?.sheetParent == nil else { return }
+        guard recorder.canBrowse, sheet == nil, !discard, NSApp.keyWindow?.sheetParent == nil else { return }
         if settingsOpen && action != .settings { return }
+        if !idle && ![DiaryAction.library, .settings, .list].contains(action) { return }
         switch action {
         case .save:
             recorder.saveEdits()

@@ -15,6 +15,7 @@ type State = {
   active?: string;
   dark: boolean;
   locked: boolean;
+  pausedID?: string;
   showing: boolean;
   query: string;
   searching: boolean;
@@ -112,7 +113,7 @@ function Sidebar({ state }: { state: State }) {
                          disabled={state.locked} tabIndex={0} onClick={() => send("search")}>
             <SearchIcon className="size-4.5 stroke-[1.65]"/>
           </ToolbarButton>
-          <IconButton title="新建录音" disabled={state.locked} tabIndex={0} onClick={() => send("start")}>
+          <IconButton title="新建录音" disabled={state.locked || !!state.pausedID} tabIndex={0} onClick={() => send("start")}>
             <PlusIcon/>
           </IconButton>
         </header>

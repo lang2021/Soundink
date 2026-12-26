@@ -20,7 +20,7 @@ struct AudioPanel: View {
     private var finishing: Bool { recorder.state == .transcribing }
 
     var body: some View {
-        switch recorder.state {
+        switch recorder.pageState {
         case .recording, .paused, .transcribing:
             liveControls
         case .idle:
@@ -131,7 +131,7 @@ struct AudioPanel: View {
     }
 }
 
-private struct RecordingButtonStyle: ButtonStyle {
+struct RecordingButtonStyle: ButtonStyle {
     let ink: Ink
     let primary: Bool
 
