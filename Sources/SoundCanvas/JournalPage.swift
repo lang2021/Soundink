@@ -43,6 +43,22 @@ struct JournalPage {
         summary = preview.prefix(240).split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
+    // The normal view hides the timestamp and first heading marker, and may split
+    // the opening sentence. Map NSTextView's UTF-16 selection across those edits.
+    func mappedSelection(_ selection: NSRange, toSource: Bool) -> NSRange {
+        let prefix = metadata.utf16.count + (explicitTitle ? 2 : 0)
+        let split = title.utf16.count
+        func map(_ index: Int) -> Int {
+            let offset = toSource ? index : max(0, index - prefix)
+            let adjustment = insertedBreak && offset > split ? 1 : 0
+            return toSource ? min(original.utf16.count, prefix + offset - adjustment)
+                            : min(text.utf16.count, offset + adjustment)
+        }
+        guard selection.location != NSNotFound else { return .init() }
+        let start = map(selection.location)
+        return NSRange(location: start, length: map(NSMaxRange(selection)) - start)
+    }
+
     func markdown(for edited: String) -> String {
         if edited == text { return original }
         let first = edited.prefix(while: { !$0.isNewline })
@@ -99,6 +115,7 @@ final class JournalEditor: ObservableObject {
     @Published private(set) var document: DocumentSheet?
     @Published private(set) var page: JournalPage?
     @Published private(set) var raw = false
+    @Published private(set) var sourceMode = false
     @Published private(set) var editing = false
     @Published var saveError: String?
     @Published var draft = "" {
@@ -106,10 +123,17 @@ final class JournalEditor: ObservableObject {
             if saveError != nil && oldValue != draft { saveError = nil }
         }
     }
-    var dirty: Bool { editing && draft != page?.text }
+    var displayedText: String? { sourceMode ? page?.original : page?.text }
+    var dirty: Bool { editing && draft != displayedText }
+
+    func toggleSource() {
+        guard page != nil, !raw, !editing else { return }
+        sourceMode.toggle()
+    }
 
     func open(_ entry: Entry?, raw: Bool = false) throws {
         guard !editing else { throw Failure("请先保存当前修改。") }
+        if raw || document?.entry.id != entry?.id { sourceMode = false }
         document = nil
         page = nil
         self.raw = false
@@ -122,8 +146,8 @@ final class JournalEditor: ObservableObject {
     }
 
     func edit() {
-        guard let page, !raw, !editing else { return }
-        draft = page.text
+        guard let displayedText, !raw, !editing else { return }
+        draft = displayedText
         editing = true
     }
 
@@ -139,7 +163,8 @@ final class JournalEditor: ObservableObject {
             guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw Failure("稿件不能为空，仍可继续编辑或取消。")
             }
-            try document.entry.revise(page.markdown(for: draft), basedOn: document.base, expected: document.text)
+            let markdown = sourceMode ? draft : page.markdown(for: draft)
+            try document.entry.revise(markdown, basedOn: document.base, expected: document.text)
         }
         cancel()
     }

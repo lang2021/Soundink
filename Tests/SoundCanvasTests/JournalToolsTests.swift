@@ -20,6 +20,101 @@ final class JournalToolsTests: XCTestCase {
     }
 
     @MainActor
+    func testSourceTogglePreservesSelectionAndCurrentMarkdown() throws {
+        let entry = try fixture("source", "海风🌊。第二句 **海风**\n\n结尾")
+        let original = try entry.read()
+        let editor = JournalEditor()
+        try editor.open(entry)
+        let page = try XCTUnwrap(editor.page)
+        let needle = "**海风**"
+        let selection = (page.text as NSString).range(of: needle)
+        let source = page.mappedSelection(selection, toSource: true)
+        XCTAssertEqual((original as NSString).substring(with: source), needle)
+        XCTAssertEqual(page.mappedSelection(source, toSource: false), selection)
+        editor.toggleSource()
+        XCTAssertEqual(editor.displayedText, original)
+        editor.edit()
+        try editor.save()
+        XCTAssertEqual(try entry.revisions().count, 1)
+        editor.edit()
+        editor.draft += "\n\n- [ ] 继续记录"
+        let latest = original + "\n\n- [ ] 继续记录"
+        XCTAssertEqual(SaveStatus(editor, external: false), .dirty)
+        XCTAssertEqual(editor.snapshot, latest)
+        let out = root.appending(path: "export.md")
+        try JournalOutput.write(try XCTUnwrap(editor.snapshot), to: out, root: entry.original.deletingLastPathComponent())
+        XCTAssertEqual(try Data(contentsOf: out), Data(latest.utf8))
+        try editor.save()
+        let fresh = try Entry(entry.original.deletingLastPathComponent())
+        try editor.open(fresh)
+        XCTAssertTrue(editor.sourceMode)
+        XCTAssertEqual(editor.displayedText, latest)
+        XCTAssertEqual(SaveStatus(editor, external: false), .saved)
+        XCTAssertEqual(try fresh.revisions().count, 2)
+        XCTAssertEqual(try fresh.read(raw: true), original)
+        editor.toggleSource()
+        XCTAssertEqual(editor.snapshot, latest)
+        XCTAssertFalse(try XCTUnwrap(editor.displayedText).contains(stamp))
+        editor.toggleSource()
+        try editor.open(try fixture("other", "# 另一篇"))
+        XCTAssertFalse(editor.sourceMode)
+    }
+
+    @MainActor
+    func testSourceSwitchKeepsScrolledParagraphInView() async throws {
+        _ = NSApplication.shared
+        let body = (1...100).map { "第\($0)段内容和 Markdown" }.joined(separator: "\n\n")
+        let entry = try fixture("long", "# 标题\n\n" + body)
+        let editor = JournalEditor()
+        try editor.open(entry)
+        let find = PageSearch()
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 480, height: 260),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: ManuscriptView(editor: editor, find: find, back: {}, ink: .labelColor))
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let text = try XCTUnwrap(find.textView)
+        let layout = try XCTUnwrap(text.layoutManager)
+        let container = try XCTUnwrap(text.textContainer)
+        let target = "第60段"
+        func targetRect() -> NSRect {
+            let range = (text.string as NSString).range(of: target)
+            let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            return layout.boundingRect(forGlyphRange: glyphs, in: container)
+                .offsetBy(dx: text.textContainerOrigin.x, dy: text.textContainerOrigin.y)
+        }
+        text.setSelectedRange(.init())
+        text.scroll(NSPoint(x: 0, y: targetRect().minY - 48))
+        XCTAssertTrue(text.visibleRect.intersects(targetRect()))
+        for mode in [true, false] {
+            editor.toggleSource()
+            host.layoutSubtreeIfNeeded()
+            XCTAssertEqual(editor.sourceMode, mode)
+            XCTAssertEqual(text.string, editor.displayedText)
+            XCTAssertTrue(text.visibleRect.intersects(targetRect()), "Visible \(text.visibleRect), target \(targetRect())")
+        }
+    }
+
+    @MainActor
+    func testSourceConflictRetainsDraftAndNeverReportsSaved() throws {
+        let entry = try fixture("conflict", "正文")
+        let editor = JournalEditor()
+        try editor.open(entry)
+        editor.toggleSource()
+        editor.edit()
+        editor.draft += "本地"
+        let snapshot = editor.snapshot
+        try entry.revise("外部", basedOn: entry.document().base)
+        XCTAssertEqual(SaveStatus(editor, external: true), .external)
+        XCTAssertThrowsError(try editor.save()) { editor.saveError = $0.localizedDescription }
+        editor.toggleSource()
+        XCTAssertTrue(editor.sourceMode && editor.dirty)
+        XCTAssertEqual(editor.snapshot, snapshot)
+        XCTAssertEqual(SaveStatus(editor, external: true), .failed)
+    }
+
+    @MainActor
     func testFirstClickPlacesCaretAndClickAwaySavesOnce() async throws {
         let app = NSApplication.shared
         let entry = try fixture("click", "# 日记\n\n中英文 Hello 🌊，保留后文。\n\n最后一段不能消失。")

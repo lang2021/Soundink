@@ -104,16 +104,40 @@ struct ManuscriptView: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.leave = leave
         let editing = editor.editing
-        let value = editing ? editor.draft : editor.page?.text ?? ""
+        let value = editing ? editor.draft : editor.displayedText ?? ""
+        let modeChanged = coordinator.sourceMode != editor.sourceMode
+        let selection = modeChanged ? editor.page?.mappedSelection(text.selectedRange(), toSource: editor.sourceMode) : nil
+        // The caret may be pages away from the paragraph being read. Anchor the
+        // viewport to a character, since headings and blank lines change height.
+        var anchor: Int?
+        if modeChanged, text.visibleRect.minY > 0, let page = editor.page {
+            let point = NSPoint(x: text.textContainerOrigin.x + 1, y: text.visibleRect.minY + 1)
+            let index = text.characterIndexForInsertion(at: point)
+            if index != NSNotFound {
+                anchor = page.mappedSelection(NSRange(location: index, length: 0), toSource: editor.sourceMode).location
+            }
+        }
+        coordinator.sourceMode = editor.sourceMode
         let changed = text.string != value
         let switched = coordinator.editing != editing
         if changed { text.string = value }
         if !text.isSelectable { text.isSelectable = true }
         if text.isEditable != editing { text.isEditable = editing }
-        if changed || coordinator.ink != ink || coordinator.reading != reading {
+        if changed || modeChanged || coordinator.ink != ink || coordinator.reading != reading {
             coordinator.reading = reading
             coordinator.ink = ink
             coordinator.style(text)
+        }
+        if let selection {
+            text.setSelectedRange(selection)
+            if let anchor, anchor < value.utf16.count, let layout = text.layoutManager,
+               let container = text.textContainer {
+                let glyph = layout.glyphIndexForCharacter(at: anchor)
+                let line = layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
+                text.scroll(NSPoint(x: 0, y: line.minY + text.textContainerOrigin.y))
+            } else {
+                text.scroll(.zero)
+            }
         }
         if switched {
             coordinator.editing = editing
@@ -134,6 +158,7 @@ struct ManuscriptView: NSViewRepresentable {
         let editor: JournalEditor
         var ink = NSColor.labelColor
         var editing = false
+        var sourceMode = false
         var reading = ReadingStyle()
         let find: PageSearch
         let back: () -> Void
@@ -195,6 +220,13 @@ struct ManuscriptView: NSViewRepresentable {
             ]
             // Leave default font kerning intact when the user has not adjusted spacing.
             if reading.letterSpacing != 0 { body[.kern] = reading.letterSpacing }
+            if sourceMode {
+                body[.font] = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+                storage.setAttributes(body, range: NSRange(location: 0, length: storage.length))
+                text.typingAttributes = body
+                text.insertionPointColor = ink
+                return
+            }
             storage.beginEditing()
             storage.setAttributes(body, range: NSRange(location: 0, length: storage.length))
             // Markdown commonly separates paragraphs with an empty line.

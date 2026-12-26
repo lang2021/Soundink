@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum DiaryAction {
-    case library, find, replace, plain, export, list, settings, save
+    case library, find, replace, plain, export, list, settings, save, pin, source
 }
 
 @MainActor
@@ -60,7 +60,8 @@ final class LibrarySearch: ObservableObject {
 extension JournalEditor {
     var snapshot: String? {
         guard let page else { return nil }
-        return editing ? page.markdown(for: draft) : page.original
+        guard editing else { return page.original }
+        return sourceMode ? draft : page.markdown(for: draft)
     }
 
     var visibleFile: URL? {
