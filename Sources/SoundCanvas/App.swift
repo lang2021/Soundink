@@ -37,6 +37,9 @@ struct SoundCanvas: App {
                     .keyboardShortcut(",").disabled(recorder.state != .idle)
             }
             CommandMenu("日记") {
+                Button("保存日记") { recorder.actions.send(.save) }
+                    .keyboardShortcut("s")
+                Divider()
                 Button("搜索全部日记") { recorder.actions.send(.library) }
                     .keyboardShortcut("f", modifiers: [.command, .shift])
                 Button("篇内查找") { recorder.actions.send(.find) }

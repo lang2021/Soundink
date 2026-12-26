@@ -100,7 +100,12 @@ final class JournalEditor: ObservableObject {
     @Published private(set) var page: JournalPage?
     @Published private(set) var raw = false
     @Published private(set) var editing = false
-    @Published var draft = ""
+    @Published var saveError: String?
+    @Published var draft = "" {
+        didSet {
+            if saveError != nil && oldValue != draft { saveError = nil }
+        }
+    }
     var dirty: Bool { editing && draft != page?.text }
 
     func open(_ entry: Entry?, raw: Bool = false) throws {
@@ -123,6 +128,7 @@ final class JournalEditor: ObservableObject {
     }
 
     func cancel() {
+        saveError = nil
         editing = false
         draft = ""
     }

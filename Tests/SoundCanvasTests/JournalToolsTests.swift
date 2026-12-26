@@ -20,6 +20,77 @@ final class JournalToolsTests: XCTestCase {
     }
 
     @MainActor
+    func testFirstClickPlacesCaretAndClickAwaySavesOnce() async throws {
+        let app = NSApplication.shared
+        let entry = try fixture("click", "# 日记\n\n中英文 Hello 🌊，保留后文。\n\n最后一段不能消失。")
+        let editor = JournalEditor()
+        try editor.open(entry)
+        let source = try entry.read()
+        let find = PageSearch()
+        var exits = 0
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 440),
+                              styleMask: .titled, backing: .buffered, defer: false)
+        let view = ManuscriptView(editor: editor, find: find, back: {}, ink: .labelColor, leave: {
+            do {
+                try editor.save()
+                exits += 1
+            } catch { XCTFail(error.localizedDescription) }
+        })
+        let host = NSHostingView(rootView: view.padding(40))
+        host.sizingOptions = []
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 440))
+        window.contentView = container
+        host.frame = container.bounds
+        container.addSubview(host)
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let text = try XCTUnwrap(find.textView as? ManuscriptTextView)
+        let original = text.string
+        let position = NSPoint(x: 85, y: 96)
+        let index = text.characterIndexForInsertion(at: position)
+        XCTAssertLessThan(index, original.utf16.count)
+        @MainActor func mouse(_ type: NSEvent.EventType, at point: NSPoint) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        let bar = NSView(frame: NSRect(x: 0, y: 395, width: 600, height: 36))
+        container.addSubview(bar)
+        find.formatBar = bar
+        let outside = NSPoint(x: 12, y: 100)
+        for pass in 0...1 {
+            let down = try mouse(.leftMouseDown, at: text.convert(position, to: nil))
+            XCTAssertTrue(text.acceptsFirstMouse(for: down))
+            text.prepareForClick(down)
+            host.layoutSubtreeIfNeeded()
+            XCTAssertTrue(text.isEditable && editor.editing)
+            XCTAssertEqual(text.selectedRange(), NSRange(location: index, length: 0))
+            if pass == 1 {
+                text.insertText("舟", replacementRange: text.selectedRange())
+                let expected = (original as NSString).replacingCharacters(in: NSRange(location: index, length: 0), with: "舟")
+                XCTAssertEqual(editor.draft, expected)
+                let tool = bar.convert(NSPoint(x: 20, y: 12), to: nil)
+                app.sendEvent(try mouse(.leftMouseDown, at: tool))
+                app.sendEvent(try mouse(.leftMouseUp, at: tool))
+                XCTAssertTrue(editor.editing)
+                XCTAssertEqual(exits, pass)
+            }
+            app.sendEvent(try mouse(.leftMouseDown, at: outside))
+            app.sendEvent(try mouse(.leftMouseUp, at: outside))
+            host.layoutSubtreeIfNeeded()
+            XCTAssertFalse(editor.editing)
+            XCTAssertEqual(exits, pass + 1)
+            let fresh = try Entry(entry.original.deletingLastPathComponent())
+            XCTAssertEqual(try fresh.revisions().count, pass + 1)
+            XCTAssertEqual(try fresh.read(raw: true), source)
+            if pass == 1 {
+                XCTAssertTrue(try fresh.read().contains("舟"))
+                XCTAssertTrue(try fresh.read().hasSuffix("最后一段不能消失。"))
+            }
+        }
+    }
+
+    @MainActor
     func testToolbarUndoAndStyleDoNotCreateHistory() async throws {
         _ = NSApplication.shared
         let entry = try fixture("reading", "# 标题\n\n海风🌊，今天很好。")

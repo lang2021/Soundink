@@ -13,7 +13,9 @@ struct TypographyWeb: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> WKWebView {
-        context.coordinator.makeView(resource: resource, name: "typography", label: "Markdown 格式")
+        let web = context.coordinator.makeView(resource: resource, name: "typography", label: "Markdown 格式")
+        find.formatBar = web
+        return web
     }
 
     func updateNSView(_ web: WKWebView, context: Context) {

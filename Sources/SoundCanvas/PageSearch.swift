@@ -66,6 +66,8 @@ struct QueryField: NSViewRepresentable {
 @MainActor
 final class PageSearch: ObservableObject {
     weak var textView: NSTextView?
+    weak var formatBar: NSView?
+    weak var findBar: NSView?
     private weak var previous: NSResponder?
     @Published var showing = false
     @Published var replacing = false
@@ -158,6 +160,16 @@ final class PageSearch: ObservableObject {
     }
 }
 
+private struct FindBarBounds: NSViewRepresentable {
+    let find: PageSearch
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        find.findBar = view
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) {}
+}
+
 struct FindBar: View {
     @ObservedObject var find: PageSearch
     let ink: Ink
@@ -193,5 +205,6 @@ struct FindBar: View {
         }
         .padding(.horizontal, 18).padding(.vertical, 6)
         .foregroundStyle(ink.secondary).background(ink.sidebar)
+        .background(FindBarBounds(find: find))
     }
 }
