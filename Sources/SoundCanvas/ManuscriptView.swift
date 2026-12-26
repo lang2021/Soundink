@@ -110,9 +110,10 @@ struct ManuscriptView: NSViewRepresentable {
         // The caret may be pages away from the paragraph being read. Anchor the
         // viewport to a character, since headings and blank lines change height.
         var anchor: Int?
-        if modeChanged, text.visibleRect.minY > 0, let page = editor.page {
-            let point = NSPoint(x: text.textContainerOrigin.x + 1, y: text.visibleRect.minY + 1)
-            let index = text.characterIndexForInsertion(at: point)
+        if modeChanged, scroll.contentView.bounds.minY > 0, let page = editor.page,
+           let layout = text.layoutManager, let container = text.textContainer {
+            let point = NSPoint(x: 1, y: scroll.contentView.bounds.minY - text.textContainerOrigin.y + 1)
+            let index = layout.characterIndex(for: point, in: container, fractionOfDistanceBetweenInsertionPoints: nil)
             if index != NSNotFound {
                 anchor = page.mappedSelection(NSRange(location: index, length: 0), toSource: editor.sourceMode).location
             }
