@@ -46,7 +46,7 @@ struct DiaryView: View {
                     topBar(compact: proxy.size.width - (hidden ? 85 : width) < 620)
                     if !idle {
                         tools
-                    } else if let entry = recorder.selected, editor.page != nil, !editor.raw {
+                    } else if let entry = recorder.selected, editor.page != nil, !editor.raw, !editor.sourceMode {
                         if toolbarFailed {
                             Text("格式栏加载失败，仍可编辑 Markdown").font(.caption).foregroundStyle(ink.secondary)
                                 .frame(height: 36)
@@ -176,11 +176,19 @@ struct DiaryView: View {
                     Text(String(format: "%02d:%02d:%02d", recorder.elapsed / 3600,
                                 recorder.elapsed / 60 % 60, recorder.elapsed % 60)).monospacedDigit()
                 }
-            } else if editor.document != nil {
-                documentTools
+            } else if let document = editor.document {
+                ToolButton(copied ? "已复制" : "复制", copied ? "checkmark" : "doc.on.doc") {
+                    if let snapshot = editor.snapshot { copy(snapshot) }
+                }
                 ToolButton("历史", "clock.arrow.circlepath") {
                     guard recorder.saveEdits() else { return }
                     sheet = editor.document
+                }
+                DocumentTools(library: recorder.library, entry: document.id, dark: ink.dark,
+                              source: editor.sourceMode, finding: find.showing,
+                              status: SaveStatus(editor, external: recorder.changedExternally)) { action in
+                    guard recorder.selected?.id == document.id, editor.document?.id == document.id else { return }
+                    perform(action)
                 }
             }
         }
@@ -259,15 +267,6 @@ struct DiaryView: View {
         } catch { recorder.message = error.localizedDescription }
     }
 
-    private var documentTools: some View {
-        HStack(spacing: 2) {
-            ToolButton("篇内查找 ⌘F", "magnifyingglass") { perform(.find) }
-            ToolButton(copied ? "已复制" : "复制", copied ? "checkmark" : "doc.on.doc") {
-                if let snapshot = editor.snapshot { copy(snapshot) }
-            }
-        }
-    }
-
     private func enter(_ id: String) {
         recorder.select(id)
         if recorder.selected?.id == id, editor.page != nil {
@@ -282,6 +281,12 @@ struct DiaryView: View {
         switch action {
         case .save:
             recorder.saveEdits()
+        case .pin:
+            if let id = editor.document?.id { recorder.library.toggle(id) }
+        case .source:
+            guard let id = editor.document?.id, recorder.saveEdits(), editor.document?.id == id else { return }
+            find.close(restore: false)
+            editor.toggleSource()
         case .settings:
             guard recorder.saveEdits() else { return }
             settingsOpen.toggle()

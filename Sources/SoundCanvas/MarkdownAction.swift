@@ -134,7 +134,7 @@ enum MarkdownAction: String, CaseIterable {
 
     @MainActor
     func apply(to text: NSTextView, editor: JournalEditor, rows: Int = 3, cols: Int = 3) {
-        guard !editor.raw, editor.page != nil, !text.hasMarkedText(),
+        guard !editor.raw, !editor.sourceMode, editor.page != nil, !text.hasMarkedText(),
               text.string == (editor.editing ? editor.draft : editor.page?.text) else { return }
         let selection = text.selectedRange()
         guard selection.location != NSNotFound else { return }

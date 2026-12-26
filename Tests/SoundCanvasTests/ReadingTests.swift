@@ -125,6 +125,65 @@ final class ReadingTests: XCTestCase {
         }
     }
 
+    func testDocumentToolsRenderStateAndRejectStaleEntry() async throws {
+        _ = NSApplication.shared
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 144, height: 28),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        var actions: [DiaryAction] = []
+        func view(_ entry: String, active: Bool, status: SaveStatus) -> DocumentToolsWeb {
+            DocumentToolsWeb(resource: URL(filePath: path),
+                             state: .init(entry: entry, dark: active, pinned: active, source: active,
+                                          finding: active, status: status),
+                             perform: { actions.append($0) }, fallback: { XCTFail("WebKit fallback") })
+        }
+        let host = NSHostingView(rootView: view("one", active: false, status: .saved))
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let web = try XCTUnwrap(webView(in: host))
+        func waitFor(_ title: String) async throws {
+            for _ in 0..<100 {
+                if try await web.evaluateJavaScript("document.querySelector('[role=status]')?.title || ''") as? String == title {
+                    return
+                }
+                try await Task.sleep(for: .milliseconds(30))
+            }
+            XCTFail(title)
+        }
+        try await waitFor("所有更改已保存")
+        let layout = try await web.evaluateJavaScript("""
+            document.querySelectorAll('svg').length === 5 &&
+            document.querySelector('[role=group]').scrollWidth === 144 &&
+            document.querySelector('[data-action=export]').getBoundingClientRect().right === 144 &&
+            document.querySelector('[data-action=pin]').ariaPressed === 'false'
+            """)
+        XCTAssertEqual(layout as? Bool, true)
+        host.rootView = view("two", active: true, status: .dirty)
+        host.layoutSubtreeIfNeeded()
+        try await waitFor("尚未保存，离开正文时自动保存")
+        let active = try await web.evaluateJavaScript("""
+            document.documentElement.classList.contains('dark') &&
+            document.querySelector('[data-action=pin]').ariaPressed === 'true' &&
+            document.querySelector('[data-action=source]').ariaLabel.includes('返回排版')
+            """)
+        XCTAssertEqual(active as? Bool, true)
+        _ = try await web.evaluateJavaScript("""
+            const bridge = window.webkit.messageHandlers.documentTools;
+            bridge.postMessage({action:'pin', entry:'one'});
+            bridge.postMessage({action:'save', entry:'two'});
+            document.querySelectorAll('button').forEach(b => b.click());
+            """)
+        for _ in 0..<50 where actions.count < 4 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(actions, [.pin, .find, .source, .export])
+        host.rootView = view("two", active: true, status: .external)
+        host.layoutSubtreeIfNeeded()
+        try await waitFor("磁盘上的稿件已更新")
+        host.rootView = view("two", active: true, status: .failed)
+        host.layoutSubtreeIfNeeded()
+        try await waitFor("保存失败，草稿已保留")
+    }
+
     func testSettingsNavigationAndEngineSelection() async throws {
         _ = NSApplication.shared
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])

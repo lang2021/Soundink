@@ -47,6 +47,8 @@ struct SoundCanvas: App {
                 Button("查找与替换") { recorder.actions.send(.replace) }
                     .keyboardShortcut("f", modifiers: [.option, .command])
                 Divider()
+                Button("切换 Markdown 源码") { recorder.actions.send(.source) }
+                    .keyboardShortcut("m", modifiers: [.command, .shift])
                 Button("复制纯文本") { recorder.actions.send(.plain) }
                     .keyboardShortcut("c", modifiers: [.command, .shift])
                 Button("导出 Markdown…") { recorder.actions.send(.export) }

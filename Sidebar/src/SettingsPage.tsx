@@ -8,7 +8,7 @@ const tabs = [
   ["快捷键", KeyboardIcon], ["关于", InfoIcon]
 ] as const;
 const shortcuts = [["打开或关闭设置", "⌘ ,"], ["显示或隐藏侧栏", "⌘ \\"], ["搜索全部日记", "⇧ ⌘ F"],
-  ["篇内查找", "⌘ F"], ["查找与替换", "⌥ ⌘ F"], ["复制纯文本", "⇧ ⌘ C"], ["保存", "⌘ S"], ["撤销", "⌘ Z"]];
+  ["篇内查找", "⌘ F"], ["查找与替换", "⌥ ⌘ F"], ["切换 Markdown 源码", "⇧ ⌘ M"], ["复制纯文本", "⇧ ⌘ C"], ["保存", "⌘ S"], ["撤销", "⌘ Z"]];
 export type SettingsState = {
   engine: string; engines: string[]; dark: boolean; theme: string; themes: string[];
   size: number; letterSpacing: number;
