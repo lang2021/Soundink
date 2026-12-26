@@ -337,7 +337,11 @@ final class ReadingTests: XCTestCase {
                 const top = document.querySelector('nav').getBoundingClientRect().top;
                 const width = main.clientWidth;
                 main.scrollTop = main.scrollHeight;
+                const box = main.getBoundingClientRect();
                 return getComputedStyle(main).scrollbarGutter === 'stable' &&
+                    getComputedStyle(main, '::-webkit-scrollbar').width === '12px' &&
+                    box.top >= 8 && window.innerHeight - box.bottom >= 8 && window.innerWidth - box.right >= 4 &&
+                    main.scrollWidth === main.clientWidth &&
                     main.scrollTop > 0 && main.clientWidth === width &&
                     document.querySelector('nav').getBoundingClientRect().top === top;
             })()

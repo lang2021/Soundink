@@ -51,6 +51,7 @@ struct SubtitleView: View {
                     .frame(maxWidth: maxWidth, alignment: .leading)
                     .padding(.horizontal, ReadingStyle.gutter)
                     .frame(maxWidth: .infinity)
+                    .slimScrollContent()
                 }
                 .onScrollGeometryChange(for: Bool.self, of: atBottom) { _, value in
                     reading.moved(toBottom: value)

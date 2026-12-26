@@ -8,7 +8,7 @@ UI = {
     "App", "CloseGuard", "DiaryView", "DocumentTools", "LibrarySidebar",
     "LocalWebBridge", "ManuscriptMarks", "ManuscriptView", "MarkdownAction",
     "PageSearch", "AudioPanel", "RecordingPlayback", "Waveform", "ReadingStyle", "RevisionSheet", "ScratchSidebar", "SettingsPage",
-    "TypographyWeb", "ReadingTests", "SidebarTests",
+    "SlimScroller", "TypographyWeb", "ReadingTests", "SidebarTests",
 }
 JOURNAL = {"JournalPage", "JournalTools", "JournalToolsTests", "JournalTests", "RevisionTests"}
 AUDIO = {"AppleCaptions", "AudioCapture", "Captions", "LiveTranscriber", "SpeechWindows",
