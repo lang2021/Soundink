@@ -147,13 +147,17 @@ struct JournalPreview {
         }
         defer { try? file.close() }
         let data = (try? file.read(upToCount: 8192)) ?? Data()
-        let page = JournalPage(markdown: String(decoding: data, as: UTF8.self), started: entry.started)
-        if entry.status == "markdown" {
+        let standalone = entry.status == "markdown"
+        let page = JournalPage(markdown: String(decoding: data, as: UTF8.self), started: entry.started,
+                               standalone: standalone)
+        if standalone {
             title = url.deletingPathExtension().lastPathComponent
         } else {
             title = page.title.isEmpty ? entry.started : String(page.title.prefix(page.showsHeading ? 100 : 24))
         }
-        detail = String(page.summary.prefix(100))
+        let body = standalone ? page.text : page.summary
+        let preview = JournalOutput.plain(String(body.prefix(320)))
+        detail = String(preview.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(100))
     }
 }
 

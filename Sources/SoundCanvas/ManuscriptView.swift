@@ -22,6 +22,11 @@ final class ManuscriptTextView: NSTextView {
         if textContainerInset != inset { textContainerInset = inset }
     }
 
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        ManuscriptMarks.draw(in: self, dirtyRect: dirtyRect)
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     func isInMargin(_ event: NSEvent) -> Bool {
@@ -115,6 +120,7 @@ struct ManuscriptView: NSViewRepresentable {
         text.textContainer?.lineFragmentPadding = 0
         text.setAccessibilityLabel("笔记正文")
         text.delegate = context.coordinator
+        text.layoutManager?.delegate = context.coordinator
         find.textView = text
         context.coordinator.watchClicks(in: scroll)
         return scroll
@@ -154,7 +160,7 @@ struct ManuscriptView: NSViewRepresentable {
         if changed { text.string = value }
         if !text.isSelectable { text.isSelectable = true }
         if text.isEditable != editing { text.isEditable = editing }
-        if changed || modeChanged || coordinator.ink != ink || coordinator.reading != reading {
+        if changed || modeChanged || (switched && !editing) || coordinator.ink != ink || coordinator.reading != reading {
             coordinator.reading = reading
             coordinator.ink = ink
             coordinator.style(text)
@@ -185,7 +191,31 @@ struct ManuscriptView: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, NSTextViewDelegate {
+    final class Coordinator: NSObject, NSTextViewDelegate, @MainActor NSLayoutManagerDelegate {
+        // Drop only the glyphs. NSTextStorage and all NSTextView ranges remain in Markdown.
+        func layoutManager(_ layout: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
+                           properties: UnsafePointer<NSLayoutManager.GlyphProperty>,
+                           characterIndexes indices: UnsafePointer<Int>, font: NSFont,
+                           forGlyphRange range: NSRange) -> Int {
+            guard let storage = layout.textStorage, !sourceMode, range.length > 0 else { return 0 }
+            var updated: [NSLayoutManager.GlyphProperty]?
+            var run = NSRange()
+            var hidden = false
+            for i in 0..<range.length {
+                let index = indices[i]
+                if !NSLocationInRange(index, run) {
+                    hidden = storage.attribute(ManuscriptMarks.delimiter, at: index, effectiveRange: &run) != nil
+                }
+                if hidden {
+                    if updated == nil { updated = Array(UnsafeBufferPointer(start: properties, count: range.length)) }
+                    updated?[i] = .null
+                }
+            }
+            guard let updated else { return 0 }
+            layout.setGlyphs(glyphs, properties: updated, characterIndexes: indices, font: font, forGlyphRange: range)
+            return range.length
+        }
+
         let editor: JournalEditor
         var ink = NSColor.labelColor
         var editing = false
@@ -259,6 +289,10 @@ struct ManuscriptView: NSViewRepresentable {
             ]
             // Leave default font kerning intact when the user has not adjusted spacing.
             if reading.letterSpacing != 0 { body[.kern] = reading.letterSpacing }
+            defer {
+                text.layoutManager?.invalidateGlyphs(forCharacterRange: NSRange(location: 0, length: storage.length),
+                                                     changeInLength: 0, actualCharacterRange: nil)
+            }
             if sourceMode {
                 body[.font] = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
                 storage.setAttributes(body, range: NSRange(location: 0, length: storage.length))
@@ -277,7 +311,7 @@ struct ManuscriptView: NSViewRepresentable {
             var location = 0
             while location < source.length {
                 let range = source.paragraphRange(for: NSRange(location: location, length: 0))
-                if range.length == 1 && source.character(at: location) == 10 {
+                if range.length <= 2 && source.substring(with: range).allSatisfy(\.isNewline) {
                     storage.addAttributes([.font: NSFont.systemFont(ofSize: size / 2),
                                            .paragraphStyle: gap], range: range)
                 }
@@ -294,7 +328,8 @@ struct ManuscriptView: NSViewRepresentable {
             }
             JournalFonts.applyChinese(to: storage, range: NSRange(location: start, length: storage.length - start),
                                       style: reading, size: size, heading: false)
-            ManuscriptMarks.apply(to: storage, style: reading, ink: ink)
+            ManuscriptMarks.apply(to: storage, style: reading, ink: ink,
+                                  editingAt: editor.editing ? text.selectedRange().location : nil)
             storage.endEditing()
             text.typingAttributes = body
             text.insertionPointColor = ink

@@ -114,7 +114,15 @@ final class PageSearch: ObservableObject {
             let found = source.range(of: query, options: .caseInsensitive,
                                      range: NSRange(location: offset, length: source.length - offset))
             guard found.location != NSNotFound, found.length > 0 else { break }
-            matches.append(found)
+            // A replace-all in reading mode must never rewrite hidden URLs or delimiters.
+            var visible = true
+            textView.textStorage?.enumerateAttribute(ManuscriptMarks.delimiter, in: found) { value, _, stop in
+                if value != nil {
+                    visible = false
+                    stop.pointee = true
+                }
+            }
+            if visible { matches.append(found) }
             offset = NSMaxRange(found)
         }
         ranges = matches

@@ -217,6 +217,88 @@ final class JournalToolsTests: XCTestCase {
     }
 
     @MainActor
+    func testRenderedMarkdownKeepsSourceOffsetsAndLiteralHashes() async throws {
+        _ = NSApplication.shared
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let url = root.appending(path: "散步.md")
+        let sample = "# 清晨🌅\n\n> 出发\n\n## 沿途\n\n- **风景** #标签\n\n`# 示例`\n\n```md\n# 原样\n**原样**\n```\n\n### 结束\n"
+        try Data(sample.utf8).write(to: url)
+        let entry = try XCTUnwrap(Entry.list(in: root).first)
+        let editor = JournalEditor()
+        try editor.open(entry, root: root)
+        let find = PageSearch()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 600),
+                              styleMask: .titled, backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: ManuscriptView(editor: editor, find: find, back: {}, ink: .labelColor))
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let text = try XCTUnwrap(find.textView)
+        let layout = try XCTUnwrap(text.layoutManager)
+        let container = try XCTUnwrap(text.textContainer)
+        func glyph(_ token: String) -> Int {
+            layout.ensureLayout(for: container)
+            return layout.glyphIndexForCharacter(at: (text.string as NSString).range(of: token).location)
+        }
+        let markers = ["# 清晨", "> 出发", "## 沿途", "- **", "**风景", "### 结束"]
+        for token in markers { XCTAssertTrue(layout.propertyForGlyph(at: glyph(token)).contains(.null), token) }
+        for token in ["#标签", "# 示例", "# 原样", "**原样**", "清晨", "沿途", "风景"] {
+            XCTAssertFalse(layout.propertyForGlyph(at: glyph(token)).contains(.null), token)
+        }
+        XCTAssertEqual(layout.location(forGlyphAt: glyph("沿途")).x, 0, accuracy: 0.5)
+        let bounds = layout.boundingRect(forGlyphRange: NSRange(location: glyph("沿途"), length: 1), in: container)
+        let point = NSPoint(x: text.textContainerOrigin.x + bounds.minX + 1, y: text.textContainerOrigin.y + bounds.midY)
+        XCTAssertEqual(text.characterIndexForInsertion(at: point), (sample as NSString).range(of: "沿途").location)
+        XCTAssertEqual(text.string, sample)
+        XCTAssertFalse(JournalPreview(entry).detail.contains("##"))
+        find.open(replace: false)
+        find.query = "#"
+        XCTAssertEqual(find.ranges.count, 3, "Only the tag and two literal code examples are visible")
+        find.close(restore: false)
+        let selection = (sample as NSString).range(of: "风景")
+        text.setSelectedRange(selection)
+        editor.toggleSource()
+        try await Task.sleep(for: .milliseconds(80))
+        for token in markers { XCTAssertFalse(layout.propertyForGlyph(at: glyph(token)).contains(.null), token) }
+        XCTAssertEqual(text.selectedRange(), selection)
+        editor.toggleSource()
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertTrue(layout.propertyForGlyph(at: glyph("## 沿途")).contains(.null))
+        XCTAssertEqual(try Data(contentsOf: url), Data(sample.utf8))
+        editor.edit()
+        try await Task.sleep(for: .milliseconds(80))
+        text.insertText("小桥", replacementRange: selection)
+        try editor.save()
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), sample.replacingOccurrences(of: "风景", with: "小桥"))
+    }
+
+    @MainActor
+    func testRenderedMarkdownStylesAndLinkEditing() throws {
+        let sample = "## **沿途🌊** ##\r\n\r\n> 引用\r\n\r\n1. 记录\r\n2. 照片\r\n\r\n- [x] 完成\r\n\r\n[路线](map.md) 和 ~~旧~~\r\n\r\n\\# 文本"
+        let source = sample as NSString
+        func offset(_ token: String) -> Int { source.range(of: token).location }
+        func render(caret: Int? = nil) -> NSAttributedString {
+            let storage = NSMutableAttributedString(string: sample)
+            ManuscriptMarks.apply(to: storage, style: ReadingStyle(), ink: .labelColor, editingAt: caret)
+            return storage
+        }
+        let result = render()
+        for token in ["## **", "**沿", "** ##", "##\r", "> 引用", "1.", "2.", "[x]", "map.md", "~~旧"] {
+            XCTAssertNotNil(result.attribute(ManuscriptMarks.delimiter, at: offset(token), effectiveRange: nil), token)
+        }
+        for token in ["沿途", "🌊", "引用", "完成", "路线", "旧", "# 文本"] {
+            XCTAssertNil(result.attribute(ManuscriptMarks.delimiter, at: offset(token), effectiveRange: nil), token)
+        }
+        let font = result.attribute(.font, at: offset("沿途"), effectiveRange: nil) as? NSFont
+        XCTAssertEqual(font?.pointSize, ReadingStyle().headingSize(2))
+        let task = result.attribute(.paragraphStyle, at: offset("完成"), effectiveRange: nil) as? NSParagraphStyle
+        XCTAssertGreaterThan(try XCTUnwrap(task).headIndent, 0)
+        let editing = render(caret: offset("map.md") + 1)
+        XCTAssertNil(editing.attribute(ManuscriptMarks.delimiter, at: offset("map.md"), effectiveRange: nil))
+        XCTAssertEqual(result.string, sample)
+    }
+
+    @MainActor
     func testToolbarUndoAndStyleDoNotCreateHistory() async throws {
         _ = NSApplication.shared
         let entry = try fixture("reading", "# 标题\n\n海风🌊，今天很好。")
