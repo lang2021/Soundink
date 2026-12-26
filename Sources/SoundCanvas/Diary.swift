@@ -14,6 +14,12 @@ struct Entry: Identifiable, Encodable {
     let original: URL
     let corrected: URL
     let status: String
+    let current: URL?
+    private let edits: [URL]
+
+    private enum CodingKeys: String, CodingKey {
+        case id, started, audio, original, corrected, status, current
+    }
 
     static let files = FileManager.default
     static let home = files.homeDirectoryForCurrentUser
@@ -45,6 +51,16 @@ struct Entry: Identifiable, Encodable {
         if Self.files.fileExists(atPath: corrected.path) { status = "corrected" }
         else if Self.files.fileExists(atPath: original.path) { status = "transcribed" }
         else { status = "audio" }
+        let folder = directory.appending(path: "history")
+        if Self.files.fileExists(atPath: folder.path) {
+            edits = try Self.files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil,
+                                                        options: .skipsHiddenFiles)
+                .filter { $0.pathExtension == "md" }
+                .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        } else {
+            edits = []
+        }
+        current = status == "audio" ? nil : edits.last ?? (status == "corrected" ? corrected : original)
     }
 
     // The OS releases the lock on exit, including after a crash.
@@ -80,16 +96,19 @@ struct Entry: Identifiable, Encodable {
 
     private var history: URL { original.deletingLastPathComponent().appending(path: "history") }
 
+    var hasEdits: Bool { !edits.isEmpty }
+
     func revisions() throws -> [Revision] {
         guard status != "audio" else { throw Failure("录音尚未转录") }
         var versions = [Revision(id: original, label: "原稿")]
         if status == "corrected" { versions.append(Revision(id: corrected, label: "AI 校对稿")) }
-        guard Self.files.fileExists(atPath: history.path) else { return versions }
-        let files = try Self.files.contentsOfDirectory(at: history, includingPropertiesForKeys: nil,
-                                                       options: .skipsHiddenFiles)
-        for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) where file.pathExtension == "md" {
+        for file in edits {
             let name = file.deletingPathExtension().lastPathComponent
-            versions.append(Revision(id: file, label: name.replacingOccurrences(of: "_", with: " ")))
+            let parts = name.components(separatedBy: "_")
+            let label = parts.count == 4
+                ? parts[3] + "  " + parts[1] + " " + parts[2].replacingOccurrences(of: "-", with: ":")
+                : name
+            versions.append(Revision(id: file, label: label))
         }
         return versions
     }
@@ -114,8 +133,8 @@ struct Entry: Identifiable, Encodable {
     func read(raw: Bool = false) throws -> String {
         guard status != "audio" else { throw Failure("录音尚未转录") }
         if raw { return try String(contentsOf: original, encoding: .utf8) }
-        guard let current = try revisions().last else { throw Failure("找不到稿件") }
-        return try current.read()
+        guard let current else { throw Failure("找不到稿件") }
+        return try String(contentsOf: current, encoding: .utf8)
     }
 
     private func save(_ text: String, to destination: URL) throws {
@@ -160,6 +179,8 @@ struct Entry: Identifiable, Encodable {
     func proofread() throws {
         let lock = try lock()
         defer { try? lock.close() }
+        let fresh = try Entry(original.deletingLastPathComponent())
+        guard !fresh.hasEdits else { throw Failure("已有手动编辑稿") }
         guard !Self.files.fileExists(atPath: corrected.path) else { throw Failure("已有校对稿") }
         let source = try read(raw: true)
         let body = source.components(separatedBy: "\n\n").dropFirst().joined(separator: "\n\n")

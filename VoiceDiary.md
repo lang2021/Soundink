@@ -43,7 +43,13 @@ soundcanvas transcribe <id>
 soundcanvas correct <id>
 ```
 
-list 返回按时间倒序的 JSON 数组。status 为 audio、transcribed 或 corrected。文件字段为本地文件 URL，按状态判断文件是否已生成。read 优先读校对稿，--raw 读取原稿。transcribe 用于重试，correct 会通过 Codex 发送正文。两条写入命令成功时输出生成的文件路径，失败返回非零退出码。
+list 返回按时间倒序的 JSON 数组。status 为 audio、transcribed 或 corrected。current 是当前稿件的本地文件 URL，其他文件字段为本地文件 URL，按状态判断文件是否已生成。read 读取当前稿件，--raw 读取原稿。transcribe 用于重试，correct 会通过 Codex 发送正文。两条写入命令成功时输出生成的文件路径，失败返回非零退出码。
+
+## 编辑和版本历史
+
+点击「复制」把当前显示的整篇 Markdown 放进剪贴板。「编辑」可以修改完稿，点击「保存」生成新版本。「历史」可以预览旧稿，恢复时另存一版。每次保存是一个回撤点，编辑过程中可用 ⌘Z 撤销输入。
+
+CLI 的 read 默认读取最新编辑稿，其次是校对稿和原稿。--raw 始终读取原始转录。
 
 ## 构建
 

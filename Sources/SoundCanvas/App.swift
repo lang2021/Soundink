@@ -49,6 +49,8 @@ struct DiaryView: View {
     @ObservedObject var recorder: Recorder
     @State private var raw = false
     @State private var confirm = false
+    @State private var sheet: DocumentSheet?
+    @State private var copied = false
     private let mint = Color(red: 0.39, green: 0.94, blue: 0.81)
 
     var body: some View {
@@ -113,7 +115,7 @@ struct DiaryView: View {
                             Button("播放 / 停止", systemImage: "play.fill") { recorder.playback(entry) }
                             if entry.status == "audio" {
                                 Button("转录") { recorder.process(entry, correction: false) }
-                            } else if entry.status == "transcribed" {
+                            } else if entry.status == "transcribed" && !entry.hasEdits {
                                 Button("AI 校对") { confirm = true }
                             } else {
                                 Toggle("原稿", isOn: $raw).toggleStyle(.switch)
@@ -121,6 +123,24 @@ struct DiaryView: View {
                         }
                     }
                 }.controlSize(.large).disabled(recorder.state == .requesting || recorder.state == .transcribing || recorder.state == .correcting)
+                if recorder.state == .idle, let entry = recorder.selected, entry.status != "audio" {
+                    HStack {
+                        Button(copied ? "已复制" : "复制", systemImage: "doc.on.doc") {
+                            do {
+                                let text = try entry.read(raw: raw)
+                                let clipboard = NSPasteboard.general
+                                clipboard.clearContents()
+                                copied = clipboard.setString(text, forType: .string)
+                                if !copied { recorder.message = "复制失败" }
+                            } catch { recorder.message = error.localizedDescription }
+                        }
+                        Button("编辑", systemImage: "pencil") { open(entry, history: false) }
+                            .disabled(raw)
+                        Button("历史", systemImage: "clock.arrow.circlepath") { open(entry, history: true) }
+                    }
+                    .onChange(of: raw) { copied = false }
+                    .onChange(of: entry.id) { copied = false }
+                }
                 Divider()
                 if !recorder.message.isEmpty {
                     Text(recorder.message).foregroundStyle(.orange).textSelection(.enabled)
@@ -146,6 +166,13 @@ struct DiaryView: View {
             .padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(white: 0.115))
         }
+        .sheet(item: $sheet) { document in
+            RevisionSheet(document: document) {
+                raw = false
+                copied = false
+                recorder.refresh(document.entry.id)
+            }
+        }
         .preferredColorScheme(.dark)
         .alert("使用 Codex 校对这篇日记？", isPresented: $confirm) {
             Button("取消", role: .cancel) {}
@@ -155,6 +182,15 @@ struct DiaryView: View {
         } message: {
             Text("Codex 会将文字发送至当前配置的模型服务。原稿会保留。")
         }
+    }
+
+    private func open(_ entry: Entry, history: Bool) {
+        do {
+            let versions = try entry.revisions()
+            guard let base = versions.last else { return }
+            sheet = DocumentSheet(entry: entry, versions: versions, base: base,
+                                  text: try base.read(), history: history)
+        } catch { recorder.message = error.localizedDescription }
     }
 
     var status: String {
