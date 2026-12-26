@@ -38,8 +38,10 @@ struct SoundCanvas: App {
                     .keyboardShortcut(",").disabled(!recorder.canBrowse)
             }
             CommandMenu(ui("笔记", "Notes")) {
+                Button(ui("新建笔记", "New Note")) { recorder.actions.send(.newNote) }
+                    .keyboardShortcut("n").disabled(!recorder.canBrowse)
                 Button(ui("新建录音", "New Recording")) { recorder.actions.send(.newRecording) }
-                    .keyboardShortcut("n").disabled(recorder.state != .idle)
+                    .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(recorder.state != .idle)
                 Button(ui("切换最近打开", "Toggle Recent")) { recorder.actions.send(.recent) }
                     .keyboardShortcut("o", modifiers: [.command, .shift]).disabled(!recorder.canBrowse)
                 Button(ui("快捷键", "Shortcuts")) { recorder.actions.send(.shortcuts) }

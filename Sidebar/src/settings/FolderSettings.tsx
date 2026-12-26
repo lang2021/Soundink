@@ -84,7 +84,7 @@ export function FolderSettings({ state, post }: Props) {
       {divider}
       <section>
         <h2>{t("默认笔记名称")}</h2>
-        <p className="hint">{t("为新录音设置标题。留空时，使用转录的第一句话。")}</p>
+        <p className="hint">{t("留空时，新笔记使用「未命名」，新录音使用转录首句。")}</p>
         <Input
           id="template"
           aria-label={t("默认笔记名称")}
@@ -97,7 +97,7 @@ export function FolderSettings({ state, post }: Props) {
           }}
         />
         <p className="my-2 rounded-md bg-bg-muted p-2 font-mono text-2xs text-text-muted break-all">
-          {t("预览")}　{preview || t("使用转录首句")}
+          {t("预览")}　{preview || t("未命名")}
         </p>
         <details>
           <summary>{chevron}{t("插入日期、时间或序号")}</summary>

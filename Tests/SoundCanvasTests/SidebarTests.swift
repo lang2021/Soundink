@@ -11,7 +11,7 @@ final class SidebarTests: XCTestCase {
                              detail: "测试正文", time: "12月26日 18:32", pinned: i == 1)
         }
         return SidebarState(rows: rows, selected: "id-1", active: locked ? "正在听" : (paused ? "已暂停" : nil), dark: true,
-                            locked: locked, showing: showing, query: "", searching: false, focus: 1, listFocus: 0, pausedID: paused ? "id-1" : nil)
+                            locked: locked, showing: showing, query: "", searching: false, focus: 1, listFocus: 0)
     }
 
     func testOnlyCurrentVisibleEntriesAndKnownCommandsAreAccepted() async {
@@ -21,8 +21,10 @@ final class SidebarTests: XCTestCase {
         XCTAssertNil(sample().validate(["action": "enter", "value": "stale", "epoch": 0]))
         XCTAssertNil(sample().validate(["action": "select", "value": "id-1", "epoch": 1]))
         XCTAssertNil(sample().validate(["action": "openPath", "value": "/tmp", "epoch": 0]))
-        XCTAssertNil(sample().validate(["action": "start", "value": "invalid", "epoch": 0]))
-        XCTAssertNil(sample(locked: true).validate(["action": "start", "value": "", "epoch": 0]))
+        XCTAssertNil(sample().validate(["action": "newNote", "value": "invalid", "epoch": 0]))
+        XCTAssertNil(sample().validate(["action": "start", "value": "", "epoch": 0]))
+        XCTAssertNil(sample(locked: true).validate(["action": "newNote", "value": "", "epoch": 0]))
+        XCTAssertEqual(sample(paused: true).validate(["action": "newNote", "value": "", "epoch": 0])?.0, .newNote)
         XCTAssertNil(sample(showing: false).validate(["action": "query", "value": "test", "epoch": 0]))
     }
 
@@ -71,12 +73,18 @@ final class SidebarTests: XCTestCase {
                 const thumb = getComputedStyle(list, '::-webkit-scrollbar-thumb');
                 if (bar.width !== '12px' || thumb.borderLeftWidth !== '4px' ||
                     thumb.borderRightWidth !== '4px' || thumb.backgroundClip !== 'padding-box') return 'width';
-                const settings = document.querySelector('footer button').getBoundingClientRect();
+                const footer = document.querySelector('footer');
+                const edge = footer.getBoundingClientRect().top;
+                if (getComputedStyle(footer).borderTopWidth !== '1px' ||
+                    list.getBoundingClientRect().bottom !== edge || footer.querySelectorAll('button').length !== 2) return 'footer';
+                if (footer.textContent.trim() || footer.querySelectorAll('button svg').length !== 2) return 'labels';
+                const settings = footer.querySelector('[aria-label=设置]').getBoundingClientRect();
                 if (list.getBoundingClientRect().bottom + 8 > settings.top) return 'overlap';
                 if (getComputedStyle(document.documentElement).colorScheme !== 'dark') return 'theme';
                 list.scrollTop = list.scrollHeight;
                 if (!list.scrollTop || list.scrollWidth > list.clientWidth) return 'overflow';
                 if (field.getBoundingClientRect().top !== top) return 'header';
+                if (footer.getBoundingClientRect().top !== edge) return 'moved';
                 if (list.lastElementChild.getBoundingClientRect().bottom > list.getBoundingClientRect().bottom + 1) return 'last';
                 return 'ok';
             })()
@@ -97,7 +105,11 @@ final class SidebarTests: XCTestCase {
                 const box = button.getBoundingClientRect();
                 return header.textContent.includes('Recent') && header.scrollWidth <= header.clientWidth &&
                     header.querySelector('[data-count]').textContent === '100' &&
-                    box.width === 32 && box.height === 32 && window.innerHeight - box.bottom === 12 &&
+                    !button.closest('footer').textContent.trim() && box.width === 28 && box.height === 28 &&
+                    window.innerHeight - box.bottom === 10 && window.innerWidth - box.right === 12 &&
+                    document.querySelector('footer').scrollWidth <= window.innerWidth &&
+                    document.querySelector('[aria-label=Shortcuts]').getBoundingClientRect().right === box.left - 1 &&
+                    document.querySelector('[aria-label="New Note"]') !== null &&
                     document.querySelector('.entries').getBoundingClientRect().bottom <= box.top - 8 &&
                     document.querySelector('[data-entry]').textContent.includes('标题');
             })()
@@ -140,13 +152,13 @@ final class SidebarTests: XCTestCase {
                 field.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', isComposing:true, bubbles:true}));
                 rows[1].click();
                 rows[2].dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
-                document.querySelector('[aria-label="新建录音"]').click();
+                document.querySelector('[aria-label="新建笔记"]').click();
                 return 'ok';
             })()
             """)
         XCTAssertEqual(result as? String, "ok")
         for _ in 0..<30 where events.count < 3 { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(events, ["selectid-2", "enterid-3", "start"])
+        XCTAssertEqual(events, ["selectid-2", "enterid-3", "newNote"])
         XCTAssertFalse(failed)
         var changed = sidebar
         changed.state = sample(locked: true)
@@ -161,7 +173,7 @@ final class SidebarTests: XCTestCase {
             document.querySelectorAll('[data-entry][inert]').length === 3 &&
             Number(getComputedStyle(document.querySelector('[data-active=false]')).opacity) < 0.6 &&
             Number(getComputedStyle(document.querySelector('[data-active=true]')).opacity) === 1 &&
-            document.querySelector('[aria-label="新建录音"]').disabled
+            document.querySelector('[aria-label="新建笔记"]').disabled
             """)
         XCTAssertEqual(recording as? Bool, true)
 
@@ -174,7 +186,7 @@ final class SidebarTests: XCTestCase {
         let unlocked = try await web.evaluateJavaScript("""
             document.querySelector('[data-active=true]').textContent.includes('已暂停') &&
             !document.querySelector('[data-entry][inert]') &&
-            document.querySelector('[aria-label="新建录音"]').disabled &&
+            !document.querySelector('[aria-label="新建笔记"]').disabled &&
             Number(getComputedStyle(document.querySelector('[data-active=false]')).opacity) === 1
             """)
         XCTAssertEqual(unlocked as? Bool, true)
@@ -184,6 +196,12 @@ final class SidebarTests: XCTestCase {
         _ = try await web.evaluateJavaScript("document.querySelector('[aria-label=切换到最近打开]').click()")
         for _ in 0..<30 where events.count < 5 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(events.last, "mode")
+        _ = try await web.evaluateJavaScript("document.querySelector('[aria-label=快捷键]').click()")
+        for _ in 0..<30 where events.count < 6 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(events.last, "shortcuts")
+        _ = try await web.evaluateJavaScript("document.querySelector('[aria-label=设置]').click()")
+        for _ in 0..<30 where events.count < 7 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(events.last, "settings")
         web.navigationDelegate?.webViewWebContentProcessDidTerminate?(web)
         XCTAssertTrue(failed)
     }
