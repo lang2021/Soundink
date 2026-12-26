@@ -1,3 +1,4 @@
+import { useText } from "../language";
 import { useState } from "react";
 import { EyeIcon, MinusIcon, PlusIcon } from "../components/icons";
 import { Button, Input, Select, ToolbarButton } from "../components/ui";
@@ -22,6 +23,7 @@ function PointControl({
   step: number;
   change: (value: number) => void;
 }) {
+  const t = useText();
   const [draft, setDraft] = useState<string | null>(null);
   const commit = (n: number) => {
     if (!Number.isFinite(n)) return;
@@ -33,7 +35,7 @@ function PointControl({
     return (
       <ToolbarButton
         tabIndex={0}
-        aria-label={(up ? "增大" : "减小") + label}
+        aria-label={t(up ? "增大" : "减小") + t(label)}
         className="disabled:opacity-30"
         disabled={up ? value >= max : value <= min}
         onClick={() => commit(value + (up ? step : -step))}
@@ -44,7 +46,7 @@ function PointControl({
   }
   return (
     <div className="flex items-center justify-between">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}>{t(label)}</label>
       <div className="flex h-9 w-40 items-center justify-between rounded-md border border-border px-1">
         {button(false)}
         <Input
@@ -53,7 +55,7 @@ function PointControl({
           min={min}
           max={max}
           step={step}
-          aria-label={label}
+          aria-label={t(label)}
           value={draft ?? value}
           onChange={(e) => setDraft(e.target.value)}
           onFocus={(e) => e.currentTarget.select()}
@@ -71,7 +73,7 @@ function PointControl({
           }}
           className="h-7 w-12 border-0 bg-transparent p-0 text-center tabular-nums focus-visible:bg-bg-muted [&::-webkit-inner-spin-button]:appearance-none"
         />
-        <span className="mr-2 text-xs text-text-muted">{unit}</span>
+        <span className="mr-2 text-xs text-text-muted">{t(unit)}</span>
         {button(true)}
       </div>
     </div>
@@ -90,15 +92,16 @@ const palette = [
   ["selection", "选中高亮", "#facc15", "#fde047"],
 ];
 export function Appearance({ state, post, children }: Props) {
+  const t = useText();
   const style = state.style;
   const change = (key: string, value: string | number) => post({ action: "reading", key, value: String(value) });
   const picker = (key: keyof typeof style, label: string, options: (readonly [string, string])[]) => (
     <div className="row">
-      <label htmlFor={key}>{label}</label>
+      <label htmlFor={key}>{t(label)}</label>
       <Select id={key} value={style[key]} className="w-40" onChange={(e) => change(key, e.target.value)}>
         {options.map(([value, name]) => (
           <option key={value} value={value}>
-            {name}
+            {t(name)}
           </option>
         ))}
       </Select>
@@ -112,17 +115,25 @@ export function Appearance({ state, post, children }: Props) {
   return (
     <>
       <section>
-        <h2>主题</h2>
+        <div className="row mb-6">
+          <label htmlFor="language">{t("界面语言")}</label>
+          <Select id="language" className="w-40" value={state.language}
+                  onChange={(e) => post({ action: "language", value: e.target.value })}>
+            <option value="zh">简体中文</option>
+            <option value="en">English</option>
+          </Select>
+        </div>
+        <h2>{t("主题")}</h2>
         <div className="mt-3 flex gap-2 rounded-[10px] border border-border p-1" id="theme">
           {state.themes.map((theme) => (
             <Button
-              key={theme}
+              key={t(theme)}
               variant={state.theme === theme ? "primary" : "ghost"}
               className="flex-1"
               aria-pressed={state.theme === theme}
               onClick={() => post({ action: "theme", value: theme })}
             >
-              {theme}
+              {t(theme)}
             </Button>
           ))}
         </div>
@@ -131,7 +142,7 @@ export function Appearance({ state, post, children }: Props) {
           .map((mode) => (
             <details className="mt-4" key={mode}>
               <summary>
-                {chevron}自定义{mode === "dark" ? "深色" : "浅色"}配色
+                {chevron}{t(mode === "dark" ? "自定义深色配色" : "自定义浅色配色")}
               </summary>
               <div className="mt-3 space-y-2 rounded-[10px] border border-border p-4">
                 {palette.map(([key, label, light, dark]) => {
@@ -139,7 +150,7 @@ export function Appearance({ state, post, children }: Props) {
                   const value = custom || (mode === "dark" ? dark : light);
                   return (
                     <div className="row" key={key}>
-                      <label htmlFor={mode + key}>{label}</label>
+                      <label htmlFor={mode + key}>{t(label)}</label>
                       <div className="flex items-center gap-2">
                         {custom && (
                           <Button
@@ -147,7 +158,7 @@ export function Appearance({ state, post, children }: Props) {
                             variant="ghost"
                             onClick={() => post({ action: "color", mode, key, value: "" })}
                           >
-                            还原
+                            {t("还原")}
                           </Button>
                         )}
                         <code className="text-xs text-text-muted">{value}</code>
@@ -163,7 +174,7 @@ export function Appearance({ state, post, children }: Props) {
                   );
                 })}
                 <Button size="sm" variant="ghost" onClick={() => post({ action: "color", mode, key: "reset" })}>
-                  还原这套配色
+                  {t("还原这套配色")}
                 </Button>
               </div>
             </details>
@@ -172,9 +183,9 @@ export function Appearance({ state, post, children }: Props) {
       {divider}
       <section className="space-y-4">
         <div className="row">
-          <h2>排版</h2>
+          <h2>{t("排版")}</h2>
           <Button size="sm" variant="ghost" onClick={() => change("reset", "")}>
-            恢复默认
+            {t("恢复默认")}
           </Button>
         </div>
         {picker("family", "字体", [
@@ -260,10 +271,10 @@ export function Appearance({ state, post, children }: Props) {
         <div className="rounded-[10px] bg-bg-secondary p-4">
           <div className="flex items-center gap-1.5 text-xs text-text-muted mb-3">
             <EyeIcon />
-            预览
+            {t("预览")}
           </div>
           <div
-            aria-label="正文预览"
+            aria-label={t("正文预览")}
             dir={style.direction}
             style={{
               fontSize: state.size,
@@ -273,22 +284,22 @@ export function Appearance({ state, post, children }: Props) {
             }}
           >
             <strong className="block mb-1 text-[1.35em]" style={{ fontWeight: style.weight }}>
-              傍晚的海岸线
+              {t("傍晚的海岸线")}
             </strong>
-            傍晚沿着海边散步，听见潮水漫过石阶。
+            {t("傍晚沿着海边散步，听见潮水漫过石阶。")}
             <br />A quiet walk along the coast.
           </div>
         </div>
       </section>
       {divider}
       <section className="space-y-4">
-        <h2>声音与侧栏</h2>
+        <h2>{t("声音与侧栏")}</h2>
         <div className="row">
-          <label htmlFor="waveform">声波样式</label>
+          <label htmlFor="waveform">{t("声波样式")}</label>
           {children}
         </div>
         <label className="row">
-          使用 Scratch 侧栏
+          {t("使用侧栏")}
           <input
             type="checkbox"
             checked={state.scratch}

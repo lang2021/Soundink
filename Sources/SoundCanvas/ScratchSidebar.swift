@@ -21,11 +21,12 @@ struct SidebarState: Encodable, Equatable {
     let searching: Bool
     let focus: Int
     let listFocus: Int
+    var language: InterfaceLanguage = .zh
     var recent = false
     var pausedID: String?
     var epoch = 0
 
-    enum Action: String { case mode, start, search, query, escape, select, enter, menu }
+    enum Action: String { case settings, mode, start, search, query, escape, select, enter, menu }
 
     func validate(_ body: [String: Any]) -> (Action, String)? {
         guard !locked, let raw = body["action"] as? String, let action = Action(rawValue: raw),
@@ -37,7 +38,7 @@ struct SidebarState: Encodable, Equatable {
             guard showing else { return nil }
         case .start:
             guard pausedID == nil, value.isEmpty else { return nil }
-        case .mode, .search, .escape:
+        case .settings, .mode, .search, .escape:
             guard value.isEmpty else { return nil }
         }
         return (action, value)
@@ -119,10 +120,11 @@ final class SidebarMenu: NSObject {
     }
 
     func show(pinned: Bool, canCopy: Bool) {
+        let ui = InterfaceLanguage.current
         let menu = NSMenu()
-        menu.addItem(withTitle: pinned ? "取消置顶" : "置顶", action: #selector(toggle), keyEquivalent: "").target = self
+        menu.addItem(withTitle: pinned ? ui("取消置顶", "Unpin") : ui("置顶", "Pin"), action: #selector(toggle), keyEquivalent: "").target = self
         if canCopy {
-            menu.addItem(withTitle: "复制文件路径", action: #selector(copyFile), keyEquivalent: "").target = self
+            menu.addItem(withTitle: ui("复制文件路径", "Copy file path"), action: #selector(copyFile), keyEquivalent: "").target = self
         }
         _ = withExtendedLifetime(self) {
             menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)

@@ -2,7 +2,7 @@ import Accelerate
 import AVFoundation
 import SwiftUI
 
-/// Independent of the Markdown version. Only the selected WAV owns a player.
+/// A visible card owns its timeline. Recorder coordinates playback across cards.
 @MainActor
 final class RecordingPlayback: ObservableObject {
     @Published private(set) var audio: URL?

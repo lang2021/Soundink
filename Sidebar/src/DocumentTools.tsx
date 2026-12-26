@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useLayoutEffect, type ReactNode } from "react";
 import { IconButton } from "./components/ui";
 import { CircleCheckIcon, MarkdownIcon, MarkdownOffIcon, PinIcon, RefreshCwIcon, SearchIcon, ShareIcon, XIcon } from "./components/icons";
@@ -5,7 +6,7 @@ import { cn } from "./lib/utils";
 
 // Scratch Editor.tsx title bar. The native editor owns the document and its save state.
 export type DocumentState = {
-  entry: string; dark: boolean; pinned: boolean; source: boolean; finding: boolean;
+  language: string; entry: string; dark: boolean; pinned: boolean; source: boolean; finding: boolean;
   status: "saved" | "dirty" | "external" | "failed" | "unavailable";
 };
 
@@ -19,14 +20,15 @@ const statuses = {
 
 export function DocumentTools({ state, post }: { state: DocumentState; post: (event: object) => void }) {
   useLayoutEffect(() => { document.documentElement.classList.toggle("dark", state.dark); }, [state.dark]);
+  const t = useText();
   const [label, icon] = statuses[state.status];
   const button = (action: string, name: string, child: ReactNode, pressed?: boolean) =>
-    <IconButton disabled={state.status === "unavailable"} tabIndex={0} className="disabled:opacity-100" aria-label={name} aria-pressed={pressed} data-action={action}
+    <IconButton disabled={state.status === "unavailable"} tabIndex={0} className="disabled:opacity-100" aria-label={t(name)} aria-pressed={pressed} data-action={action}
                 onClick={() => post({ action, entry: state.entry })}>
-      <span title={name} className="flex size-full items-center justify-center">{child}</span>
+      <span title={t(name)} className="flex size-full items-center justify-center">{child}</span>
     </IconButton>;
-  return <div role="group" aria-label="稿件工具" className="flex h-full items-center gap-px bg-bg">
-    <div role="status" aria-live="polite" aria-label={label} title={label}
+  return <div role="group" aria-label={t("稿件工具")} className="flex h-full items-center gap-px bg-bg">
+    <div role="status" aria-live="polite" aria-label={t(label)} title={t(label)}
          className="flex size-7 shrink-0 items-center justify-center rounded-full">{icon}</div>
     {button("pin", state.pinned ? "取消置顶" : "置顶",
       <PinIcon className={cn("size-5 stroke-[1.3]", state.pinned && "fill-current")}/>, state.pinned)}

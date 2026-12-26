@@ -65,6 +65,26 @@ final class SidebarTests: XCTestCase {
             })()
             """)
         XCTAssertEqual(result as? String, "ok")
+        var recent = sidebar
+        recent.state.recent = true
+        recent.state.language = .en
+        host.rootView = recent
+        for _ in 0..<50 {
+            if try await web.evaluateJavaScript("document.documentElement.lang === 'en'") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let english = try await web.evaluateJavaScript("""
+            (() => {
+                const header = document.querySelector('header');
+                const button = document.querySelector('[aria-label=Settings]');
+                const box = button.getBoundingClientRect();
+                return header.textContent.includes('Recent') && header.scrollWidth <= header.clientWidth &&
+                    header.querySelector('[data-count]').textContent === '100' &&
+                    box.width === 32 && box.height === 32 && window.innerHeight - box.bottom === 12 &&
+                    document.querySelector('[data-entry]').textContent.includes('标题');
+            })()
+            """)
+        XCTAssertEqual(english as? Bool, true)
     }
 
     func testBundledComponentsAndComposition() async throws {

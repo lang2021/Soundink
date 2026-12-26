@@ -23,6 +23,7 @@ enum SaveStatus: String, Encodable {
 }
 
 struct DocumentTools: View {
+    @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     @ObservedObject var library: LibrarySearch
     let entry: String
     let dark: Bool
@@ -38,15 +39,15 @@ struct DocumentTools: View {
             HStack(spacing: 1) {
                 Image(systemName: status.indicator.icon).help(status.indicator.name)
                     .accessibilityLabel(status.indicator.name).frame(width: 28)
-                ToolButton(pinned ? "取消置顶" : "置顶", pinned ? "pin.fill" : "pin") { perform(.pin) }
-                ToolButton("篇内查找 ⌘F", "magnifyingglass") { perform(.find) }
-                ToolButton(source ? "返回排版视图 ⇧⌘M" : "查看 Markdown 源码 ⇧⌘M",
+                ToolButton(pinned ? ui("取消置顶", "Unpin") : ui("置顶", "Pin"), pinned ? "pin.fill" : "pin") { perform(.pin) }
+                ToolButton(ui("篇内查找 ⌘F", "Find in note ⌘F"), "magnifyingglass") { perform(.find) }
+                ToolButton(source ? ui("返回排版视图 ⇧⌘M", "Show formatted text ⇧⌘M") : ui("查看 Markdown 源码 ⇧⌘M", "View Markdown source ⇧⌘M"),
                            source ? "text.alignleft" : "chevron.left.forwardslash.chevron.right") { perform(.source) }
-                ToolButton("导出 Markdown…", "square.and.arrow.up") { perform(.export) }
+                ToolButton(ui("导出 Markdown…", "Export Markdown…"), "square.and.arrow.up") { perform(.export) }
             }
         } else {
             DocumentToolsWeb(state: .init(entry: entry, dark: dark, pinned: pinned, source: source,
-                                          finding: finding, status: status),
+                                          finding: finding, status: status, language: ui),
                              perform: perform, fallback: { failed = true })
                 .frame(width: 144, height: 28)
         }
@@ -58,6 +59,7 @@ struct DocumentToolsWeb: NSViewRepresentable {
         let entry: String
         let dark, pinned, source, finding: Bool
         let status: SaveStatus
+        var language: InterfaceLanguage = .zh
     }
 
     var resource = Bundle.main.url(forResource: "Sidebar", withExtension: "html")
@@ -68,7 +70,7 @@ struct DocumentToolsWeb: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> WKWebView {
-        context.coordinator.makeView(resource: resource, name: "documentTools", label: "稿件工具")
+        context.coordinator.makeView(resource: resource, name: "documentTools", label: state.language("稿件工具", "Note tools"))
     }
 
     func updateNSView(_ web: WKWebView, context: Context) {

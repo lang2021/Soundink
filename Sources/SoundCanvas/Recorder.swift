@@ -59,6 +59,22 @@ final class Recorder: ObservableObject {
     private var live: CaptionSession?
     private var loading: Task<WhisperModel, Error>?
     private var recordingLock: FileHandle?
+    private var appendTarget: DocumentSheet?
+    enum RecordingPrompt { case destination, failedNew, failedAppend }
+    @Published var prompt: RecordingPrompt?
+    private weak var activePlayer: RecordingPlayback?
+
+    func togglePlayback(_ player: RecordingPlayback) {
+        if activePlayer !== player { activePlayer?.pause() }
+        activePlayer = player
+        player.toggle()
+    }
+
+    private func stopPlayback() {
+        activePlayer?.pause()
+        activePlayer = nil
+        playback.stop()
+    }
     private var timer: Timer?
     let playback = RecordingPlayback()
 
@@ -113,7 +129,7 @@ final class Recorder: ObservableObject {
         let same = url.path == Entry.root.standardizedFileURL.path
         let previous = same ? selected?.id : nil
         let next = fresh.first { $0.id == previous }
-        if next?.audio != selected?.audio { playback.stop() }
+        if next?.audio != selected?.audio { stopPlayback() }
         NoteFolder.defaults.set(url.path, forKey: "notesLocation")
         NoteFolder.defaults.set(ignored, forKey: "ignoredFolders")
         if !same { library.useFolder(url) }
@@ -165,7 +181,11 @@ final class Recorder: ObservableObject {
             try editor.save()
             message = ""
             if changed {
-                refresh(selected?.id)
+                let savedID = selected?.id
+                refresh(savedID)
+                if let target = appendTarget, target.id == savedID, editor.document?.id == savedID {
+                    appendTarget = editor.document
+                }
                 generation += 1
             }
             return true
@@ -181,7 +201,7 @@ final class Recorder: ObservableObject {
         if selected?.id == id { library.opened(id); return }
         guard saveEdits(),
               let target = entries.first(where: { $0.id == id }) else { return }
-        playback.stop()
+        stopPlayback()
         message = ""
         selected = target
         library.opened(target.id)
@@ -232,9 +252,18 @@ final class Recorder: ObservableObject {
         }
     }
 
-    func start(using choice: SubtitleEngine) {
-        guard quitPhase == .none, state == .idle, saveEdits() else { return }
-        playback.stop()
+    func chooseRecordingDestination() {
+        guard quitPhase == .none, state == .idle, prompt == nil, saveEdits() else { return }
+        activePlayer?.pause()
+        prompt = .destination
+    }
+
+    func start(using choice: SubtitleEngine, append: Bool) {
+        guard quitPhase == .none, state == .idle, prompt == .destination, saveEdits() else { return }
+        let destination = append ? editor.document : nil
+        guard !append || destination != nil else { return }
+        prompt = nil
+        stopPlayback()
         let started = Date()
         let target = Entry.root
         state = .requesting
@@ -242,7 +271,7 @@ final class Recorder: ObservableObject {
         Task {
             guard await AVCaptureDevice.requestAccess(for: .audio) else {
                 state = .idle
-                message = "请在系统设置 → 隐私与安全性 → 麦克风中允许 SoundCanvas 录音。"
+                message = InterfaceLanguage.current("请在系统设置 → 隐私与安全性 → 麦克风中允许 SoundCanvas 录音。", "Allow SoundCanvas to access the microphone in System Settings → Privacy & Security.")
                 return
             }
             do {
@@ -260,7 +289,8 @@ final class Recorder: ObservableObject {
                     throw Failure("没有可用的麦克风")
                 }
                 guard target.path == Entry.root.path else { throw Failure("保存位置已更改，请重新开始录音。") }
-                let entry = try Entry.create(at: started, in: target)
+                let entry = try destination.map { try Entry.createTake(at: started, for: $0.entry, in: target) }
+                    ?? Entry.create(at: started, in: target)
                 let capture = try AudioCapture(input: format, destination: entry.audio)
                 let lock = try entry.lock(recording: true)
                 node.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
@@ -272,7 +302,7 @@ final class Recorder: ObservableObject {
                     capture.close()
                     throw error
                 }
-                beginRecording(entry, capture: capture, lock: lock, engine: engine, session: live)
+                beginRecording(entry, capture: capture, lock: lock, engine: engine, session: live, appendingTo: destination)
             } catch {
                 live?.stop()
                 live = nil
@@ -283,14 +313,15 @@ final class Recorder: ObservableObject {
     }
 
     func beginRecording(_ entry: Entry, capture: AudioCapture, lock: FileHandle,
-                        engine: RecordingInput, session: CaptionSession?) {
+                        engine: RecordingInput, session: CaptionSession?, appendingTo destination: DocumentSheet? = nil) {
+        appendTarget = destination
         self.engine = engine
         self.capture = capture
         live = session
         recordingLock = lock
         recordingEntry = entry
         entries.insert(entry, at: 0)
-        library.opened(entry.id)
+        if destination == nil { library.opened(entry.id) }
         selected = entry
         elapsed = 0
         levels = Array(repeating: 0, count: 160)
@@ -351,6 +382,7 @@ final class Recorder: ObservableObject {
             self.capture = nil
             recordingLock = nil
             recordingEntry = nil
+            appendTarget = nil
             cancelQuit()
             if preloadModel { preload() }
             state = .idle
@@ -391,7 +423,9 @@ final class Recorder: ObservableObject {
 
     private func finishRecording() -> Task<Bool, Never>? {
         guard let entry = recordingEntry, let capture, engine != nil else { return nil }
-        playback.stop()
+        stopPlayback()
+        let destination = appendTarget
+        appendTarget = nil
         if selected?.id != entry.id { selected = entry }
         closeCapture()
         self.capture = nil
@@ -405,7 +439,8 @@ final class Recorder: ObservableObject {
             defer {
                 recordingLock = nil
                 retranscribing = false
-                refresh(entry.id)
+                refresh(destination?.id ?? entry.id)
+                if let selected { library.opened(selected.id) }
                 state = .idle
                 if preloadModel && quitPhase != .saving && loading == nil { preload() }
             }
@@ -417,15 +452,21 @@ final class Recorder: ObservableObject {
                 session?.stop()
                 let frames = session?.frames
                 let reused = try await entry.finalizeRecording(liveText: text, liveFrames: frames,
-                                                               recordedFrames: tail.frames) { @MainActor [self] in
+                                                               recordedFrames: tail.frames, appendingTo: destination) { @MainActor [self] in
                     retranscribing = true
                     loading = nil
                 }
-                message = reused ? "" : "实时字幕不完整，已用 Whisper 重新转录。"
+                message = reused ? "" : InterfaceLanguage.current("实时字幕不完整，已用 Whisper 重新转录。", "Whisper filled in incomplete live captions.")
                 return true
+            } catch is Entry.TranscriptionFailed {
+                do {
+                    if destination == nil { try entry.saveBlankNote() }
+                    prompt = destination == nil ? .failedNew : .failedAppend
+                } catch { message = InterfaceLanguage.current("录音已保留，文字未保存。", "Audio retained. Could not save text. ") + error.localizedDescription }
+                return false
             } catch {
                 session?.stop()
-                message = "录音已保留，文字未保存。" + error.localizedDescription
+                message = InterfaceLanguage.current("录音已保留，文字未保存。", "Audio retained. Could not save text. ") + error.localizedDescription
                 return false
             }
         }
@@ -433,7 +474,7 @@ final class Recorder: ObservableObject {
 
     func process(_ entry: Entry, correction: Bool) {
         guard quitPhase == .none, state == .idle else { return }
-        playback.stop()
+        stopPlayback()
         message = ""
         if !correction {
             loading = nil

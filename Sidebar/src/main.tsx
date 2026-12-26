@@ -1,3 +1,4 @@
+import { Language, useText } from "./language";
 import "./sidebar.css";
 import { DocumentTools, type DocumentState } from "./DocumentTools";
 import { SettingsPage, type SettingsState } from "./SettingsPage";
@@ -5,12 +6,13 @@ import { Typography, type TypographyState } from "./Typography";
 import { memo, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { IconButton, Input, ListItem, ToolbarButton, TooltipProvider } from "./components/ui";
-import { PlusIcon, SearchIcon, XIcon } from "./components/icons";
+import { PlusIcon, SearchIcon, XIcon, SettingsIcon } from "./components/icons";
 import { mod, shift, shortcut } from "./lib/platform";
 
 type Row = { id: string; title: string; time: string; detail: string; pinned: boolean };
 type State = {
   rows: Row[];
+  language: string;
   selected?: string;
   active?: string;
   recent: boolean;
@@ -24,7 +26,7 @@ type State = {
   listFocus: number;
   epoch: number;
 };
-type Action = "mode" | "start" | "search" | "query" | "escape" | "select" | "enter" | "menu";
+type Action = "settings" | "mode" | "start" | "search" | "query" | "escape" | "select" | "enter" | "menu";
 
 declare global {
   interface Window {
@@ -45,6 +47,7 @@ const CachedItem = memo(ListItem);
 const post = (message: object) => window.webkit.messageHandlers.sidebar.postMessage(message);
 
 function Sidebar({ state }: { state: State }) {
+  const t = useText();
   const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
@@ -103,46 +106,46 @@ function Sidebar({ state }: { state: State }) {
 
   return (
     <TooltipProvider>
-      <main className="flex h-full flex-col" onKeyDown={navigate} onContextMenu={e => e.preventDefault()}>
-        <header className="flex h-10 shrink-0 items-center gap-1.5 pl-4 pr-2.5">
+      <main className="relative flex h-full flex-col" onKeyDown={navigate} onContextMenu={e => e.preventDefault()}>
+        <header className="sidebar-heading flex h-10 shrink-0 items-center gap-1.5 pl-4 pr-2.5">
           <button type="button" className="flex shrink-0 items-center gap-1 rounded-md text-[15px] font-semibold hover:text-text-muted"
-                  aria-label={state.recent ? "切换到笔记" : "切换到最近打开"} title={state.recent ? "切换到笔记" : "切换到最近打开"}
+                  aria-label={state.recent ? t("切换到笔记") : t("切换到最近打开")} title={state.recent ? t("切换到笔记") : t("切换到最近打开")}
                   disabled={state.locked} onClick={() => send("mode")}>
-            {state.recent ? "最近打开" : "笔记"}
+            {state.recent ? t("最近打开") : t("笔记")}
             <svg className="size-3.5 text-text-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path d="m5 6 3-3 3 3M5 10l3 3 3-3"/>
             </svg>
           </button>
-          {!state.recent && <span className="rounded bg-bg-muted px-1.5 text-2xs font-medium text-text-muted tabular-nums">
+          <span data-count className="rounded bg-bg-muted px-1.5 text-2xs font-medium text-text-muted tabular-nums">
             {state.rows.length}
-          </span>}
+          </span>
           <div className="grow"/>
-          <ToolbarButton title={"搜索全部笔记 " + shortcut(shift, mod, "F")} isActive={state.showing}
+          <ToolbarButton title={t("搜索全部笔记") + " " + shortcut(shift, mod, "F")} isActive={state.showing}
                          disabled={state.locked} tabIndex={0} onClick={() => send("search")}>
             <SearchIcon className="size-4.5 stroke-[1.65]"/>
           </ToolbarButton>
-          <IconButton title="新建录音" disabled={state.locked || !!state.pausedID} tabIndex={0} onClick={() => send("start")}>
+          <IconButton title={t("新建录音")} disabled={state.locked || !!state.pausedID} tabIndex={0} onClick={() => send("start")}>
             <PlusIcon/>
           </IconButton>
         </header>
         {state.showing && (
           <div className="relative mx-2.5 mb-2">
-            <Input ref={field} aria-label="搜索日期、标题或正文" placeholder="搜索日期、标题或正文"
+            <Input ref={field} aria-label={t("搜索日期、标题或正文")} placeholder={t("搜索日期、标题或正文")}
               defaultValue={state.query} className="h-8 border-transparent bg-bg-muted pr-8 pl-2 text-[13px]"
               onCompositionStart={() => { composing.current = true; }}
               onCompositionEnd={e => { composing.current = false; send("query", e.currentTarget.value); }}
               onBlur={() => { composing.current = false; }}
               onChange={e => { if (!composing.current) send("query", e.currentTarget.value); }}/>
-            <IconButton title="清空或退出搜索" className="absolute right-0.5 top-0.5"
+            <IconButton title={t("清空或退出搜索")} className="absolute right-0.5 top-0.5"
                         onClick={() => send("escape")} tabIndex={0}><XIcon className="size-3.5"/></IconButton>
           </div>
         )}
-        <div ref={list} aria-label="笔记列表" tabIndex={state.locked ? -1 : 0} aria-disabled={state.locked}
-             className="entries min-h-0 flex-1 space-y-0.5 overflow-x-hidden overflow-y-auto border-t border-border p-1.5 outline-none">
+        <div ref={list} aria-label={t("笔记列表")} tabIndex={state.locked ? -1 : 0} aria-disabled={state.locked}
+             className="entries min-h-0 flex-1 space-y-0.5 overflow-x-hidden overflow-y-auto border-t border-border p-1.5 pb-14 outline-none">
           {!state.rows.length && !state.query && state.recent &&
-            <p className="mt-6 text-center text-xs text-text-muted">还没有打开过笔记</p>}
+            <p className="mt-6 text-center text-xs text-text-muted">{t("还没有打开过笔记")}</p>}
           {!state.rows.length && state.query && <p className="mt-6 text-center text-xs text-text-muted">
-            {state.searching ? "正在搜索…" : "没有匹配的笔记"}
+            {state.searching ? t("正在搜索…") : t("没有匹配的笔记")}
           </p>}
           {state.rows.map((row, i) => {
             const selected = state.selected === row.id;
@@ -157,28 +160,40 @@ function Sidebar({ state }: { state: State }) {
             );
           })}
         </div>
+        <div className="absolute bottom-3 right-3">
+          <IconButton tabIndex={0} disabled={state.locked} onClick={() => send("settings")}
+                      title={t("设置 (⌘,)")} aria-label={t("设置")}
+                      className="rounded-lg bg-bg-secondary border border-border hover:bg-bg-muted backdrop-blur-sm w-8 h-8">
+            <SettingsIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+          </IconButton>
+        </div>
       </main>
     </TooltipProvider>
   );
+}
+
+function localized(state: {language: string}, element: React.ReactNode) {
+  document.documentElement.lang = state.language;
+  return <Language.Provider value={state.language}>{element}</Language.Provider>;
 }
 
 const root = createRoot(document.getElementById("root")!);
 let rows: Row[] = [];
 window.renderSidebar = (state, updateRows) => {
   if (updateRows) rows = state.rows;
-  root.render(<Sidebar state={{ ...state, rows }}/>);
+  root.render(localized(state, <Sidebar state={{ ...state, rows }}/>));
 };
 const typography = window.webkit.messageHandlers.typography;
 const settings = window.webkit.messageHandlers.settings;
 const tools = window.webkit.messageHandlers.documentTools;
 if (tools) {
-  window.renderDocumentTools = state => root.render(<DocumentTools state={state} post={event => tools.postMessage(event)}/>);
+  window.renderDocumentTools = state => root.render(localized(state, <DocumentTools state={state} post={event => tools.postMessage(event)}/>));
   tools.postMessage({ action: "ready" });
 } else if (settings) {
-  window.renderSettings = state => root.render(<SettingsPage state={state} post={event => settings.postMessage(event)}/>);
+  window.renderSettings = state => root.render(localized(state, <SettingsPage state={state} post={event => settings.postMessage(event)}/>));
   settings.postMessage({ action: "ready" });
 } else if (typography) {
-  window.renderTypography = state => root.render(<Typography state={state} post={event => typography.postMessage(event)}/>);
+  window.renderTypography = state => root.render(localized(state, <Typography state={state} post={event => typography.postMessage(event)}/>));
   typography.postMessage({ action: "ready" });
 } else {
   post({ action: "ready" });

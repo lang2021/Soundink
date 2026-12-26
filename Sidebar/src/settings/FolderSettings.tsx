@@ -1,3 +1,4 @@
+import { useText } from "../language";
 import { useState } from "react";
 import { FolderIcon, FoldersIcon, XIcon } from "../components/icons";
 import { Button, Input } from "../components/ui";
@@ -27,6 +28,7 @@ function nameTokens(counter: number) {
 }
 
 export function FolderSettings({ state, post }: Props) {
+  const t = useText();
   const [template, setTemplate] = useState(state.template);
   const [pattern, setPattern] = useState("");
   const tokens = nameTokens(state.counter);
@@ -36,9 +38,9 @@ export function FolderSettings({ state, post }: Props) {
   );
   const name = pattern.trim();
   const invalid = /[/\\]/.test(name)
-    ? "只需填写文件夹名，不要包含路径。"
+    ? t("只需填写文件夹名，不要包含路径。")
     : state.ignored.includes(name)
-      ? "已在忽略列表中。"
+      ? t("已在忽略列表中。")
       : "";
   function add() {
     if (!name || invalid || !state.canSwitch) return;
@@ -48,8 +50,8 @@ export function FolderSettings({ state, post }: Props) {
   return (
     <>
       <section>
-        <h2>文件夹位置</h2>
-        <p className="hint">录音和 Markdown 笔记保存在此处。更换文件夹不会移动原有文件。</p>
+        <h2>{t("文件夹位置")}</h2>
+        <p className="hint">{t("录音和 Markdown 笔记保存在此处。更换文件夹不会移动原有文件。")}</p>
         <div className="flex items-center gap-2.5 rounded-[10px] border border-border p-2.5 mb-2.5">
           <div className="rounded-md bg-bg-muted p-2">
             <FolderIcon className="size-4.5 stroke-[1.5] text-text-muted" />
@@ -66,27 +68,27 @@ export function FolderSettings({ state, post }: Props) {
             onClick={() => post({ action: "chooseFolder" })}
           >
             <FoldersIcon className="size-4.5 stroke-[1.5]" />
-            更换文件夹
+            {t("更换文件夹")}
           </Button>
           <Button variant="ghost" className="text-text" onClick={() => post({ action: "folder" })}>
-            打开文件夹
+            {t("打开文件夹")}
           </Button>
           <Button variant="ghost" disabled={!state.canSwitch} onClick={() => post({ action: "defaultFolder" })}>
-            恢复默认位置
+            {t("恢复默认位置")}
           </Button>
         </div>
         {!state.canSwitch && (
-          <p className="mt-2 text-text-muted">录音未结束或使用指定目录时，暂时不能切换文件夹。</p>
+          <p className="mt-2 text-text-muted">{t("录音未结束或使用指定目录时，暂时不能切换文件夹。")}</p>
         )}
       </section>
       {divider}
       <section>
-        <h2>默认笔记名称</h2>
-        <p className="hint">为新录音设置标题。留空时，使用转录的第一句话。</p>
+        <h2>{t("默认笔记名称")}</h2>
+        <p className="hint">{t("为新录音设置标题。留空时，使用转录的第一句话。")}</p>
         <Input
           id="template"
-          aria-label="默认笔记名称"
-          placeholder="例如  复盘 {date} · {counter}"
+          aria-label={t("默认笔记名称")}
+          placeholder={t("例如  复盘 {date} · {counter}")}
           value={template}
           maxLength={120}
           onChange={(e) => {
@@ -95,10 +97,10 @@ export function FolderSettings({ state, post }: Props) {
           }}
         />
         <p className="my-2 rounded-md bg-bg-muted p-2 font-mono text-2xs text-text-muted break-all">
-          预览　{preview || "使用转录首句"}
+          {t("预览")}　{preview || t("使用转录首句")}
         </p>
         <details>
-          <summary>{chevron}插入日期、时间或序号</summary>
+          <summary>{chevron}{t("插入日期、时间或序号")}</summary>
           <div className="mt-3 grid grid-cols-2 gap-1">
             {Object.entries(tokens).map(([tag, value]) => (
               <Button
@@ -122,8 +124,8 @@ export function FolderSettings({ state, post }: Props) {
       </section>
       {divider}
       <section>
-        <h2>忽略文件夹</h2>
-        <p className="hint">同名文件夹中的笔记不会出现在列表和搜索中。磁盘上的文件保持原样。</p>
+        <h2>{t("忽略文件夹")}</h2>
+        <p className="hint">{t("同名文件夹中的笔记不会出现在列表和搜索中。磁盘上的文件保持原样。")}</p>
         <div className="flex flex-wrap gap-1.5">
           {state.ignored.map((folder) => (
             <span
@@ -133,7 +135,7 @@ export function FolderSettings({ state, post }: Props) {
               <span className="truncate">{folder}</span>
               <button
                 className="rounded p-0.5 text-text-muted hover:text-text"
-                aria-label={"移除 " + folder}
+                aria-label={t("移除") + " " + folder}
                 disabled={!state.canSwitch}
                 onClick={() => post({ action: "removeIgnore", value: folder })}
               >
@@ -146,8 +148,8 @@ export function FolderSettings({ state, post }: Props) {
           <Input
             value={pattern}
             maxLength={255}
-            placeholder="添加文件夹名称…"
-            aria-label="忽略文件夹名称"
+            placeholder={t("添加文件夹名称…")}
+            aria-label={t("忽略文件夹名称")}
             disabled={!state.canSwitch}
             onChange={(e) => setPattern(e.target.value)}
             onKeyDown={(e) => {
@@ -160,7 +162,7 @@ export function FolderSettings({ state, post }: Props) {
             disabled={!name || !!invalid || !state.canSwitch}
             onClick={add}
           >
-            添加
+            {t("添加")}
           </Button>
         </div>
         {invalid && <p className="mt-2 text-text-muted">{invalid}</p>}
@@ -171,7 +173,7 @@ export function FolderSettings({ state, post }: Props) {
           variant="ghost"
           onClick={() => post({ action: "resetIgnored" })}
         >
-          恢复默认列表
+          {t("恢复默认列表")}
         </Button>
       </section>
     </>

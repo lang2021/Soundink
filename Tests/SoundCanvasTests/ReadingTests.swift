@@ -304,6 +304,7 @@ final class ReadingTests: XCTestCase {
         let initial = try await web.evaluateJavaScript("""
             (() => {
                 const engine = document.querySelector('#engine');
+                if (document.body.textContent.includes('AI 服务') || !document.body.textContent.includes('命令行工具')) return 'integration';
                 const initial = engine.value;
                 engine.value = engine.options[2].value;
                 engine.dispatchEvent(new Event('change', {bubbles:true}));
@@ -318,6 +319,8 @@ final class ReadingTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         let appearance = try await web.evaluateJavaScript("""
+            document.querySelector('#language').value === 'zh' &&
+            document.body.textContent.includes('使用侧栏') && !document.body.textContent.includes('使用 Scratch') &&
             document.querySelectorAll('#theme button').length === 3 &&
             ['family','chinese','weight','lineHeight','direction','width','zoom'].every(id=>document.getElementById(id)) &&
             document.querySelector('#waveform').value === '柱状波形' &&
@@ -341,6 +344,10 @@ final class ReadingTests: XCTestCase {
             """)
         XCTAssertEqual(scrolled as? Bool, true)
         _ = try await web.evaluateJavaScript("""
+            const language = document.querySelector('#language');
+            language.value = 'en';
+            language.dispatchEvent(new Event('change', {bubbles:true}));
+            window.webkit.messageHandlers.settings.postMessage({action:'language',value:'invalid'});
             const style = document.querySelector('#waveform');
             style.value = '脉冲曲线';
             style.dispatchEvent(new Event('change', {bubbles:true}));
@@ -358,8 +365,8 @@ final class ReadingTests: XCTestCase {
             window.webkit.messageHandlers.settings.postMessage({ action:'size', value:99 });
             document.querySelector('header button').click();
             """)
-        for _ in 0..<30 where actions.count < 6 { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(actions, [.engine(.english), .waveform(.trace), .size(18), .letterSpacing(1), .letterSpacing(2.5), .back])
+        for _ in 0..<30 where actions.count < 7 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(actions, [.engine(.english), .language(.en), .waveform(.trace), .size(18), .letterSpacing(1), .letterSpacing(2.5), .back])
     }
 
     func testAppearancePersistenceAndReset() throws {

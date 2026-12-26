@@ -3,6 +3,7 @@ import WebKit
 
 struct TypographyWeb: NSViewRepresentable {
     var resource = Bundle.main.url(forResource: "Sidebar", withExtension: "html")
+    @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     let dark: Bool
     let editor: JournalEditor
     let find: PageSearch
@@ -26,6 +27,7 @@ struct TypographyWeb: NSViewRepresentable {
 
     @MainActor final class Coordinator: LocalWebBridge {
         struct Payload: Encodable {
+            let language: InterfaceLanguage
             let dark: Bool
             let active: [String]
             let entry: String
@@ -47,8 +49,8 @@ struct TypographyWeb: NSViewRepresentable {
         override func render() {
             guard ready, let web else { return }
             let active = parent.find.textView.map { MarkdownAction.active(in: $0.string, selection: $0.selectedRange()) } ?? []
-            let state = Payload(dark: parent.dark, active: active, entry: parent.entry)
-            guard last?.dark != state.dark ||
+            let state = Payload(language: parent.ui, dark: parent.dark, active: active, entry: parent.entry)
+            guard last?.language != state.language || last?.dark != state.dark ||
                   last?.active != active || last?.entry != state.entry else { return }
             last = state
             web.underPageBackgroundColor = NSColor(Ink(dark: state.dark).paper)

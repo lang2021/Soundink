@@ -9,6 +9,7 @@ struct DocumentSheet: Identifiable {
 }
 
 struct RevisionSheet: View {
+    @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     let document: DocumentSheet
     let saved: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -16,13 +17,22 @@ struct RevisionSheet: View {
     @State private var selected: URL?
     @State private var error = ""
 
+    private func revisionLabel(_ text: String) -> String {
+        guard ui == .en else { return text }
+        let names = ["原稿": "Original", "当前笔记": "Current note", "AI 校对稿": "Proofread",
+                     "追加录音": "Recording added", "重转录": "Retranscribed", "编辑": "Edited", "恢复": "Restored"]
+        let parts = text.components(separatedBy: "  ")
+        guard let first = parts.first, let label = names[first] else { return text }
+        return ([label] + parts.dropFirst()).joined(separator: "  ")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("修改历史").font(.title2.bold())
+            Text(ui("修改历史", "Revision history")).font(.title2.bold())
             HStack {
                 List(selection: $selected) {
                     ForEach(document.versions.reversed()) { version in
-                        Text(version.label).tag(version.id)
+                        Text(revisionLabel(version.label)).tag(version.id)
                     }
                 }.frame(width: 230)
                 ScrollView {
@@ -40,8 +50,8 @@ struct RevisionSheet: View {
             if !error.isEmpty { Text(error).foregroundStyle(.orange) }
             HStack {
                 Spacer()
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("恢复此版本") {
+                Button(ui("取消", "Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(ui("恢复此版本", "Restore version")) {
                     do {
                         try document.entry.revise(draft, basedOn: document.base, expected: document.text,
                                                   restoring: true, source: selected)

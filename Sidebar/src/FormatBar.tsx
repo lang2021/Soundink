@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useState } from "react";
 import { Button, Select, ToolbarButton } from "./components/ui";
 import * as I from "./components/icons";
@@ -17,6 +18,7 @@ const groups = [
 ] as const;
 
 export function FormatBar({ active, send }: { active: string[]; send: (action: object) => void }) {
+  const t = useText();
   const [table, setTable] = useState(false);
   const [rows, setRows] = useState(3);
   const [cols, setCols] = useState(3);
@@ -24,19 +26,19 @@ export function FormatBar({ active, send }: { active: string[]; send: (action: o
     <Select className="h-7 py-0" aria-label={name} value={value} onChange={e => set(Number(e.target.value))}>
       {[1, 2, 3, 4, 5].map(n => <option value={n} key={n}>{n} {name}</option>)}
     </Select>;
-  return <div className="format-bar overflow-x-auto scrollbar-none" role="toolbar" aria-label="Markdown 格式">
+  return <div className="format-bar overflow-x-auto scrollbar-none" role="toolbar" aria-label={t("Markdown 格式")}>
     {table ? <>
-      {dimension("行", rows, setRows)}
-      {dimension("列", cols, setCols)}
-      <Button size="sm" onClick={() => { send({ key: "table", rows, cols }); setTable(false); }}>插入表格</Button>
-      <Button size="sm" variant="ghost" onClick={() => setTable(false)}>取消</Button>
+      {dimension(t("行"), rows, setRows)}
+      {dimension(t("列"), cols, setCols)}
+      <Button size="sm" onClick={() => { send({ key: "table", rows, cols }); setTable(false); }}>{t("插入表格")}</Button>
+      <Button size="sm" variant="ghost" onClick={() => setTable(false)}>{t("取消")}</Button>
     </> : groups.map(group =>
       <div className="format-group" key={group[0][0]}>
         {group.map(([key, label, Icon]) =>
-          <ToolbarButton key={key} tabIndex={0} aria-label={label} isActive={active.includes(key)}
+          <ToolbarButton key={key} tabIndex={0} aria-label={t(label)} isActive={active.includes(key)}
                          aria-pressed={active.includes(key)} onMouseDown={e => e.preventDefault()}
                          onClick={() => key === "table" ? setTable(true) : send({ key })}>
-            <span title={label} className="flex size-full items-center justify-center">
+            <span title={t(label)} className="flex size-full items-center justify-center">
               <Icon className="w-4.5 h-4.5 stroke-[1.5]"/>
             </span>
           </ToolbarButton>)}

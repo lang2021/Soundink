@@ -66,3 +66,9 @@ body:has(.format-bar) { background: var(--color-bg); }
   .preferences pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .preferences details .grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.entries { scroll-padding-bottom: 52px; }
+@media (max-width: 230px) {
+  .sidebar-heading { gap: 2px; padding-inline: 8px 4px; }
+  .sidebar-heading [data-count] { padding-inline: 3px; }
+}

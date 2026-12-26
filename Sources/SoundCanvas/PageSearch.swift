@@ -171,6 +171,7 @@ private struct FindBarBounds: NSViewRepresentable {
 }
 
 struct FindBar: View {
+    @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     @ObservedObject var find: PageSearch
     let ink: Ink
     let canReplace: Bool
@@ -178,27 +179,27 @@ struct FindBar: View {
         VStack(spacing: 6) {
             HStack(spacing: 5) {
                 if canReplace {
-                    ToolButton("显示或隐藏替换", find.replacing ? "chevron.down" : "chevron.right") {
+                    ToolButton(ui("显示或隐藏替换", "Toggle replace"), find.replacing ? "chevron.down" : "chevron.right") {
                         find.replacing.toggle()
                     }
                 }
-                QueryField(hint: "篇内查找", value: $find.query, focus: find.focus,
+                QueryField(hint: ui("篇内查找", "Find in note"), value: $find.query, focus: find.focus,
                            submit: { find.step($0 ? -1 : 1) }, escape: { find.close() })
                 Text(find.ranges.isEmpty ? "0 / 0" : "\(find.index + 1) / \(find.ranges.count)")
                     .monospacedDigit().font(.caption).fixedSize()
                 Group {
-                    ToolButton("上一处", "chevron.up") { find.step(-1) }
-                    ToolButton("下一处", "chevron.down") { find.step(1) }
+                    ToolButton(ui("上一处", "Previous"), "chevron.up") { find.step(-1) }
+                    ToolButton(ui("下一处", "Next"), "chevron.down") { find.step(1) }
                 }.disabled(find.ranges.isEmpty)
-                ToolButton("关闭查找", "xmark") { find.close() }
+                ToolButton(ui("关闭查找", "Close find"), "xmark") { find.close() }
             }
             if canReplace && find.replacing {
                 HStack(spacing: 14) {
-                    QueryField(hint: "替换为", value: $find.replacement, focus: 0,
+                    QueryField(hint: ui("替换为", "Replace with"), value: $find.replacement, focus: 0,
                                submit: { _ in find.replace(all: false) }, escape: { find.close() })
                     Group {
-                        Button("替换") { find.replace(all: false) }
-                        Button("全部替换") { find.replace(all: true) }
+                        Button(ui("替换", "Replace")) { find.replace(all: false) }
+                        Button(ui("全部替换", "Replace all")) { find.replace(all: true) }
                     }.disabled(find.ranges.isEmpty).buttonStyle(.plain).fixedSize()
                 }.padding(.leading, 33).padding(.trailing, 8).frame(height: 24)
             }

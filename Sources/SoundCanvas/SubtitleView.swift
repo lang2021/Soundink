@@ -18,6 +18,7 @@ struct ReadingPosition {
 }
 
 struct SubtitleView: View {
+    @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     let captions: Captions
     let placeholder: String
     let maxWidth: CGFloat
@@ -66,7 +67,7 @@ struct SubtitleView: View {
                 }
                 .overlay(alignment: .bottom) {
                     if !reading.following && !reading.atBottom {
-                        Button("回到实时", systemImage: "arrow.down.to.line") {
+                        Button(ui("回到实时", "Back to live"), systemImage: "arrow.down.to.line") {
                             reading.scrollEnded(atBottom: true)
                             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
                                 proxy.scrollTo("live", anchor: .bottom)
