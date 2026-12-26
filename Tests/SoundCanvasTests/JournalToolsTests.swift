@@ -816,6 +816,99 @@ extension JournalToolsTests {
     }
 
     @MainActor
+    func testFolderMenuPinCopyCancelAndRemoveWholeSubtree() throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        let box = UUID().uuidString
+        let root = Entry.root.appending(path: box)
+        let path = box + "/Z"
+        let target = root.appending(path: "Z")
+        let child = target.appending(path: "子目录")
+        let other = root.appending(path: "Z2")
+        defer { try? Entry.files.removeItem(at: root) }
+        for folder in [child, other, root.appending(path: "A")] {
+            try Entry.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        try Data("旧稿".utf8).write(to: child.appending(path: "记录.md"))
+        try Data("保留".utf8).write(to: other.appending(path: "其他.md"))
+        try Data("附件".utf8).write(to: target.appending(path: ".hidden"))
+        let recorder = Recorder(preloadModel: false)
+        let library = recorder.library
+        let id = path + "/子目录/记录.md"
+        recorder.select(id)
+        library.toggle(path)
+        library.toggle(id)
+        library.toggleFolder(path + "/子目录")
+        library.toggleFolder(path)
+        let restored = LibrarySearch()
+        restored.folders = library.folders
+        let siblings = restored.outline(recorder.entries).filter { $0.depth == 1 && $0.id.hasPrefix(box + "/") }
+        XCTAssertEqual(siblings.map(\.id), [path, box + "/A", box + "/Z2"])
+        restored.toggle(path)
+        XCTAssertFalse(restored.pinned.contains(path))
+        restored.toggle(path)
+        let clipboard = NSPasteboard.withUniqueName()
+        defer { clipboard.releaseGlobally() }
+        XCTAssertTrue(try JournalOutput.copy(NoteDirectory.folderURL(path).path, to: clipboard))
+        XCTAssertEqual(clipboard.string(forType: .string), target.path)
+        recorder.editor.edit()
+        recorder.editor.draft += "更新"
+        recorder.requestFolderRemoval(path)
+        XCTAssertEqual(recorder.removal?.id, path)
+        XCTAssertFalse(recorder.editor.dirty)
+        recorder.cancelRemoval()
+        recorder.confirmRemoval { _ in XCTFail("cancelled") }
+        recorder.requestFolderRemoval(path)
+        recorder.confirmRemoval { _ in throw Failure("无法移动") }
+        XCTAssertEqual(recorder.message, "无法移动")
+        XCTAssertTrue(library.pinned.contains(path))
+        XCTAssertEqual(recorder.selected?.id, id)
+        let moved = root.appending(path: ".isolated")
+        recorder.requestFolderRemoval(path)
+        recorder.confirmRemoval { url in
+            XCTAssertEqual(url.path, target.path)
+            try Entry.files.moveItem(at: url, to: moved)
+        }
+        XCTAssertTrue(try String(contentsOf: moved.appending(path: "子目录/记录.md"), encoding: .utf8).contains("更新"))
+        XCTAssertTrue(Entry.files.fileExists(atPath: moved.appending(path: ".hidden").path))
+        XCTAssertTrue(Entry.files.fileExists(atPath: other.appending(path: "其他.md").path))
+        XCTAssertNotEqual(recorder.selected?.id, id)
+        XCTAssertFalse(recorder.entries.contains { $0.id == id })
+        XCTAssertTrue(library.folders.contains(box + "/Z2"))
+        XCTAssertFalse(library.folders.contains(path))
+        XCTAssertFalse(library.folders.contains(path + "/子目录"))
+        let reopened = LibrarySearch()
+        XCTAssertFalse(reopened.recentIDs.contains(id))
+        XCTAssertTrue(reopened.pinned.isDisjoint(with: [id, path]))
+        XCTAssertTrue(reopened.collapsed.isDisjoint(with: [path, path + "/子目录"]))
+    }
+
+    @MainActor
+    func testFolderRemovalRejectsRootLinksAndReplacedDirectories() throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        let box = UUID().uuidString
+        let root = Entry.root.appending(path: box)
+        let target = root.appending(path: "Empty")
+        try Entry.files.createDirectory(at: target, withIntermediateDirectories: true)
+        defer { try? Entry.files.removeItem(at: root) }
+        try Entry.files.createSymbolicLink(at: root.appending(path: "alias"), withDestinationURL: target)
+        for path in ["", ".", "..", box + "/alias", box + "/..", "/tmp"] {
+            XCTAssertThrowsError(try FolderTarget(path))
+        }
+        let recorder = Recorder(preloadModel: false)
+        let path = box + "/Empty"
+        recorder.requestFolderRemoval(path)
+        XCTAssertNotNil(recorder.removal)
+        try Entry.files.moveItem(at: target, to: root.appending(path: "old"))
+        try Entry.files.createDirectory(at: target, withIntermediateDirectories: false)
+        recorder.confirmRemoval { _ in XCTFail("replacement") }
+        XCTAssertFalse(recorder.message.isEmpty)
+        XCTAssertTrue(recorder.library.folders.contains(path))
+        recorder.requestFolderRemoval(path)
+        recorder.confirmRemoval { try Entry.files.moveItem(at: $0, to: root.appending(path: ".moved")) }
+        XCTAssertFalse(recorder.library.folders.contains(path))
+    }
+
+    @MainActor
     func testTrashMovesOnlyConfirmedNoteAndCommitsListChangesAfterSuccess() throws {
         guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
         let folder = Entry.root.appending(path: UUID().uuidString)

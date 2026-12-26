@@ -208,8 +208,28 @@ struct FolderNamePrompt: View {
 struct RemovalPrompt: View {
     @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     let recorder: Recorder
-    let removal: NoteTarget
+    let removal: RemovalTarget
     let ink: Ink
+
+    private var detail: String {
+        guard case .folder(let folder) = removal else { return removal.id }
+        let count = recorder.entries.count(where: removal.contains)
+        let summary = ui("共 \(count) 篇笔记（含子文件夹）",
+                         "\(count) \(count == 1 ? "note" : "notes") including subfolders")
+        return folder.id.contains("/") ? folder.id + " · " + summary : summary
+    }
+
+    private var warning: String {
+        switch removal {
+        case .folder:
+            return ui("整个文件夹及其所有内容都会移到废纸篓，包括子文件夹、录音和未在侧栏显示的文件。",
+                      "This folder and all its contents will move to the Trash, including subfolders, recordings and files hidden from the sidebar.")
+        case .note(let note):
+            return note.bundle
+                ? ui("整个笔记文件夹将移到废纸篓，包括录音、文字稿和修改历史。", "The entire note folder will move to the Trash, including recordings, transcripts and edit history.")
+                : ui("只移走这份 Markdown 文件，引用的图片和音频会保留。", "Only this Markdown file will move. Linked images and audio will stay in place.")
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -219,11 +239,9 @@ struct RemovalPrompt: View {
                     .font(.system(size: 17, weight: .semibold))
                 Text(removal.title).font(.system(size: 14, weight: .medium))
                     .lineLimit(2).padding(.top, 16)
-                Text(removal.entry.id).font(.system(size: 12)).foregroundStyle(ink.secondary)
+                Text(verbatim: detail).font(.system(size: 12)).foregroundStyle(ink.secondary)
                     .lineLimit(2).truncationMode(.middle).padding(.top, 4)
-                Text(removal.bundle
-                     ? ui("整个笔记文件夹将移到废纸篓，包括录音、文字稿和修改历史。", "The entire note folder will move to the Trash, including recordings, transcripts and edit history.")
-                     : ui("只移走这份 Markdown 文件，引用的图片和音频会保留。", "Only this Markdown file will move. Linked images and audio will stay in place."))
+                Text(warning)
                     .font(.system(size: 14)).lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 14)
                 HStack(spacing: 9) {

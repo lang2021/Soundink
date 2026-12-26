@@ -8,7 +8,7 @@ import { Typography, type TypographyState } from "./Typography";
 import { memo, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { IconButton, Input, ListItem, ToolbarButton, TooltipProvider } from "./components/ui";
-import { PlusIcon, SearchIcon, XIcon, ChevronDownIcon, ChevronRightIcon, AddNoteIcon, FolderPlusIcon, SettingsIcon } from "./components/icons";
+import { PinIcon, PlusIcon, SearchIcon, XIcon, ChevronDownIcon, ChevronRightIcon, AddNoteIcon, FolderPlusIcon, SettingsIcon } from "./components/icons";
 import { mod, shift, shortcut } from "./lib/platform";
 
 type Row = { id: string; title: string; time: string; detail: string; pinned: boolean; depth: number; expanded?: boolean; movable: boolean };
@@ -77,6 +77,7 @@ function FolderRow({ row, index, chosen, disabled, toggle }: {
                 (isOver ? "bg-accent/10 ring-1 ring-accent" : chosen ? "bg-bg-muted" : "hover:bg-bg-muted")}>
         <Arrow className="size-4 shrink-0 stroke-[1.6]" />
         <span className="truncate">{row.title}</span>
+        {row.pinned && <PinIcon className="ml-auto size-3.5 shrink-0 stroke-[1.5]" />}
       </button>
     </div>
   );
@@ -140,6 +141,22 @@ function Sidebar({ state }: { state: State }) {
     buttonAt(selectedIndex)?.scrollIntoView({ block: "nearest" });
   }, [state.selected, state.showing, state.locked, state.foldersEnabled]);
 
+  function showMenu(e: React.MouseEvent<HTMLElement>) {
+    e.preventDefault();
+    if (state.locked || drag) return;
+    const entry = (e.target as HTMLElement).closest<HTMLElement>("[data-entry]");
+    if (!entry) return;
+    const row = state.rows[Number(entry.dataset.entry)];
+    if (!row) return;
+    // Keep the click location across the asynchronous WebKit bridge and interface zoom.
+    const rect = entry.getBoundingClientRect();
+    const keyboard = e.clientX === 0 && e.clientY === 0;
+    const x = keyboard ? rect.left + 20 : e.clientX;
+    const y = keyboard ? rect.top + rect.height / 2 : e.clientY;
+    post({ action: row.expanded == null ? "menu" : "folderMenu", value: row.id, epoch: state.epoch,
+           x: x / window.innerWidth, y: y / window.innerHeight });
+  }
+
   function navigate(e: KeyboardEvent<HTMLElement>) {
     if (drag || state.locked || composing.current || e.nativeEvent.isComposing ||
         e.nativeEvent.keyCode === 229 || e.metaKey || e.altKey || e.ctrlKey) return;
@@ -180,7 +197,7 @@ function Sidebar({ state }: { state: State }) {
           }
           setDrag(null);
         }}>
-      <main className="relative flex h-full flex-col" onKeyDown={navigate} onContextMenu={e => e.preventDefault()}>
+      <main className="relative flex h-full flex-col" onKeyDown={navigate} onContextMenu={showMenu}>
         <Heading nested={!!drag?.row.depth}>
           <button type="button" className="flex shrink-0 items-center gap-1 rounded-md text-[15px] font-semibold hover:text-text-muted"
                   aria-label={state.recent ? t("切换到笔记") : t("切换到最近打开")} title={state.recent ? t("切换到笔记") : t("切换到最近打开")}
@@ -262,19 +279,7 @@ function Sidebar({ state }: { state: State }) {
             return (
               <DragNote key={row.id} row={row} disabled={state.locked || !state.foldersEnabled || state.recent || !!state.query}>
               <div data-entry={i} data-current={selected} data-active={!!active} inert={state.locked}
-                   onClick={() => { if (!state.locked) { focusRow(i); send("select", row.id); } }}
-                   onContextMenu={e => {
-                     e.preventDefault();
-                     if (state.locked) return;
-                     // WebKit delivers the message asynchronously. Keep the original click,
-                     // including when interface zoom changes the native view's scale.
-                     const rect = e.currentTarget.getBoundingClientRect();
-                     const keyboard = e.clientX === 0 && e.clientY === 0;
-                     const x = keyboard ? rect.left + 20 : e.clientX;
-                     const y = keyboard ? rect.top + rect.height / 2 : e.clientY;
-                     post({ action: "menu", value: row.id, epoch: state.epoch,
-                            x: x / window.innerWidth, y: y / window.innerHeight });
-                   }}>
+                   onClick={() => { if (!state.locked) { focusRow(i); send("select", row.id); } }}>
                 <CachedItem title={active || row.title} meta={row.time} subtitle={active ? "" : row.detail}
                             isSelected={selected} isPinned={row.pinned}/>
               </div>

@@ -255,12 +255,39 @@ extension FinishTests {
         if let note {
             recorder.togglePause()
             XCTAssertFalse(recorder.canTrash(note.entry))
+            let parent = NoteDirectory.parent(of: note.entry)
+            if !parent.isEmpty {
+                XCTAssertTrue(recorder.library.folders.contains(parent))
+                XCTAssertFalse(recorder.canTrashFolder(parent))
+                XCTAssertFalse(recorder.canTrashFolder((parent as NSString).deletingLastPathComponent))
+                recorder.requestFolderRemoval(parent)
+                XCTAssertNil(recorder.removal)
+            }
             recorder.togglePause()
         }
         capture.receive(buffer)
         recorder.finish()
         for _ in 0..<500 where recorder.state != .idle { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(recorder.state, .idle)
+    }
+
+    @MainActor
+    func testFolderRemovalBlockedDuringPausedAppend() async throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        let box = UUID().uuidString
+        let folder = Entry.root.appending(path: box)
+        let nested = folder.appending(path: "子目录")
+        try Entry.files.createDirectory(at: nested, withIntermediateDirectories: true)
+        defer { try? Entry.files.removeItem(at: folder) }
+        try Data("正文".utf8).write(to: nested.appending(path: "稿件.md"))
+        let recorder = Recorder(preloadModel: false)
+        recorder.select(box + "/子目录/稿件.md")
+        let doc = try XCTUnwrap(recorder.editor.document)
+        XCTAssertTrue(recorder.canTrashFolder(box))
+        let take = try Entry.createTake(at: Date(), for: doc.entry)
+        try await finishSample(take, recorder: recorder, to: doc)
+        XCTAssertTrue(recorder.canTrashFolder(box))
+        XCTAssertTrue(recorder.canTrashFolder(box + "/子目录"))
     }
 
     @MainActor

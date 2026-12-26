@@ -82,6 +82,8 @@ struct DiaryView: View {
                     LibrarySidebar(library: recorder.library, generation: recorder.generation,
                                    enter: enter, copyPath: copyPath,
                                    canTrash: recorder.canTrash, trash: recorder.requestRemoval,
+                                   copyFolder: copyFolder, canTrashFolder: recorder.canTrashFolder,
+                                   trashFolder: recorder.requestFolderRemoval,
                                    entries: recorder.entries, selected: recorder.selected?.id,
                                    active: active ? status : nil, locked: !recorder.canBrowse,
                                    pausedID: recorder.state == .paused ? recorder.recordingEntry?.id : nil, ink: ink,
@@ -421,6 +423,11 @@ struct DiaryView: View {
             let source = editor.raw ? document.entry.original : document.base.id
             JournalOutput.export(snapshot, from: source, started: started, window: window) { recorder.message = $0 }
         }
+    }
+
+    private func copyFolder(_ path: String) {
+        do { copy(try NoteDirectory.folderURL(path).path) }
+        catch { recorder.message = error.localizedDescription }
     }
 
     private func copyPath(_ entry: Entry) {

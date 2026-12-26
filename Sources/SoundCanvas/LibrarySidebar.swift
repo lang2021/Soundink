@@ -68,6 +68,9 @@ struct LibrarySidebar: View {
     let copyPath: (Entry) -> Void
     let canTrash: (Entry) -> Bool
     let trash: (Entry) -> Void
+    let copyFolder: (String) -> Void
+    let canTrashFolder: (String) -> Bool
+    let trashFolder: (String) -> Void
     @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     @AppStorage("scratchSidebar") private var scratch = true
     @State private var previews: [String: JournalPreview] = [:]
@@ -176,7 +179,7 @@ struct LibrarySidebar: View {
         let items = visible.map { item -> SidebarState.Row in
             guard let entry = item.entry else {
                 return SidebarState.Row(id: item.id, title: (item.id as NSString).lastPathComponent,
-                                        detail: "", time: "", pinned: false, depth: item.depth,
+                                        detail: "", time: "", pinned: library.pinned.contains(item.id), depth: item.depth,
                                         expanded: item.expanded, movable: false)
             }
             let preview = previews[entry.id]
@@ -229,6 +232,14 @@ struct LibrarySidebar: View {
         case .move: break // Handled by the two-argument bridge callback.
         case .enter: enter(value)
         case .select: select(value)
+        case .folderMenu:
+            guard let anchor, library.browsing, library.folders.contains(value) else { return }
+            let owner = SidebarMenu(pin: { library.toggle(value) }, copy: { copyFolder(value) },
+                                    trash: { trashFolder(value) })
+            withExtendedLifetime(owner) {
+                owner.show(at: anchor, pinned: library.pinned.contains(value),
+                           canCopy: true, canTrash: canTrashFolder(value), folder: true)
+            }
         case .menu:
             guard let anchor, let entry = entries.first(where: { $0.id == value }) else { return }
             // NSMenuItem.target is weak. Retain its owner until tracking ends in release builds.
@@ -341,11 +352,28 @@ struct LibrarySidebar: View {
                                             .font(.caption).frame(width: 14)
                                         Text((item.id as NSString).lastPathComponent).lineLimit(1)
                                         Spacer(minLength: 0)
+                                        if library.pinned.contains(item.id) {
+                                            Image(systemName: "pin.fill").font(.caption)
+                                        }
                                     }.padding(7).contentShape(Rectangle())
                                 }
                                 .foregroundStyle(ink.secondary).buttonStyle(.plain).disabled(locked)
                                 .background(ink.text.opacity(dropTarget == item.id ? 0.12 : library.creationDirectory == item.id ? 0.05 : 0),
                                             in: RoundedRectangle(cornerRadius: 6))
+                                .contextMenu {
+                                    if !locked {
+                                        let pinned = library.pinned.contains(item.id)
+                                        Button(pinned ? ui("取消置顶", "Unpin") : ui("置顶", "Pin"),
+                                               systemImage: pinned ? "pin.slash" : "pin") { library.toggle(item.id) }
+                                        Button(ui("复制文件夹路径", "Copy folder path"), systemImage: "doc.on.doc") {
+                                            copyFolder(item.id)
+                                        }
+                                        Divider()
+                                        Button(ui("移到废纸篓…", "Move to Trash…"), systemImage: "trash", role: .destructive) {
+                                            trashFolder(item.id)
+                                        }.disabled(!canTrashFolder(item.id))
+                                    }
+                                }
                                 .dropDestination(for: String.self) { values, _ in drop(values, into: item.id) }
                                     isTargeted: { dropTarget = $0 ? item.id : nil }
                             }

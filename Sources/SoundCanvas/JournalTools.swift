@@ -150,6 +150,19 @@ final class LibrarySearch: ObservableObject {
         hits.remove(id)
     }
 
+    func forgetFolder(_ path: String) {
+        func inside(_ id: String) -> Bool { id == path || id.hasPrefix(path + "/") }
+        if let directory, inside(directory) { self.directory = nil }
+        folders.removeAll(where: inside)
+        collapsed = collapsed.filter { !inside($0) }
+        pinned = pinned.filter { !inside($0) }
+        recentIDs.removeAll(where: inside)
+        hits = hits.filter { !inside($0) }
+        defaults.set(Array(pinned), forKey: key)
+        defaults.set(Array(collapsed), forKey: collapsedKey)
+        defaults.set(recentIDs, forKey: recentKey)
+    }
+
     func toggle(_ id: String) {
         if !pinned.insert(id).inserted { pinned.remove(id) }
         defaults.set(Array(pinned), forKey: key)
@@ -195,7 +208,11 @@ final class LibrarySearch: ObservableObject {
         let children = Dictionary(grouping: paths) { ($0 as NSString).deletingLastPathComponent }
         var result = [LibraryItem]()
         func append(_ parent: String, depth: Int) {
-            for path in (children[parent] ?? []).sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) {
+            let siblings = (children[parent] ?? []).sorted { lhs, rhs in
+                if pinned.contains(lhs) != pinned.contains(rhs) { return pinned.contains(lhs) }
+                return lhs.localizedStandardCompare(rhs) == .orderedAscending
+            }
+            for path in siblings {
                 let expanded = !collapsed.contains(path)
                 result.append(LibraryItem(id: path, depth: depth, expanded: expanded))
                 if expanded { append(path, depth: depth + 1) }
@@ -273,6 +290,13 @@ enum NoteDirectory {
             }
         }
         return current
+    }
+
+    static func folderURL(_ path: String) throws -> URL {
+        guard !path.isEmpty else {
+            throw Failure(InterfaceLanguage.current("请选择子文件夹。", "Select a subfolder."))
+        }
+        return try resolve(path, in: Entry.root)
     }
 
     static func create(_ value: String, under path: String, in root: URL = Entry.root) throws -> String {
@@ -383,6 +407,55 @@ enum JournalOutput {
             do { try write(AudioReference.relocated(markdown, from: source, to: url), to: url) }
             catch let failure { error(failure.localizedDescription) }
         }
+    }
+}
+
+enum RemovalTarget {
+    case note(NoteTarget)
+    case folder(FolderTarget)
+
+    var id: String {
+        switch self {
+        case .note(let note): note.entry.id
+        case .folder(let folder): folder.id
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .note(let note): note.title
+        case .folder(let folder): folder.url.lastPathComponent
+        }
+    }
+
+    func contains(_ entry: Entry) -> Bool {
+        switch self {
+        case .note(let note): entry.id == note.entry.id
+        case .folder(let folder): entry.id.hasPrefix(folder.id + "/")
+        }
+    }
+}
+
+struct FolderTarget {
+    let id: String
+    let url: URL
+    private let identity: NSObject
+
+    init(_ path: String) throws {
+        id = path
+        url = try NoteDirectory.folderURL(path)
+        guard let identity = try url.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier as? NSObject else {
+            throw Failure(InterfaceLanguage.current("无法确认文件夹位置。", "Could not verify the folder."))
+        }
+        self.identity = identity
+    }
+
+    func perform(using move: (URL) throws -> Void) throws {
+        let fresh = try FolderTarget(id)
+        guard fresh.url.path == url.path, fresh.identity.isEqual(identity) else {
+            throw Failure(InterfaceLanguage.current("文件夹已被替换，请重新选择。", "The folder was replaced. Select it again."))
+        }
+        try move(fresh.url)
     }
 }
 
