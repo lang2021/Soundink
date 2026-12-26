@@ -7,7 +7,7 @@
 | src/components/ui/Input.tsx、Tooltip.tsx、Select.tsx、Button.tsx，src/lib/platform.ts | 原文件 |
 | src/components/ui/index.tsx | 原 ToolbarButton、IconButton、ListItem，保留所需导出，列表行增加 aria-current |
 | src/components/icons/index.tsx | 原 PlusIcon、SearchIcon、XIcon、PinIcon、MinusIcon、ChevronDownIcon 与格式栏的 19 个图标，以及 CircleCheckIcon、RefreshCwIcon、MarkdownIcon、MarkdownOffIcon、ShareIcon。保留 [Lucide 与 Feather 许可](src/components/icons/LICENSE) |
-| src/lib/utils.ts、src/theme.css | 原 cn 函数和 App.css 的主题部分，省去未使用的排版插件 |
+| src/lib/utils.ts、src/theme.css | 原 cn 函数和 App.css 的主题部分，直接复用 scrollbar-none、scrollbar-gutter-stable 与 html 的浅深色 color-scheme，省去未使用的排版插件 |
 | src/FormatBar.tsx | 复用 Editor.tsx 的 FormatBar 排序、分组与 ToolbarButton，表格行列在同一行设置。原生 MarkdownAction 处理编辑 |
 | src/Typography.tsx | 装载格式栏，字号和字间距已移至设置页 |
 | src/DocumentTools.tsx | 复用 Editor.tsx 右上角五项操作的顺序、尺寸、IconButton 和 SVG。状态来自 Swift，导出直接打开系统另存面板 |

@@ -75,8 +75,28 @@ final class JournalToolsTests: XCTestCase {
         defer { window.contentView = nil }
         host.layoutSubtreeIfNeeded()
         let text = try XCTUnwrap(find.textView)
+        let scroll = try XCTUnwrap(text.enclosingScrollView)
+        XCTAssertTrue(scroll.hasVerticalScroller)
+        XCTAssertFalse(scroll.hasHorizontalScroller)
+        XCTAssertEqual(text.textContainerInset.width, 32)
+        window.setContentSize(.init(width: 1160, height: 260))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(scroll.frame.width, 1160, accuracy: 1)
         let layout = try XCTUnwrap(text.layoutManager)
         let container = try XCTUnwrap(text.textContainer)
+        XCTAssertEqual(container.size.width, ReadingStyle().maxWidth, accuracy: 1)
+        XCTAssertEqual(text.textContainerOrigin.x, (text.bounds.width - container.size.width) / 2, accuracy: 1)
+        layout.ensureLayout(for: container)
+        let margin = scroll.convert(NSPoint(x: 20, y: 80), to: nil)
+        let receiver = try XCTUnwrap(window.contentView?.hitTest(margin))
+        let wheel = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                                          wheel1: -160, wheel2: 0, wheel3: 0))
+        receiver.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: wheel)))
+        for _ in 0..<20 where scroll.contentView.bounds.minY == 0 {
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        XCTAssertGreaterThan(scroll.contentView.bounds.minY, 0, "Wheel target \(receiver), frame \(text.frame)")
+        XCTAssertFalse(editor.editing)
         let target = "第60段"
         func targetRect() -> NSRect {
             let range = (text.string as NSString).range(of: target)
@@ -170,8 +190,10 @@ final class JournalToolsTests: XCTestCase {
                 XCTAssertTrue(editor.editing)
                 XCTAssertEqual(exits, pass)
             }
-            app.sendEvent(try mouse(.leftMouseDown, at: outside))
-            app.sendEvent(try mouse(.leftMouseUp, at: outside))
+            let margin = text.convert(NSPoint(x: 10, y: 60), to: nil)
+            let click = pass == 0 ? outside : margin
+            app.sendEvent(try mouse(.leftMouseDown, at: click))
+            app.sendEvent(try mouse(.leftMouseUp, at: click))
             host.layoutSubtreeIfNeeded()
             XCTAssertFalse(editor.editing)
             XCTAssertEqual(exits, pass + 1)

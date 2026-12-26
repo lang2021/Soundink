@@ -181,7 +181,8 @@ final class ReadingTests: XCTestCase {
                 (() => {
                   const bar = document.querySelector('.format-bar');
                   const buttons = [...bar.querySelectorAll('button')];
-                  return bar.scrollWidth <= bar.clientWidth && new Set(buttons.map(b => b.getBoundingClientRect().y)).size === 1 &&
+                  return getComputedStyle(bar).scrollbarWidth === 'none' && getComputedStyle(bar).overflowX === 'auto' &&
+                    bar.scrollWidth <= bar.clientWidth && new Set(buttons.map(b => b.getBoundingClientRect().y)).size === 1 &&
                     buttons[0].ariaLabel === '粗体' && buttons[18].ariaLabel === '插入表格' &&
                     buttons.length === 19 && !document.querySelector('select, input, .size-control');
                 })()
@@ -327,6 +328,18 @@ final class ReadingTests: XCTestCase {
             document.querySelector('[aria-label=正文预览]').style.letterSpacing === '1.5px'
             """)
         XCTAssertEqual(appearance as? Bool, true)
+        let scrolled = try await web.evaluateJavaScript("""
+            (() => {
+                const main = document.querySelector('.preferences');
+                const top = document.querySelector('nav').getBoundingClientRect().top;
+                const width = main.clientWidth;
+                main.scrollTop = main.scrollHeight;
+                return getComputedStyle(main).scrollbarGutter === 'stable' &&
+                    main.scrollTop > 0 && main.clientWidth === width &&
+                    document.querySelector('nav').getBoundingClientRect().top === top;
+            })()
+            """)
+        XCTAssertEqual(scrolled as? Bool, true)
         _ = try await web.evaluateJavaScript("""
             const style = document.querySelector('#waveform');
             style.value = '脉冲曲线';

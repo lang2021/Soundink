@@ -14,8 +14,6 @@ button:focus-visible, [role=button]:focus-visible {
   outline: 1px solid var(--color-text-muted);
   outline-offset: -1px;
 }
-.entries { scrollbar-width: none; overscroll-behavior: contain; }
-.entries::-webkit-scrollbar { display: none; }
 .entries [role=button] { cursor: default; }
 .entries [data-active=true] [role=button] > div:first-child span {
   color: #00846d;
@@ -29,8 +27,7 @@ header button:disabled, .entries[aria-disabled=true] [data-active=false] { opaci
 
 body:has(.format-bar) { background: var(--color-bg); }
 .format-bar, .format-group { display: flex; align-items: center; }
-.format-bar { overflow-x: auto; scrollbar-width: none; height: 28px; padding: 0 12px; }
-.format-bar::-webkit-scrollbar { display: none; }
+.format-bar { height: 28px; padding: 0 12px; }
 .format-group, .format-bar { gap: 4px; }
 .format-group + .format-group::before {
   content: ""; height: 18px; border-left: 1px solid var(--color-border); margin: 0 8px;

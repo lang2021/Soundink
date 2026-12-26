@@ -20,6 +20,7 @@ struct ReadingPosition {
 struct SubtitleView: View {
     let captions: Captions
     let placeholder: String
+    let maxWidth: CGFloat
     @State private var reading = ReadingPosition()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -43,10 +44,12 @@ struct SubtitleView: View {
                         }
                         Color.clear.frame(height: max(22, viewport.size.height * 0.29)).id("live")
                     }
-                    .font(.system(size: viewport.size.width < 520 ? 21 : 24))
+                    .font(.system(size: min(maxWidth, viewport.size.width - 64) < 520 ? 21 : 24))
                     .lineSpacing(8)
                     .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: maxWidth, alignment: .leading)
+                    .padding(.horizontal, 32)
+                    .frame(maxWidth: .infinity)
                 }
                 .onScrollGeometryChange(for: Bool.self, of: atBottom) { _, value in
                     reading.moved(toBottom: value)

@@ -4,9 +4,33 @@ import SwiftUI
 final class ManuscriptTextView: NSTextView {
     private var pendingFocus = false
 
+    // Scratch scrolls the entire editor pane and limits only the inner prose.
+    // Use the actual clip width so a permanent system scrollbar also fits.
+    var columnWidth = ReadingStyle().maxWidth {
+        didSet { if oldValue != columnWidth { updateColumn() } }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        updateColumn()
+    }
+
+    private func updateColumn() {
+        guard frame.width > 0 else { return }
+        let margin = min(frame.width / 2, max(32, (frame.width - columnWidth) / 2))
+        let inset = NSSize(width: margin, height: 28)
+        if textContainerInset != inset { textContainerInset = inset }
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    func isInMargin(_ event: NSEvent) -> Bool {
+        let point = convert(event.locationInWindow, from: nil)
+        return visibleRect.contains(point) && !bounds.insetBy(dx: textContainerInset.width, dy: 0).contains(point)
+    }
+
     override func mouseDown(with event: NSEvent) {
+        guard !isInMargin(event) else { return }
         prepareForClick(event)
         super.mouseDown(with: event)
     }
@@ -76,6 +100,7 @@ struct ManuscriptView: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = ManuscriptTextView.scrollableTextView()
         scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.hasHorizontalScroller = false
         let text = scroll.documentView as! NSTextView
@@ -88,7 +113,6 @@ struct ManuscriptView: NSViewRepresentable {
         text.isHorizontallyResizable = false
         text.textContainer?.widthTracksTextView = true
         text.textContainer?.lineFragmentPadding = 0
-        text.textContainerInset = NSSize(width: 0, height: 28)
         text.setAccessibilityLabel("笔记正文")
         text.delegate = context.coordinator
         find.textView = text
@@ -101,7 +125,8 @@ struct ManuscriptView: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard let text = scroll.documentView as? NSTextView else { return }
+        guard let text = scroll.documentView as? ManuscriptTextView else { return }
+        text.columnWidth = reading.maxWidth
         let coordinator = context.coordinator
         let highlight = selectionColor ?? NSColor.selectedTextBackgroundColor
         if text.selectedTextAttributes[.backgroundColor] as? NSColor != highlight {
@@ -183,6 +208,14 @@ struct ManuscriptView: NSViewRepresentable {
             clickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self, weak scroll] event in
                 guard let self, let scroll, let window = scroll.window, event.window === window,
                       editor.editing, find.textView === scroll.documentView else { return event }
+                // The column margins now receive wheel events. Keep clicking
+                // them equivalent to clicking outside, except on the thumb.
+                if let text = scroll.documentView as? ManuscriptTextView, text.isInMargin(event) {
+                    if let bar = scroll.verticalScroller, !bar.isHidden,
+                       bar.bounds.contains(bar.convert(event.locationInWindow, from: nil)) { return event }
+                    leave()
+                    return event
+                }
                 let controls = [scroll, find.formatBar, find.findBar].compactMap { $0 }
                 if !controls.contains(where: {
                     $0.window === window && $0.bounds.contains($0.convert(event.locationInWindow, from: nil))

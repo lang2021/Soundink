@@ -125,7 +125,7 @@ export function SettingsPage({ state, post }: { state: SettingsState; post: (eve
             ))}
           </nav>
         </aside>
-        <main ref={scroll} className="preferences min-w-0 flex-1 overflow-auto">
+        <main ref={scroll} className="preferences min-w-0 flex-1 overflow-auto scrollbar-gutter-stable">
           <div className="mx-auto w-full max-w-3xl space-y-8 px-6 pt-19 pb-10 text-sm">
             {state.notice && (
               <p role="status" className="rounded-md bg-bg-muted px-3 py-2">

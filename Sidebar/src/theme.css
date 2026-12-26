@@ -111,3 +111,26 @@
   /* Accent colors */
   --color-accent: var(--color-accent);
 }
+
+/* Hide scrollbar while allowing scroll */
+.scrollbar-none {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE/Edge */
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none; /* Chrome, Safari, Opera */
+}
+
+/* Keep layout width stable when vertical scrollbar appears */
+.scrollbar-gutter-stable {
+  scrollbar-gutter: stable;
+}
+
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
