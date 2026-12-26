@@ -189,6 +189,7 @@ struct LibrarySidebar: View {
                                  locked: locked, showing: library.showing, query: library.query,
                                  searching: library.searching, focus: library.focus, listFocus: library.listFocus,
                                  language: ui, recent: library.recentOnly,
+                                 foldersEnabled: library.foldersEnabled,
                                  count: library.browsing ? entries.count : visible.count, directory: library.creationDirectory ?? "")
         return ScratchSidebar(state: state, perform: handle, fallback: {
             failed = true
@@ -280,14 +281,20 @@ struct LibrarySidebar: View {
             ToolButton(ui("搜索全部笔记 ⇧⌘F", "Search notes ⇧⌘F"), "magnifyingglass") {
                 if library.showing { library.close() } else { library.open() }
             }.disabled(locked).opacity(locked ? 0.4 : 1)
-            Menu {
-                Button(ui("新建笔记", "New Note"), systemImage: "square.and.pencil", action: newNote)
-                Button(ui("新建文件夹", "New Folder"), systemImage: "folder.badge.plus", action: newFolder)
-            } label: {
-                Image(systemName: "plus").frame(width: 28, height: 28)
+            Group {
+                if library.foldersEnabled {
+                    Menu {
+                        Button(ui("新建笔记", "New Note"), systemImage: "square.and.pencil", action: newNote)
+                        Button(ui("新建文件夹", "New Folder"), systemImage: "folder.badge.plus", action: newFolder)
+                    } label: {
+                        Image(systemName: "plus").frame(width: 28, height: 28)
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .accessibilityLabel(ui("新建笔记或文件夹", "New Note or Folder"))
+                } else {
+                    ToolButton(ui("新建笔记", "New Note"), "plus", action: newNote)
+                }
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .accessibilityLabel(ui("新建笔记或文件夹", "New Note or Folder"))
             .disabled(locked).opacity(locked ? 0.4 : 1)
         }
         .padding(.leading, 16).padding(.trailing, 10).frame(height: 40)

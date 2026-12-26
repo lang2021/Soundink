@@ -26,6 +26,7 @@ struct SidebarState: Encodable, Equatable {
     let listFocus: Int
     var language: InterfaceLanguage = .zh
     var recent = false
+    var foldersEnabled = true
     var count: Int?
     var directory = ""
     var epoch = 0
@@ -41,13 +42,15 @@ struct SidebarState: Encodable, Equatable {
         case .query:
             guard showing else { return nil }
         case .folder:
-            guard !recent, query.isEmpty, rows.contains(where: { $0.id == value && $0.expanded != nil }) else { return nil }
+            guard foldersEnabled, !recent, query.isEmpty, rows.contains(where: { $0.id == value && $0.expanded != nil }) else { return nil }
         case .move:
-            guard !recent, query.isEmpty, !searching, let target = body["target"] as? String,
+            guard foldersEnabled, !recent, query.isEmpty, !searching, let target = body["target"] as? String,
                   rows.contains(where: { $0.id == value && $0.expanded == nil && $0.movable }),
                   target.isEmpty || rows.contains(where: { $0.id == target && $0.expanded != nil }),
                   (value as NSString).deletingLastPathComponent != target else { return nil }
-        case .settings, .newFolder, .mode, .newNote, .search, .escape:
+        case .newFolder:
+            guard foldersEnabled, value.isEmpty else { return nil }
+        case .settings, .mode, .newNote, .search, .escape:
             guard value.isEmpty else { return nil }
         }
         return (action, value)
@@ -89,7 +92,8 @@ struct ScratchSidebar: NSViewRepresentable {
             state.epoch = last?.epoch ?? 0
             guard state != last else { return }
             // Ignore queued actions from a previous recording, query session or selection.
-            if last?.directory != state.directory || last?.recent != state.recent ||
+            if last?.foldersEnabled != state.foldersEnabled || last?.directory != state.directory ||
+                last?.recent != state.recent ||
                 last?.locked != state.locked || last?.showing != state.showing || last?.selected != state.selected {
                 state.epoch += 1
             }

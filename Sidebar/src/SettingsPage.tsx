@@ -39,6 +39,7 @@ export type SettingsState = {
   template: string;
   counter: number;
   ignored: string[];
+  foldersEnabled: boolean;
   canSwitch: boolean;
   style: {
     family: string;

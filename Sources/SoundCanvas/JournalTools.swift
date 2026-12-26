@@ -48,14 +48,21 @@ final class LibrarySearch: ObservableObject {
     private let defaults: UserDefaults
     @Published var recentOnly = false
     @Published var folders: [String] = []
+    @Published var foldersEnabled: Bool {
+        didSet {
+            defaults.set(foldersEnabled, forKey: "foldersEnabled")
+            if !foldersEnabled { directory = nil }
+        }
+    }
     @Published private(set) var collapsed: Set<String>
     private var collapsedKey: String { "collapsed:" + folder }
     // An explicitly chosen folder takes precedence over the selected note for creation.
     @Published var directory: String?
-    var browsing: Bool { !recentOnly && query.isEmpty }
+    var browsing: Bool { foldersEnabled && !recentOnly && query.isEmpty }
     var creationDirectory: String? { browsing ? directory : nil }
 
     func browse(_ path: String) {
+        guard foldersEnabled else { return }
         close()
         recentOnly = false
         directory = path
@@ -64,6 +71,7 @@ final class LibrarySearch: ObservableObject {
     }
 
     func toggleFolder(_ path: String) {
+        guard browsing else { return }
         if collapsed.remove(path) != nil {
             directory = path
         } else {
@@ -74,6 +82,7 @@ final class LibrarySearch: ObservableObject {
     }
 
     func reveal(_ id: String) {
+        guard foldersEnabled else { return }
         expand((id as NSString).deletingLastPathComponent)
     }
 
@@ -127,6 +136,7 @@ final class LibrarySearch: ObservableObject {
 
     init(defaults: UserDefaults = .standard, root: URL = Entry.root) {
         self.defaults = defaults
+        foldersEnabled = defaults.object(forKey: "foldersEnabled") as? Bool ?? true
         collapsed = Set(defaults.stringArray(forKey: "collapsed:" + root.standardizedFileURL.path) ?? [])
         recentIDs = defaults.stringArray(forKey: "recent:" + root.standardizedFileURL.path) ?? []
         folder = root.standardizedFileURL.path
@@ -165,6 +175,10 @@ final class LibrarySearch: ObservableObject {
             let lookup = Dictionary(notes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             notes = recentIDs.compactMap { lookup[$0] }
         } else {
+            if !foldersEnabled && query.isEmpty {
+                // The default order includes parent paths. Compare the numeric date fields across folders.
+                notes.sort { $0.started.compare($1.started, options: .numeric) == .orderedDescending }
+            }
             notes = notes.filter { pinned.contains($0.id) } + notes.filter { !pinned.contains($0.id) }
         }
         guard browsing else { return notes.map { LibraryItem(id: $0.id, depth: 0, entry: $0) } }

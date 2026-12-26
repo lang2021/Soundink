@@ -296,6 +296,20 @@ final class ReadingTests: XCTestCase {
             !document.body.textContent.includes('版本控制')
             """)
         XCTAssertEqual(folder as? Bool, true)
+        let toggle = try await web.evaluateJavaScript("""
+            (() => {
+                const buttons = document.querySelectorAll('[aria-labelledby=folder-tree-title] button');
+                if (buttons.length !== 2 || buttons[1].getAttribute('aria-pressed') !== 'true') return false;
+                buttons[0].click();
+                window.webkit.messageHandlers.settings.postMessage({action:'foldersEnabled',value:'false'});
+                buttons[1].click();
+                return true;
+            })()
+            """)
+        XCTAssertEqual(toggle as? Bool, true)
+        for _ in 0..<30 where actions.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(actions, [.foldersEnabled(false), .foldersEnabled(true)])
+        actions.removeAll()
         _ = try await web.evaluateJavaScript("document.querySelectorAll('nav button')[4].click()")
         let iconReady = """
             (() => {

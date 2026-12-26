@@ -154,7 +154,7 @@ struct DiaryView: View {
         .overlay {
             if settingsOpen {
                 SettingsPage(choice: $choice, theme: $theme, reading: reading, recorder: recorder,
-                             initialTab: settingsTab, ink: ink, back: { perform(.settings) })
+                             library: recorder.library, initialTab: settingsTab, ink: ink, back: { perform(.settings) })
             }
         }
         .blur(radius: modal ? 1.8 : 0)
@@ -370,7 +370,7 @@ struct DiaryView: View {
             settingsTab = 3
             settingsOpen = true
         case .newFolder:
-            guard recorder.saveEdits() else { return }
+            guard recorder.library.foldersEnabled, recorder.saveEdits() else { return }
             folderParent = recorder.library.creationDirectory ?? NoteDirectory.parent(of: recorder.selected)
         case .newNote:
             if let id = recorder.newNote() {
