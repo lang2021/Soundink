@@ -4,6 +4,27 @@ import SwiftUI
 final class ManuscriptTextView: NSTextView {
     private var pendingFocus = false
 
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        prepareForClick(event)
+        super.mouseDown(with: event)
+    }
+
+    func prepareForClick(_ event: NSEvent) {
+        guard let coordinator = delegate as? ManuscriptView.Coordinator,
+              coordinator.find.textView === self, !coordinator.editor.raw, !isEditable else { return }
+        coordinator.editor.edit()
+        guard coordinator.editor.editing else { return }
+        isEditable = true
+        window?.makeFirstResponder(self)
+        // Start with a fresh caret. AppKit then handles drag, word and paragraph selection.
+        if event.clickCount == 1 && !event.modifierFlags.contains(.shift) {
+            let index = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
+            if index != NSNotFound { setSelectedRange(NSRange(location: index, length: 0)) }
+        }
+    }
+
     func requestFocus() {
         guard let window else { pendingFocus = true; return }
         pendingFocus = false
@@ -47,6 +68,7 @@ struct ManuscriptView: NSViewRepresentable {
     let back: () -> Void
     let ink: NSColor
     var reading = ReadingStyle()
+    var leave: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(editor, find, back) }
 
@@ -69,12 +91,18 @@ struct ManuscriptView: NSViewRepresentable {
         text.setAccessibilityLabel("日记正文")
         text.delegate = context.coordinator
         find.textView = text
+        context.coordinator.watchClicks(in: scroll)
         return scroll
+    }
+
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        coordinator.stopWatching()
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let text = scroll.documentView as? NSTextView else { return }
         let coordinator = context.coordinator
+        coordinator.leave = leave
         let editing = editor.editing
         let value = editing ? editor.draft : editor.page?.text ?? ""
         let changed = text.string != value
@@ -82,7 +110,7 @@ struct ManuscriptView: NSViewRepresentable {
         if changed { text.string = value }
         if !text.isSelectable { text.isSelectable = true }
         if text.isEditable != editing { text.isEditable = editing }
-        if changed || switched || coordinator.ink != ink || coordinator.reading != reading {
+        if changed || coordinator.ink != ink || coordinator.reading != reading {
             coordinator.reading = reading
             coordinator.ink = ink
             coordinator.style(text)
@@ -90,12 +118,13 @@ struct ManuscriptView: NSViewRepresentable {
         if switched {
             coordinator.editing = editing
             if editing {
+                guard text.window?.firstResponder !== text else { return }
                 let origin = scroll.contentView.bounds.origin
                 text.window?.makeFirstResponder(text)
                 scroll.contentView.scroll(to: origin)
             } else {
                 text.undoManager?.removeAllActions(withTarget: text)
-                text.window?.makeFirstResponder(nil)
+                if text.window?.firstResponder === text { text.window?.makeFirstResponder(nil) }
             }
         }
     }
@@ -112,6 +141,28 @@ struct ManuscriptView: NSViewRepresentable {
             self.editor = editor
             self.find = find
             self.back = back
+        }
+
+        var leave: () -> Void = {}
+        private var clickMonitor: Any?
+
+        // Clicks on non-focusable SwiftUI surfaces do not send textDidEndEditing.
+        // Formatting and find/replace share the manuscript selection and undo session.
+        func watchClicks(in scroll: NSScrollView) {
+            clickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self, weak scroll] event in
+                guard let self, let scroll, let window = scroll.window, event.window === window,
+                      editor.editing, find.textView === scroll.documentView else { return event }
+                let controls = [scroll, find.formatBar, find.findBar].compactMap { $0 }
+                if !controls.contains(where: {
+                    $0.window === window && $0.bounds.contains($0.convert(event.locationInWindow, from: nil))
+                }) { leave() }
+                return event
+            }
+        }
+
+        func stopWatching() {
+            if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+            clickMonitor = nil
         }
 
         func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {

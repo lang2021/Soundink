@@ -84,9 +84,21 @@ final class Recorder: ObservableObject {
         refresh()
     }
 
+    func discardFailedEdits() {
+        guard editor.saveError != nil, state == .idle else { return }
+        editor.cancel()
+        reload()
+    }
+
     @discardableResult
     func saveEdits() -> Bool {
         guard editor.editing else { return true }
+        // Let AppKit finish any composition before snapshotting or switching entries.
+        if let text = find.textView {
+            if let window = text.window, window.firstResponder === text,
+               !window.makeFirstResponder(nil) { return false }
+            guard !text.hasMarkedText() else { return false }
+        }
         do {
             let changed = editor.dirty
             try editor.save()
@@ -94,7 +106,7 @@ final class Recorder: ObservableObject {
             if changed { refresh(selected?.id) }
             return true
         } catch {
-            message = error.localizedDescription
+            editor.saveError = error.localizedDescription
             checkForUpdates()
             return false
         }

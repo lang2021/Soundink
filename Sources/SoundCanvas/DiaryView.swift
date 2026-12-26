@@ -11,10 +11,9 @@ struct DiaryView: View {
     @AppStorage("sidebarHidden") private var hidden = false
     @Environment(\.colorScheme) private var scheme
     @State private var sheet: DocumentSheet?
-    @State private var confirm = false
+    @State private var discard = false
     @State private var copied = false
     @State private var settingsOpen = false
-    @State private var restoreFocus = false
     @State private var toolbarFailed = false
     @State private var focusBody: String?
 
@@ -62,9 +61,17 @@ struct DiaryView: View {
                         FindBar(find: find, ink: ink, canReplace: editor.editing)
                         ink.rule
                     }
-                    if idle && recorder.changedExternally {
+                    if idle, let failure = editor.saveError {
                         HStack {
-                            Text(editor.dirty ? "磁盘上的稿件已更新。请先复制或导出草稿，再取消编辑。" : "磁盘上的稿件已更新。")
+                            Text("未能保存。\(failure)").foregroundStyle(.orange)
+                            Spacer()
+                            Button("重试") { recorder.saveEdits() }
+                            Button("放弃修改") { discard = true }
+                        }
+                        .padding(.horizontal, 20).padding(.vertical, 8)
+                    } else if idle && recorder.changedExternally {
+                        HStack {
+                            Text(editor.dirty ? "磁盘上的稿件已更新。请先复制草稿。" : "磁盘上的稿件已更新。")
                             Spacer()
                             Button("重新载入") { recorder.reload() }.disabled(editor.dirty)
                         }
@@ -112,6 +119,9 @@ struct DiaryView: View {
         .preferredColorScheme(theme.scheme)
         .onChange(of: recorder.selected?.id) { copied = false }
         .onReceive(recorder.actions, perform: perform)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            if idle && !discard { recorder.saveEdits() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             recorder.checkForUpdates()
         }
@@ -119,7 +129,7 @@ struct DiaryView: View {
         .onChange(of: editor.draft) { copied = false }
         .onChange(of: editor.editing) {
             copied = false
-            if !editor.editing { find.close(restore: false) }
+            if !editor.editing && find.replacing { find.close(restore: false) }
         }
         .onChange(of: idle) {
             if !idle {
@@ -135,13 +145,11 @@ struct DiaryView: View {
             }
             .preferredColorScheme(theme.scheme)
         }
-        .alert("使用 Codex 校对这篇日记？", isPresented: $confirm) {
-            Button("取消", role: .cancel) {}
-            Button("发送正文并校对") {
-                if let entry = recorder.selected { recorder.process(entry, correction: true) }
-            }
+        .alert("放弃未保存的修改？", isPresented: $discard) {
+            Button("继续编辑", role: .cancel) {}
+            Button("放弃修改", role: .destructive) { recorder.discardFailedEdits() }
         } message: {
-            Text("Codex 会将文字发送至当前配置的模型服务。原稿会保留。")
+            Text("将重新载入磁盘上的稿件。")
         }
     }
 
@@ -160,8 +168,6 @@ struct DiaryView: View {
                 ToolButton("播放 / 停止", "play.fill") { recorder.playback(entry) }
                 if entry.status == "audio" {
                     Button("转录") { recorder.process(entry, correction: false) }.buttonStyle(.plain)
-                } else if editor.raw {
-                    Button("返回当前稿") { openOriginal(entry) }.buttonStyle(.plain)
                 }
             }
             if !idle {
@@ -170,38 +176,12 @@ struct DiaryView: View {
                     Text(String(format: "%02d:%02d:%02d", recorder.elapsed / 3600,
                                 recorder.elapsed / 60 % 60, recorder.elapsed % 60)).monospacedDigit()
                 }
-            } else if editor.editing {
-                if !compact { Text(editor.dirty ? "未保存" : "编辑中").font(.caption).help("切换时自动保存") }
+            } else if editor.document != nil {
                 documentTools
-                Button("取消") { editor.cancel(); recorder.message = "" }.buttonStyle(.plain)
-                Button("保存") { recorder.saveEdits() }.fixedSize()
-                    .keyboardShortcut("s", modifiers: .command)
-                    .buttonStyle(.plain).foregroundStyle(ink.text).fontWeight(.medium)
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(ink.text.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
-            } else if let document = editor.document {
-                documentTools
-                ToolButton("编辑", "square.and.pencil", action: editor.edit).disabled(editor.raw)
-                ToolButton("历史", "clock.arrow.circlepath") { sheet = document }
-                Menu {
-                    if !editor.raw {
-                        if document.entry.status == "transcribed" && !document.entry.hasEdits {
-                            Button("AI 校对") { confirm = true }
-                        } else {
-                            Button("查看原稿") { openOriginal(document.entry) }
-                        }
-                        Button("查找与替换    ⌥⌘F") { perform(.replace) }
-                    }
-                    Button("检查外部修改") { recorder.checkForUpdates() }
-                    Divider()
-                    Button("用 Whisper 重新转录并另存一版") {
-                        recorder.process(document.entry, correction: false)
-                    }
-                } label: {
-                    Image(systemName: "ellipsis").frame(width: 24, height: 28)
+                ToolButton("历史", "clock.arrow.circlepath") {
+                    guard recorder.saveEdits() else { return }
+                    sheet = editor.document
                 }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .help("更多操作").accessibilityLabel("更多操作")
             }
         }
         .font(.system(size: 13)).foregroundStyle(ink.secondary).lineLimit(1)
@@ -231,18 +211,15 @@ struct DiaryView: View {
         .lineLimit(1).padding(.horizontal, 12).padding(.bottom, 5).frame(height: 36)
     }
 
-    private func openOriginal(_ entry: Entry) {
-        do { try editor.open(entry, raw: !editor.raw) }
-        catch { recorder.message = error.localizedDescription }
-    }
-
     @ViewBuilder private var content: some View {
         if active {
             SubtitleView(captions: recorder.captions, placeholder: placeholder)
                 .padding(.horizontal, 26).padding(.vertical, 12)
         } else if let entry = recorder.selected {
             if editor.page != nil {
-                ManuscriptView(editor: editor, find: find, back: { perform(.list) }, ink: NSColor(ink.text), reading: reading.style)
+                ManuscriptView(editor: editor, find: find, back: { perform(.list) },
+                               ink: NSColor(ink.text), reading: reading.style,
+                               leave: { if !discard && editor.saveError == nil { recorder.saveEdits() } })
                     .id(entry.id)
                     .task(id: focusBody) {
                         guard !Task.isCancelled, focusBody == entry.id,
@@ -288,43 +265,32 @@ struct DiaryView: View {
             ToolButton(copied ? "已复制" : "复制", copied ? "checkmark" : "doc.on.doc") {
                 if let snapshot = editor.snapshot { copy(snapshot) }
             }
-            Menu {
-                Button("复制纯文本    ⇧⌘C") { perform(.plain) }
-                Button("复制文件路径") { if let entry = recorder.selected { copyPath(entry) } }
-                    .disabled(editor.visibleFile == nil)
-                Divider()
-                Button("导出 Markdown…") { perform(.export) }
-            } label: {
-                Image(systemName: "chevron.down").font(.caption).frame(width: 16, height: 28)
-            }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help("复制与导出").accessibilityLabel("复制与导出")
         }
     }
 
     private func enter(_ id: String) {
         recorder.select(id)
-        if recorder.selected?.id == id, editor.page != nil { focusBody = id }
+        if recorder.selected?.id == id, editor.page != nil {
+            editor.edit()
+            focusBody = id
+        }
     }
 
     private func perform(_ action: DiaryAction) {
-        guard idle, sheet == nil, !confirm, NSApp.keyWindow?.sheetParent == nil else { return }
+        guard idle, sheet == nil, !discard, NSApp.keyWindow?.sheetParent == nil else { return }
         if settingsOpen && action != .settings { return }
         switch action {
+        case .save:
+            recorder.saveEdits()
         case .settings:
-            if settingsOpen {
-                settingsOpen = false
-                if restoreFocus {
-                    DispatchQueue.main.async { (find.textView as? ManuscriptTextView)?.requestFocus() }
-                }
-            } else {
-                restoreFocus = editor.editing || (find.textView != nil && find.textView?.window?.firstResponder === find.textView)
-                settingsOpen = true
-            }
+            guard recorder.saveEdits() else { return }
+            settingsOpen.toggle()
         case .library:
+            guard recorder.saveEdits() else { return }
             hidden = false
             recorder.library.open()
         case .list:
+            guard recorder.saveEdits() else { return }
             hidden = false
             DispatchQueue.main.async { recorder.library.listFocus += 1 }
         case .find, .replace:
