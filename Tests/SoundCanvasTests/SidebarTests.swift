@@ -1,0 +1,123 @@
+import SwiftUI
+import WebKit
+import XCTest
+@testable import SoundCanvas
+
+@MainActor
+final class SidebarTests: XCTestCase {
+    private func sample(locked: Bool = false, showing: Bool = true) -> SidebarState {
+        let rows = (1...3).map { i in
+            SidebarState.Row(id: "id-\(i)", title: "第\(i)篇 <b>标题</b>",
+                             detail: "测试正文", time: "12月26日 18:32", pinned: i == 1)
+        }
+        return SidebarState(rows: rows, selected: "id-1", active: locked ? "已暂停" : nil, dark: true,
+                            locked: locked, showing: showing, query: "", searching: false, focus: 1, listFocus: 0)
+    }
+
+    func testOnlyCurrentVisibleEntriesAndKnownCommandsAreAccepted() async {
+        let valid: [String: Any] = ["action": "enter", "value": "id-2", "epoch": 0]
+        XCTAssertEqual(sample().validate(valid)?.1, "id-2")
+        XCTAssertNil(sample(locked: true).validate(valid))
+        XCTAssertNil(sample().validate(["action": "enter", "value": "stale", "epoch": 0]))
+        XCTAssertNil(sample().validate(["action": "select", "value": "id-1", "epoch": 1]))
+        XCTAssertNil(sample().validate(["action": "openPath", "value": "/tmp", "epoch": 0]))
+        XCTAssertNil(sample().validate(["action": "start", "value": "invalid", "epoch": 0]))
+        XCTAssertNil(sample(locked: true).validate(["action": "start", "value": "", "epoch": 0]))
+        XCTAssertNil(sample(showing: false).validate(["action": "query", "value": "test", "epoch": 0]))
+    }
+
+    private func webView(in parent: NSView) -> WKWebView? {
+        if let web = parent as? WKWebView { return web }
+        for child in parent.subviews {
+            if let web = webView(in: child) { return web }
+        }
+        return nil
+    }
+
+    func testBundledComponentsAndComposition() async throws {
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"],
+                                 "请用 script/quality_gate.sh 构建并测试侧栏")
+        _ = NSApplication.shared
+        var events: [String] = []
+        var failed = false
+        let sidebar = ScratchSidebar(resource: URL(fileURLWithPath: path), state: sample(),
+                                     perform: { events.append($0.rawValue + $1) }, fallback: { failed = true })
+        let host = NSHostingView(rootView: sidebar)
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 194, height: 440),
+                              styleMask: .titled, backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let web = try XCTUnwrap(webView(in: host))
+        for _ in 0..<100 {
+            if failed { break }
+            let count = try? await web.evaluateJavaScript("document.querySelectorAll('[data-entry]').length")
+            if count as? Int == 3 { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertFalse(failed)
+        let result = try await web.evaluateJavaScript("""
+            (() => {
+                const field = document.querySelector('input');
+                const list = document.querySelector('.entries');
+                const rows = document.querySelectorAll('[data-entry] [role=button]');
+                if (!field || !list || rows.length !== 3) return 'missing';
+                if (!document.documentElement.classList.contains('dark') ||
+                    list.scrollWidth !== list.clientWidth || list.querySelector('b')) return 'layout';
+                field.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', isComposing:true, bubbles:true}));
+                field.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown', isComposing:true, bubbles:true}));
+                field.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', isComposing:true, bubbles:true}));
+                rows[1].click();
+                rows[2].dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
+                document.querySelector('[aria-label="新建录音"]').click();
+                return 'ok';
+            })()
+            """)
+        XCTAssertEqual(result as? String, "ok")
+        for _ in 0..<30 where events.count < 3 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(events, ["selectid-2", "enterid-3", "start"])
+        XCTAssertFalse(failed)
+        var changed = sidebar
+        changed.state = sample(locked: true)
+        host.rootView = changed
+        for _ in 0..<40 {
+            if try await web.evaluateJavaScript("document.querySelector('[data-active=true]') !== null") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let paused = try await web.evaluateJavaScript("""
+            document.querySelectorAll('[data-entry]').length === 3 &&
+            document.querySelector('[data-active=true]').textContent.includes('已暂停') &&
+            document.querySelector('[aria-label="新建录音"]').disabled
+            """)
+        XCTAssertEqual(paused as? Bool, true)
+        web.navigationDelegate?.webViewWebContentProcessDidTerminate?(web)
+        XCTAssertTrue(failed)
+    }
+
+    func testEnterBeforeAttachmentFocusesNewManuscript() async throws {
+        _ = NSApplication.shared
+        let scroll = ManuscriptTextView.scrollableTextView()
+        let text = try XCTUnwrap(scroll.documentView as? ManuscriptTextView)
+        text.isEditable = false
+        text.isSelectable = true
+        text.requestFocus()
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 600, height: 400),
+                              styleMask: .titled, backing: .buffered, defer: false)
+        window.contentView = scroll
+        XCTAssertTrue(window.firstResponder === text)
+        window.contentView = nil
+    }
+
+    func testMissingResourceFallsBack() async throws {
+        _ = NSApplication.shared
+        var fallback = false
+        let sidebar = ScratchSidebar(resource: nil, state: sample(), perform: { _, _ in XCTFail() },
+                                     fallback: { fallback = true })
+        let host = NSHostingView(rootView: sidebar)
+        host.frame = NSRect(x: 0, y: 0, width: 256, height: 440)
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(fallback)
+        withExtendedLifetime(host) {}
+    }
+}

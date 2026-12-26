@@ -1,5 +1,21 @@
 import SwiftUI
 
+/// A sidebar selection can arrive before SwiftUI attaches the new text view.
+final class ManuscriptTextView: NSTextView {
+    private var pendingFocus = false
+
+    func requestFocus() {
+        guard let window else { pendingFocus = true; return }
+        pendingFocus = false
+        window.makeFirstResponder(self)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if pendingFocus, window != nil { requestFocus() }
+    }
+}
+
 /// Reading and editing share the same text view, selection and scroll offset.
 struct ManuscriptView: NSViewRepresentable {
     @ObservedObject var editor: JournalEditor
@@ -10,7 +26,7 @@ struct ManuscriptView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(editor, find, back) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = ManuscriptTextView.scrollableTextView()
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
         scroll.hasHorizontalScroller = false

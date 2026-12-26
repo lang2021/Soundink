@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ./script/prepare_vad.sh
+./script/build_sidebar.sh
+export SOUNDCANVAS_TEST_SIDEBAR="$PWD/Sidebar/dist/Sidebar.html"
 mkdir -p .build
 export SOUNDCANVAS_DIR="$(mktemp -d "$PWD/.build/ci.XXXXXX")"
 trap 'rm -rf "$SOUNDCANVAS_DIR"' EXIT

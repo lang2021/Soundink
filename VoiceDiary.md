@@ -14,6 +14,8 @@
 
 ## 阅读与布局
 
+V0.7.1 在左栏直接使用 Scratch 的本地组件。[查看新版侧栏和对照截图](docs/V0.7.1/README.md)。点击左下角滑杆按钮，取消勾选「使用 Scratch 侧栏」即可切回原生版。再次勾选可恢复。侧栏加载失败也会自动切回，正文和草稿继续由原生窗口保管。
+
 左栏每篇显示标题、录制时间和摘要。拖动分隔线调整宽度，双击恢复默认宽度。点击顶栏左侧的侧栏图标或按 ⌘反斜杠切换显隐。左下角打开日记目录，右侧滑杆按钮选择浅色、深色或跟随系统。首次使用默认浅色。
 
 点「开始录音」或侧栏加号可以录音。录制时显示声波，暂停时冻结，完稿后收起。阅读时顶栏保留录制时间，正文优先使用自定义标题，也可从短句生成标题。单段很长且没有合适断句时，按普通正文显示。仅查看不改写文件，标题修改不会改变日记 ID 或音频路径。
@@ -81,7 +83,7 @@ CLI 的 read 默认读取最新编辑稿，其次是校对稿和原稿。--raw �
 
 ## 构建
 
-当前 Homebrew 的 whisper.cpp 动态库要求 macOS 26 或更高版本。构建需要 Swift 5.10 或更高版本。运行 `./script/build_and_run.sh` 构建并打开项目内的应用，或用 `./script/build_and_run.sh --install` 安装到 ~/Applications 并在 ~/.local/bin 创建 soundcanvas 命令。
+当前 Homebrew 的 whisper.cpp 动态库要求 macOS 26 或更高版本。构建需要 Swift 5.10 或更高版本和 Node.js 24（含 npm）。第一次构建侧栏需要下载锁定的依赖或已有 npm 缓存。侧栏运行时无需 Node.js 或网络。运行 `./script/build_and_run.sh` 构建并打开项目内的应用，或用 `./script/build_and_run.sh --install` 安装到 ~/Applications 并在 ~/.local/bin 创建 soundcanvas 命令。
 
 Whisper 实时字幕和整段重转录使用 Homebrew 的 libwhisper 和 ggml 动态库。默认模型在 ~/.cache/whisper-cpp/ggml-large-v3-turbo.bin。构建脚本通过 script/prepare_vad.sh 下载并校验 Silero v6.2.0 人声检测模型，默认缓存到同一目录。SOUNDCANVAS_VAD 可指定该模型的位置。可用 SOUNDCANVAS_MODEL 指定模型路径，SOUNDCANVAS_DIR 指定日记目录，SOUNDCANVAS_CODEX 指定 Codex CLI 路径。校对需要已配置的 Codex CLI。
 
