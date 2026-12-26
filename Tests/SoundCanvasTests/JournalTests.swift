@@ -94,3 +94,114 @@ final class JournalTests: XCTestCase {
         XCTAssertEqual(editor.document?.entry.id, "A")
     }
 }
+
+extension JournalTests {
+    @MainActor
+    func testAudioReferenceHistoryRestoreAndMissingWAV() throws {
+        let library = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: library) }
+        let recording = try fixture(library, "录音 文件夹")
+        let source = "# \(stamp)\n\n![录音](./audio.wav)\n\n# 会议🌊\n\n第一句"
+        try Data(source.utf8).write(to: recording.original)
+        let editor = JournalEditor()
+        try editor.open(recording, root: library)
+        XCTAssertEqual(editor.attachment, .available(recording.audio))
+        XCTAssertEqual(editor.displayedText, "会议🌊\n\n第一句")
+        XCTAssertEqual(editor.snapshot, source)
+        XCTAssertFalse(JournalOutput.plain(source).contains("录音"))
+        XCTAssertEqual(JournalPreview(recording).title, "会议🌊")
+        let selection = (source as NSString).range(of: "会议🌊")
+        let visible = try XCTUnwrap(editor.page?.mappedSelection(selection, toSource: false))
+        XCTAssertEqual(visible, NSRange(location: 0, length: 4))
+        XCTAssertEqual(editor.page?.mappedSelection(visible, toSource: true), selection)
+        editor.edit()
+        editor.draft += "，已修改"
+        try editor.save()
+        let changed = try XCTUnwrap(Entry.list(in: library).first)
+        XCTAssertTrue(try changed.read().contains("![录音](../audio.wav)"))
+        XCTAssertEqual(try changed.read(raw: true), source)
+        try editor.open(changed, root: library)
+        XCTAssertEqual(editor.attachment, .available(recording.audio))
+        editor.toggleSource()
+        editor.edit()
+        editor.draft = editor.draft.replacingOccurrences(of: "![录音](../audio.wav)\n\n", with: "")
+        try editor.save()
+        let removed = try XCTUnwrap(Entry.list(in: library).first)
+        try editor.open(removed, root: library)
+        XCTAssertEqual(editor.attachment, .none)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recording.audio.path))
+        let original = try XCTUnwrap(removed.revisions().first)
+        try removed.revise(original.read(), basedOn: removed.document().base, restoring: true, source: original.id)
+        let restored = try XCTUnwrap(Entry.list(in: library).first)
+        try editor.open(restored, root: library)
+        XCTAssertEqual(editor.attachment, .available(recording.audio))
+        try FileManager.default.removeItem(at: recording.audio)
+        let entries = try Entry.list(in: library)
+        XCTAssertEqual(entries.map(\.id), [recording.id])
+        try editor.open(entries.first, root: library)
+        XCTAssertEqual(editor.attachment, .unavailable)
+        XCTAssertTrue(editor.snapshot?.contains("第一句") == true)
+    }
+
+    @MainActor
+    func testLooseNoteAudioRelativeAbsoluteAndBoundary() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = root.appending(path: "资料")
+        let entry = try fixture(library, "采访 01")
+        let file = library.appending(path: "摘要.md")
+        let text = "# 摘要\n\n![现场](<采访 01/audio.wav>)\n\n正文"
+        try Data(text.utf8).write(to: file)
+        let editor = JournalEditor()
+        try editor.open(entry, root: library)
+        XCTAssertEqual(editor.attachment, .available(entry.audio))
+        let loose = try XCTUnwrap(Entry.list(in: library).first { $0.status == "markdown" })
+        try editor.open(loose, root: library)
+        XCTAssertEqual(editor.attachment, .available(entry.audio))
+        XCTAssertEqual(editor.displayedText, "# 摘要\n\n正文")
+        editor.edit()
+        editor.draft += "。"
+        try editor.save()
+        let saved = try XCTUnwrap(Entry.list(in: library).first { $0.id == loose.id })
+        XCTAssertEqual(try saved.read(), text + "。")
+        let backup = try XCTUnwrap(saved.revisions().first)
+        XCTAssertEqual(try AudioReference(backup.read())?.resolve(from: backup.id, in: library), entry.audio)
+        try saved.revise(backup.read(), basedOn: saved.document().base, restoring: true, source: backup.id)
+        XCTAssertEqual(try saved.read(), text)
+        try editor.open(saved, root: library)
+        XCTAssertEqual(editor.attachment, .available(entry.audio))
+        let export = root.appending(path: "export.md")
+        let exported = AudioReference.relocated(text, from: file, to: export)
+        XCTAssertEqual(AudioReference(exported)?.resolve(from: export, in: library), entry.audio)
+        for path in [entry.audio.path, entry.audio.absoluteString, "采访%2001/audio.wav"] {
+            XCTAssertEqual(AudioReference("![](\(path))")?.resolve(from: file, in: library), entry.audio)
+        }
+        let outside = root.appending(path: "outside.wav")
+        try Data().write(to: outside)
+        try FileManager.default.createSymbolicLink(at: library.appending(path: "link.wav"), withDestinationURL: outside)
+        for path in ["../outside.wav", outside.absoluteString, "link.wav", "https://example.org/s.wav", "absent.wav"] {
+            let link = try XCTUnwrap(AudioReference("![录音](\(path))"))
+            XCTAssertNil(link.resolve(from: file, in: library))
+        }
+        for input in ["~~~md\n![录音](./audio.wav)\n~~~", "    ![](a.wav)", "![图](a.png)", "![)](", "文中 ![](a.wav)"] {
+            XCTAssertNil(AudioReference(input))
+        }
+    }
+
+    func testRecordingOnlyUsesChosenFolder() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let chosen = root.appending(path: "笔记")
+        XCTAssertThrowsError(try Entry.create(at: Date(), in: chosen, template: ""))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: chosen.path))
+        try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true)
+        let entry = try Entry.create(at: Date(), in: chosen, template: "")
+        XCTAssertEqual(entry.audio.path, chosen.appending(path: entry.id + "/audio.wav").path)
+        XCTAssertEqual(entry.original.deletingLastPathComponent(), entry.audio.deletingLastPathComponent())
+        let moved = root.appending(path: "已移动")
+        try FileManager.default.moveItem(at: chosen, to: moved)
+        try FileManager.default.createSymbolicLink(at: chosen, withDestinationURL: moved)
+        XCTAssertThrowsError(try Entry.create(at: Date(), in: chosen, template: ""))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: moved.path), [entry.id])
+    }
+}

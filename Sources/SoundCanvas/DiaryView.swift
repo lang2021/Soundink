@@ -30,6 +30,16 @@ struct DiaryView: View {
     private var recording: Bool { recorder.pageState == .recording || recorder.pageState == .paused }
     private var active: Bool { recording || recorder.state == .transcribing }
 
+    private var attachment: JournalEditor.Attachment {
+        guard let entry = recorder.selected else { return .none }
+        if recording || (recorder.state == .transcribing && !recorder.retranscribing) {
+            return .available(entry.audio)
+        }
+        guard idle else { return .none }
+        if entry.status == "audio" { return .available(entry.audio) }
+        return editor.attachment
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let limit = max(194, min(460, proxy.size.width - 474))
@@ -76,11 +86,13 @@ struct DiaryView: View {
                         }
                         .foregroundStyle(ink.secondary).padding(.horizontal, 20).padding(.vertical, 8)
                     }
-                    if let entry = recorder.selected, entry.status != "markdown",
-                       idle || recording || (recorder.state == .transcribing && !recorder.retranscribing) {
-                        AudioPanel(recorder: recorder, audio: entry.audio, status: status, ink: ink)
+                    if case .available(let audio) = attachment {
+                        AudioPanel(recorder: recorder, audio: audio, status: status, ink: ink)
                             .frame(maxWidth: reading.style.maxWidth)
                             .padding(.horizontal, 32)
+                    } else if attachment == .unavailable {
+                        Label("找不到录音，请检查 Markdown 引用是否指向当前笔记文件夹内的音频。", systemImage: "speaker.slash")
+                            .foregroundStyle(ink.secondary).font(.callout).padding(.top, 12)
                     } else if !idle {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
@@ -344,8 +356,9 @@ struct DiaryView: View {
             if let snapshot = editor.snapshot { copy(JournalOutput.plain(snapshot)) }
         case .export:
             guard let snapshot = editor.snapshot, let started = recorder.selected?.started,
-                  let window = find.textView?.window else { return }
-            JournalOutput.export(snapshot, started: started, window: window) { recorder.message = $0 }
+                  let document = editor.document, let window = find.textView?.window else { return }
+            let source = editor.raw ? document.entry.original : document.base.id
+            JournalOutput.export(snapshot, from: source, started: started, window: window) { recorder.message = $0 }
         }
     }
 

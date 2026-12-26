@@ -41,7 +41,7 @@ def groups_for(name):
             return {"journal"}
         if stem == "Command":
             return {"cli"}
-        if stem == "Diary":
+        if stem in {"Diary", "AudioReference"}:
             return {"journal", "cli", "audio"}
         if stem == "Recorder":
             return {"ui", "audio", "cli"}

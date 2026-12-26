@@ -78,7 +78,7 @@
 
 首次开始录音时，macOS 会请求麦克风权限。点击「结束录音」后，可以回放录音。若转录失败，选中该条记录后点击「转录」重试。应用保留音频、原稿和校对稿。需要校对时可使用 CLI 的 correct 命令，正文会发送到 Codex 配置的模型服务。可用 read --raw 核对原稿。
 
-每次录音建立独立目录，默认在 `~/Library/Application Support/SoundCanvas/Diaries`。文件包括 `audio.wav`、`started`、`original.md` 和按需生成的 `corrected.md`。录音中的条目会在结束后出现在 CLI 列表里。
+每次录音都在「设置 → 文件夹」选中的位置建立独立子目录。自选位置不可用时会停止创建并提示检查，切换目录不会搬动已有录音。默认在 `~/Library/Application Support/SoundCanvas/Diaries`。文件包括 `audio.wav`、`started`、`original.md` 和按需生成的 `corrected.md`。录音中的条目会在结束后出现在 CLI 列表里。
 
 ```sh
 soundcanvas list
@@ -89,6 +89,12 @@ soundcanvas correct <id>
 ```
 
 list 返回按时间倒序的 JSON 数组。status 为 audio、transcribed 或 corrected。current 是当前稿件的本地文件 URL，其他文件字段为本地文件 URL，按状态判断文件是否已生成。read 读取当前稿件，--raw 读取原稿。transcribe 用于重试，correct 会通过 Codex 发送正文。两条写入命令成功时输出生成的文件路径，失败返回非零退出码。
+
+## 录音引用
+
+新稿在日期后写入 `![录音](./audio.wav)`，录音的历史版本位于 history 子目录，引用会调整为 `![录音](../audio.wav)`。阅读时显示顶部波形卡片，源码中可以修改或删除链接。删除链接不会删除音频。无引用的旧录音继续读取同目录的音频。
+
+普通 Markdown 也能使用独占一行的音频图片式引用。每篇显示第一条音频引用，支持笔记库内的相对路径、绝对路径和本地 file URL。导出 Markdown 会按导出位置调整相对路径，音频留在原目录。[实窗示例](docs/V0.8.1/README.md)
 
 ## 编辑和版本历史
 

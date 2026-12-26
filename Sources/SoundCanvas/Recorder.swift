@@ -106,8 +106,7 @@ final class Recorder: ObservableObject {
         }
         guard NoteFolder.override == nil else { throw Failure("文件夹由 SOUNDCANVAS_DIR 指定。") }
         let url = root.standardizedFileURL.resolvingSymlinksInPath()
-        guard !Entry.files.fileExists(atPath: url.appending(path: "started").path)
-                || !Entry.files.fileExists(atPath: url.appending(path: "audio.wav").path) else {
+        guard !Entry.isRecordingFolder(url) else {
             throw Failure("请选择这条录音所在的上级文件夹。")
         }
         let fresh = try Entry.list(in: url, ignoring: ignored)
@@ -237,6 +236,7 @@ final class Recorder: ObservableObject {
         guard quitPhase == .none, state == .idle, saveEdits() else { return }
         playback.stop()
         let started = Date()
+        let target = Entry.root
         state = .requesting
         message = ""
         Task {
@@ -259,7 +259,8 @@ final class Recorder: ObservableObject {
                 guard format.sampleRate > 0, format.channelCount > 0 else {
                     throw Failure("没有可用的麦克风")
                 }
-                let entry = try Entry.create(at: started)
+                guard target.path == Entry.root.path else { throw Failure("保存位置已更改，请重新开始录音。") }
+                let entry = try Entry.create(at: started, in: target)
                 let capture = try AudioCapture(input: format, destination: entry.audio)
                 let lock = try entry.lock(recording: true)
                 node.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in

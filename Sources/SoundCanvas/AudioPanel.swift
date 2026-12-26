@@ -73,6 +73,7 @@ struct AudioPanel: View {
             }
         }
         .task(id: audio) { await playback.load(audio) }
+        .onDisappear { if playback.audio == audio { playback.stop() } }
     }
 
     private var timeline: some View {
