@@ -97,6 +97,15 @@ final class JournalToolsTests: XCTestCase {
         }
         XCTAssertGreaterThan(scroll.contentView.bounds.minY, 0, "Wheel target \(receiver), frame \(text.frame)")
         XCTAssertFalse(editor.editing)
+        let bar = try XCTUnwrap(scroll.verticalScroller as? SlimScroller)
+        XCTAssertEqual(bar.bounds.width, 12)
+        XCTAssertEqual(bar.thumb.width, 4)
+        XCTAssertTrue(bar.bounds.insetBy(dx: 0, dy: 4).contains(bar.thumb))
+        XCTAssertEqual(bar.rect(for: .knob).width, bar.bounds.width)
+        for x in [1.0, 6.0, 11.0] {
+            let point = bar.convert(NSPoint(x: x, y: bar.thumb.midY), to: nil)
+            XCTAssertEqual(bar.testPart(point), .knob)
+        }
         let target = "第60段"
         func targetRect() -> NSRect {
             let range = (text.string as NSString).range(of: target)

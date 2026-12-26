@@ -141,7 +141,7 @@ function Sidebar({ state }: { state: State }) {
           </div>
         )}
         <div ref={list} aria-label={t("笔记列表")} tabIndex={state.locked ? -1 : 0} aria-disabled={state.locked}
-             className="entries min-h-0 flex-1 space-y-0.5 overflow-x-hidden overflow-y-auto border-t border-border p-1.5 pb-14 outline-none">
+             className="entries min-h-0 flex-1 space-y-0.5 overflow-x-hidden overflow-y-auto border-t border-border p-1.5 outline-none">
           {!state.rows.length && !state.query && state.recent &&
             <p className="mt-6 text-center text-xs text-text-muted">{t("还没有打开过笔记")}</p>}
           {!state.rows.length && state.query && <p className="mt-6 text-center text-xs text-text-muted">
@@ -171,13 +171,13 @@ function Sidebar({ state }: { state: State }) {
             );
           })}
         </div>
-        <div className="absolute bottom-3 right-3">
+        <footer className="flex shrink-0 justify-end px-3 pt-2 pb-3">
           <IconButton tabIndex={0} disabled={state.locked} onClick={() => send("settings")}
                       title={t("设置 (⌘,)")} aria-label={t("设置")}
                       className="rounded-lg bg-bg-secondary border border-border hover:bg-bg-muted backdrop-blur-sm w-8 h-8">
             <SettingsIcon className="w-4.5 h-4.5 stroke-[1.5]" />
           </IconButton>
-        </div>
+        </footer>
       </main>
     </TooltipProvider>
   );

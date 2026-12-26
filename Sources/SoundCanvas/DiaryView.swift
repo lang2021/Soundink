@@ -60,6 +60,7 @@ struct DiaryView: View {
                             .frame(minHeight: 90)
                     }
                 }
+                .slimScrollContent()
             }
             .frame(height: 184)
             .id(recorder.selected?.original)
@@ -127,7 +128,9 @@ struct DiaryView: View {
                         Label(ui("已连续 10 秒没有声音，请检查麦克风。", "No sound for 10 seconds. Check your microphone."), systemImage: "mic.slash")
                             .foregroundStyle(.orange).padding(.top, 8)
                     }
+                    // Leave the window resize edge outside the scrollbar's drag lane.
                     content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.trailing, 4)
                 }
                 .frame(maxWidth: .infinity)
                 .background(ink.paper)

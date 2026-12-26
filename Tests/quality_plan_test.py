@@ -13,7 +13,7 @@ class QualityPlanTests(unittest.TestCase):
         self.assertEqual(plan([]), "none")
 
     def test_ui_does_not_run_models(self):
-        paths = ["Sources/SoundCanvas/AudioPanel.swift", "Sources/SoundCanvas/Waveform.swift",
+        paths = ["Sources/SoundCanvas/SlimScroller.swift", "Sources/SoundCanvas/AudioPanel.swift", "Sources/SoundCanvas/Waveform.swift",
                  "Sources/SoundCanvas/RecordingPlayback.swift", "Sidebar/src/DocumentTools.tsx", "Sources/SoundCanvas/DiaryView.swift",
                  "script/build_and_run.sh", "Tests/SoundCanvasTests/ReadingTests.swift"]
         self.assertEqual(plan(paths), "journal node swift ui")

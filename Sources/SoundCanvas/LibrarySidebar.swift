@@ -129,14 +129,14 @@ struct LibrarySidebar: View {
                 Text(ui("侧栏加载失败，已切回原生版", "Using the built-in sidebar")).font(.caption)
                     .foregroundStyle(ink.secondary).padding(6)
             }
-        }
-        .overlay(alignment: .bottomTrailing) {
             if !scratch {
                 ToolButton(ui("设置", "Settings"), "slider.horizontal.3", action: settings)
                     .frame(width: 32, height: 32)
                     .background(ink.sidebar, in: RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ink.line))
-                    .disabled(locked).opacity(locked ? 0.4 : 1).padding(12)
+                    .disabled(locked).opacity(locked ? 0.4 : 1)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.top, 8).padding(.trailing, 12).padding(.bottom, 12)
             }
         }
         .foregroundStyle(ink.text)
@@ -280,7 +280,7 @@ struct LibrarySidebar: View {
                         .id(entry.id)
                     }
                 }
-                .padding(6).padding(.bottom, 50)
+                .padding(6).slimScrollContent()
             }
             .focusable(!locked).focused($listFocused).focusEffectDisabled()
             .onKeyPress(.upArrow) { navigate(-1); return .handled }

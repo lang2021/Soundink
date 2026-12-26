@@ -100,7 +100,7 @@ struct ManuscriptView: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = ManuscriptTextView.scrollableTextView()
         scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
+        SlimScroller.install(in: scroll)
         scroll.autohidesScrollers = true
         scroll.hasHorizontalScroller = false
         let text = scroll.documentView as! NSTextView

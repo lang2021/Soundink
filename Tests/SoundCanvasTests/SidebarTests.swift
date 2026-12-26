@@ -67,6 +67,12 @@ final class SidebarTests: XCTestCase {
                 const top = field.getBoundingClientRect().top;
                 const style = getComputedStyle(list);
                 if (style.overflowY !== 'auto' || style.scrollbarWidth === 'none') return 'hidden';
+                const bar = getComputedStyle(list, '::-webkit-scrollbar');
+                const thumb = getComputedStyle(list, '::-webkit-scrollbar-thumb');
+                if (bar.width !== '12px' || thumb.borderLeftWidth !== '4px' ||
+                    thumb.borderRightWidth !== '4px' || thumb.backgroundClip !== 'padding-box') return 'width';
+                const settings = document.querySelector('footer button').getBoundingClientRect();
+                if (list.getBoundingClientRect().bottom + 8 > settings.top) return 'overlap';
                 if (getComputedStyle(document.documentElement).colorScheme !== 'dark') return 'theme';
                 list.scrollTop = list.scrollHeight;
                 if (!list.scrollTop || list.scrollWidth > list.clientWidth) return 'overflow';
@@ -92,6 +98,7 @@ final class SidebarTests: XCTestCase {
                 return header.textContent.includes('Recent') && header.scrollWidth <= header.clientWidth &&
                     header.querySelector('[data-count]').textContent === '100' &&
                     box.width === 32 && box.height === 32 && window.innerHeight - box.bottom === 12 &&
+                    document.querySelector('.entries').getBoundingClientRect().bottom <= box.top - 8 &&
                     document.querySelector('[data-entry]').textContent.includes('标题');
             })()
             """)

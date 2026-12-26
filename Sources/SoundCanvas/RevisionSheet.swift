@@ -32,12 +32,13 @@ struct RevisionSheet: View {
             HStack {
                 List(selection: $selected) {
                     ForEach(document.versions.reversed()) { version in
-                        Text(revisionLabel(version.label)).tag(version.id)
+                        Text(revisionLabel(version.label)).slimScrollContent().tag(version.id)
                     }
                 }.frame(width: 230)
                 ScrollView {
                     Text(draft).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .slimScrollContent()
                 }
             }
             .onChange(of: selected) {
