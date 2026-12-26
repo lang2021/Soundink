@@ -1,3 +1,4 @@
+import appIcon from "../../Assets/AppIcon.svg";
 import { useText } from "./language";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -148,7 +149,10 @@ export function SettingsPage({ state, post }: { state: SettingsState; post: (eve
             {active === 3 && <Shortcuts />}
             {active === 4 && (
               <section>
-                <h2>{t("关于")} SoundCanvas</h2>
+                <div className="mb-3 flex items-center gap-3">
+                  <img src={appIcon} width={64} height={64} alt="" />
+                  <h2>{t("关于")} SoundCanvas</h2>
+                </div>
                 <p className="hint">{t("用声音记录想法。录音和实时转录在这台 Mac 上完成，笔记以 Markdown 保存。")}</p>
                 <p className="hint">
                   {t("界面沿用 Scratch 的开源组件。语音识别使用 whisper.cpp 或 Apple 本地语音服务。只有主动运行 AI 校对时才会把文字交给外部工具。")}
