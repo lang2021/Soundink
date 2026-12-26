@@ -4,6 +4,8 @@ import Foundation
 /// when the visible heading is edited. Never rewrite a document just to view it.
 struct JournalPage {
     let original: String
+    let reference: AudioReference?
+    private let hidden: NSRange?
     let text: String
     let title: String
     let summary: String
@@ -14,6 +16,10 @@ struct JournalPage {
 
     init(markdown: String, started: String, standalone: Bool = false) {
         original = markdown
+        let link = AudioReference(markdown)
+        reference = link
+        hidden = link.map { NSRange($0.block, in: markdown) }
+        let markdown = link?.removing(from: markdown) ?? markdown
         if standalone {
             // Loose Markdown can start with YAML or plain text. Do not synthesize a heading.
             metadata = ""
@@ -60,10 +66,16 @@ struct JournalPage {
         let prefix = metadata.utf16.count + (explicitTitle ? 2 : 0)
         let split = title.utf16.count
         func map(_ index: Int) -> Int {
-            let offset = toSource ? index : max(0, index - prefix)
+            var position = index
+            if !toSource, let hidden, position > hidden.location {
+                position -= min(position - hidden.location, hidden.length)
+            }
+            let offset = toSource ? position : max(0, position - prefix)
             let adjustment = insertedBreak && offset > split ? 1 : 0
-            return toSource ? min(original.utf16.count, prefix + offset - adjustment)
-                            : min(text.utf16.count, offset + adjustment)
+            guard toSource else { return min(text.utf16.count, offset + adjustment) }
+            var source = prefix + offset - adjustment
+            if let hidden, source >= hidden.location { source += hidden.length }
+            return min(original.utf16.count, source)
         }
         guard selection.location != NSNotFound else { return .init() }
         let start = map(selection.location)
@@ -72,6 +84,29 @@ struct JournalPage {
 
     func markdown(for edited: String) -> String {
         if edited == text { return original }
+        let updated = formattedBody(edited)
+        guard let reference else { return updated }
+        let before = original[..<reference.block.lowerBound]
+        let after = original[reference.block.upperBound...]
+        let block = original[reference.block]
+        // Prefer an unchanged boundary. If both sides changed, keep the card
+        // at the top, outside any new lists or fenced code.
+        let index: String.Index
+        if updated.hasPrefix(before) {
+            index = updated.index(updated.startIndex, offsetBy: before.count)
+        } else if updated.hasSuffix(after) {
+            index = updated.index(updated.endIndex, offsetBy: -after.count)
+        } else {
+            index = updated.index(updated.startIndex, offsetBy: metadata.count)
+        }
+        let left = updated[..<index]
+        let right = updated[index...]
+        let head = left.isEmpty || left.last?.isNewline == true ? "" : "\n"
+        let tail = right.isEmpty || block.last?.isNewline == true ? "" : "\n\n"
+        return String(left) + head + block + tail + right
+    }
+
+    private func formattedBody(_ edited: String) -> String {
         let first = edited.prefix(while: { !$0.isNewline })
         if !showsHeading { return metadata + edited }
         if !explicitTitle && first == title {
@@ -129,6 +164,8 @@ extension Entry {
 final class JournalEditor: ObservableObject {
     @Published private(set) var document: DocumentSheet?
     @Published private(set) var page: JournalPage?
+    enum Attachment: Equatable { case none, available(URL), unavailable }
+    private(set) var attachment = Attachment.none
     @Published private(set) var raw = false
     @Published private(set) var sourceMode = false
     @Published private(set) var editing = false
@@ -146,18 +183,31 @@ final class JournalEditor: ObservableObject {
         sourceMode.toggle()
     }
 
-    func open(_ entry: Entry?, raw: Bool = false) throws {
+    func open(_ entry: Entry?, raw: Bool = false, root: URL = Entry.root) throws {
         guard !editing else { throw Failure("请先保存当前修改。") }
         if raw || document?.entry.id != entry?.id { sourceMode = false }
         document = nil
         page = nil
+        attachment = .none
         self.raw = false
         guard let entry, entry.status != "audio" else { return }
         let doc = try entry.document()
         let content = raw ? try entry.read(raw: true) : doc.text
         self.raw = raw
         document = doc
-        page = JournalPage(markdown: content, started: entry.started, standalone: entry.status == "markdown")
+        let opened = JournalPage(markdown: content, started: entry.started, standalone: entry.status == "markdown")
+        if let ref = opened.reference {
+            let url = ref.resolve(from: raw ? entry.original : doc.base.id, in: root)
+            attachment = url.map(Attachment.available) ?? .unavailable
+        } else if entry.status != "markdown" {
+            // A pre-reference original still has a companion WAV. Never bring
+            // the player back after an explicit link was deleted in source.
+            let original = raw || doc.base.id == entry.original ? content : try entry.read(raw: true)
+            if AudioReference(original) == nil {
+                attachment = AudioReference.localFile(entry.audio, in: root).map(Attachment.available) ?? .unavailable
+            }
+        }
+        page = opened
     }
 
     func edit() {

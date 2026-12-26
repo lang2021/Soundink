@@ -35,7 +35,7 @@ final class FinishTests: XCTestCase {
         print("Stop to Markdown", Date().timeIntervalSince(start))
         let saved = try Entry(root)
         let raw = try saved.read(raw: true)
-        XCTAssertEqual(raw, "# 今天\n\n" + text + "\n")
+        XCTAssertEqual(raw, "# 今天\n\n![录音](./audio.wav)\n\n" + text + "\n")
         XCTAssertThrowsError(try entry.saveLive("另一稿", frames: live.frames))
         try saved.revise("手动修改", basedOn: XCTUnwrap(saved.revisions().last))
         try Entry(root).retranscribe()
@@ -43,6 +43,7 @@ final class FinishTests: XCTestCase {
         XCTAssertEqual(try fresh.read(raw: true), raw)
         XCTAssertEqual(try fresh.revisions()[1].read(), "手动修改")
         XCTAssertTrue(try fresh.read().contains("散步"))
+        XCTAssertTrue(try fresh.read().contains("![录音](../audio.wav)"))
     }
 
     func testIncompleteFeedRetranscribesInsteadOfSavingPartialText() async throws {
@@ -202,7 +203,7 @@ extension FinishTests {
         XCTAssertNil(recorder.recordingEntry)
         XCTAssertEqual(try AVAudioFile(forReading: recording.audio).length, 32000)
         XCTAssertEqual(try Entry(recording.audio.deletingLastPathComponent()).read(),
-                       "# \(recording.started)\n\n第一段\n第二段\n")
+                       "# \(recording.started)\n\n![录音](./audio.wav)\n\n第一段\n第二段\n")
         XCTAssertTrue(try Entry(other.audio.deletingLastPathComponent()).read().contains("修改再次保存"))
         XCTAssertTrue(try Entry.list().contains { $0.id == recording.id })
     }

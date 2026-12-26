@@ -43,7 +43,8 @@ struct RevisionSheet: View {
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("恢复此版本") {
                     do {
-                        try document.entry.revise(draft, basedOn: document.base, expected: document.text, restoring: true)
+                        try document.entry.revise(draft, basedOn: document.base, expected: document.text,
+                                                  restoring: true, source: selected)
                         saved()
                         dismiss()
                     } catch { self.error = error.localizedDescription }

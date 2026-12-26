@@ -29,6 +29,7 @@ class QualityPlanTests(unittest.TestCase):
     def test_cli_and_shared_storage(self):
         self.assertEqual(plan(["Tests/cli.py"]), "cli model swift")
         self.assertEqual(plan(["Sources/SoundCanvas/Diary.swift"]), "audio cli journal model swift transcript")
+        self.assertEqual(plan(["Sources/SoundCanvas/AudioReference.swift"]), "audio cli journal model swift transcript")
         self.assertIn("audio", plan(["Sources/WhisperBridge/WhisperBridge.c"]))
 
     def test_gate_and_web_are_independent(self):
@@ -44,6 +45,7 @@ class QualityPlanTests(unittest.TestCase):
     @patch("quality_plan.git")
     def test_merge_checks_index_and_both_sides_of_renames(self, git, run):
         git.return_value = b"Sources/SoundCanvas/AudioCapture.swift\0docs/old name.md\0"
+        self.assertEqual(plan(["Sources/SoundCanvas/AudioReference.swift"]), "audio cli journal model swift transcript")
         self.assertIn("audio", plan(changed(staged=True)))
         git.assert_called_once_with("diff", "--name-only", "--no-renames", "-z", "--cached", "--")
         run.assert_called_once_with(["git", "diff", "--check", "--cached", "--"], check=True)

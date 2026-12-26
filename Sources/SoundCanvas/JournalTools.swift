@@ -104,7 +104,8 @@ enum JournalOutput {
     static func plain(_ markdown: String) -> String {
         let marker = try! NSRegularExpression(pattern: #"^\s*(?:>\s*)*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)?"#)
         var fenced = false
-        return markdown.components(separatedBy: "\n").compactMap { line -> String? in
+        let text = AudioReference(markdown)?.removing(from: markdown) ?? markdown
+        return text.components(separatedBy: "\n").compactMap { line -> String? in
             if line.hasPrefix("```") { fenced.toggle(); return nil }
             if fenced { return line }
             let body = marker.stringByReplacingMatches(in: line, range: NSRange(line.startIndex..., in: line),
@@ -142,14 +143,14 @@ enum JournalOutput {
     }
 
     @MainActor
-    static func export(_ markdown: String, started: String, window: NSWindow, error: @escaping (String) -> Void) {
+    static func export(_ markdown: String, from source: URL, started: String, window: NSWindow, error: @escaping (String) -> Void) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
         panel.nameFieldStringValue = filename(markdown, started: started)
         panel.prompt = "导出"
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let url = panel.url else { return }
-            do { try write(markdown, to: url) }
+            do { try write(AudioReference.relocated(markdown, from: source, to: url), to: url) }
             catch let failure { error(failure.localizedDescription) }
         }
     }

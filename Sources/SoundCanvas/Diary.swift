@@ -32,8 +32,8 @@ struct Entry: Identifiable, Encodable {
         format.dateFormat = "yyyy-MM-dd_HHmmss"
         let id = format.string(from: date) + "-" + UUID().uuidString.prefix(8)
         format.dateFormat = "yyyy年M月d日 EEEE HH:mm:ss"
-        let directory = root.appending(path: id)
-        try files.createDirectory(at: directory, withIntermediateDirectories: true,
+        let directory = try NoteFolder.available(root).appending(path: id)
+        try files.createDirectory(at: directory, withIntermediateDirectories: false,
                                   attributes: [.posixPermissions: 0o700])
         try format.string(from: date).write(to: directory.appending(path: "started"),
                                             atomically: true, encoding: .utf8)
@@ -96,6 +96,11 @@ struct Entry: Identifiable, Encodable {
         return file
     }
 
+    static func isRecordingFolder(_ url: URL) -> Bool {
+        files.fileExists(atPath: url.appending(path: "started").path)
+            && ["audio.wav", "original.md", "corrected.md"].contains { files.fileExists(atPath: url.appending(path: $0).path) }
+    }
+
     static func list(in root: URL = Entry.root, ignoring ignored: [String] = NoteFolder.ignored) throws -> [Entry] {
         guard files.fileExists(atPath: root.path) else { return [] }
         let excluded = Set(ignored)
@@ -111,9 +116,9 @@ struct Entry: Identifiable, Encodable {
                 if info.isDirectory == true {
                     guard !excluded.contains(name), info.isPackage != true else { continue }
                     // Never expose a recording's original, edits or pending WAV as loose notes.
-                    if files.fileExists(atPath: url.appending(path: "started").path),
-                       files.fileExists(atPath: url.appending(path: "audio.wav").path) {
-                        if let entry = try? Entry(url, relativeID: id), (try? entry.lock(recording: true)) != nil {
+                    if isRecordingFolder(url) {
+                        if let entry = try? Entry(url, relativeID: id),
+                           !files.fileExists(atPath: entry.audio.path) || (try? entry.lock(recording: true)) != nil {
                             result.append(entry)
                         }
                     } else {
@@ -162,7 +167,7 @@ struct Entry: Identifiable, Encodable {
     }
 
     func revise(_ text: String, basedOn base: Revision, expected: String? = nil,
-                restoring: Bool = false, action: String = "编辑") throws {
+                restoring: Bool = false, action: String = "编辑", source: URL? = nil) throws {
         let lock = try lock()
         defer { try? lock.close() }
         let fresh = status == "markdown" ? self : try Entry(original.deletingLastPathComponent())
@@ -171,7 +176,9 @@ struct Entry: Identifiable, Encodable {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure("稿件不能为空") }
         let latest = try base.read()
         if let expected, latest != expected { throw Failure("文件已被其他程序修改，请保留草稿后重新载入。") }
-        guard text != latest else { return }
+        let origin = source ?? base.id
+        let incoming = AudioReference.relocated(text, from: origin, to: base.id)
+        guard incoming != latest else { return }
         if status == "markdown" {
             let folder = Self.backups(for: original)
             guard folder.resolvingSymlinksInPath().standardizedFileURL.path == folder.standardizedFileURL.path,
@@ -182,8 +189,10 @@ struct Entry: Identifiable, Encodable {
             let time = DateFormatter()
             time.dateFormat = "yyyy-MM-dd HH-mm-ss-SSS"
             let backup = time.string(from: Date()) + "-" + UUID().uuidString.prefix(6) + ".md"
-            try Data(latest.utf8).write(to: folder.appending(path: backup), options: .withoutOverwriting)
-            try Data(text.utf8).write(to: original, options: .atomic)
+            let archive = folder.appending(path: backup)
+            let previous = AudioReference.relocated(latest, from: original, to: archive)
+            try Data(previous.utf8).write(to: archive, options: .withoutOverwriting)
+            try Data(incoming.utf8).write(to: original, options: .atomic)
             return
         }
         try Self.files.createDirectory(at: history, withIntermediateDirectories: true)
@@ -192,7 +201,9 @@ struct Entry: Identifiable, Encodable {
         let number = String(format: "%08d", versions.count)
         let action = restoring ? "恢复" : action
         let filename = number + "_" + format.string(from: Date()) + "_" + action + ".md"
-        try Data(text.utf8).write(to: history.appending(path: filename), options: .atomic)
+        let file = history.appending(path: filename)
+        let revision = AudioReference.relocated(text, from: origin, to: file)
+        try Data(revision.utf8).write(to: file, options: .atomic)
     }
 
     func read(raw: Bool = false) throws -> String {
@@ -205,7 +216,7 @@ struct Entry: Identifiable, Encodable {
     private func document(_ body: String) -> String {
         let name = try? String(contentsOf: audio.deletingLastPathComponent().appending(path: "name"), encoding: .utf8)
         let title = name.map { "# " + $0 + "\n\n" } ?? ""
-        return "# " + started + "\n\n" + title + body + "\n"
+        return "# " + started + "\n\n" + AudioReference.recording + "\n\n" + title + body + "\n"
     }
 
     private func save(_ text: String, to destination: URL) throws {
@@ -251,7 +262,7 @@ struct Entry: Identifiable, Encodable {
         guard let base = try revisions().last else { throw Failure("缺少原稿") }
         let expected = try base.read()
         let text = try decodeRecording()
-        try revise(document(text), basedOn: base, expected: expected, action: "重转录")
+        try revise(document(text), basedOn: base, expected: expected, action: "重转录", source: original)
     }
 
     private func decodeRecording() throws -> String {
@@ -285,7 +296,8 @@ struct Entry: Identifiable, Encodable {
         let fresh = try Entry(original.deletingLastPathComponent())
         guard !fresh.hasEdits else { throw Failure("已有手动编辑稿") }
         guard !Self.files.fileExists(atPath: corrected.path) else { throw Failure("已有校对稿") }
-        let source = try read(raw: true)
+        let raw = try read(raw: true)
+        let source = AudioReference(raw)?.removing(from: raw) ?? raw
         let named = Self.files.fileExists(atPath: audio.deletingLastPathComponent().appending(path: "name").path)
         let body = source.components(separatedBy: "\n\n").dropFirst(named ? 2 : 1).joined(separator: "\n\n")
         let prompt = """
@@ -367,6 +379,18 @@ enum NoteFolder {
         }
         return defaultLocation
     }
+    static func available(_ root: URL) throws -> URL {
+        if root.path == defaultLocation.path {
+            try Entry.files.createDirectory(at: root, withIntermediateDirectories: true)
+        }
+        let folder = root.standardizedFileURL
+        guard (try? folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+              folder.resolvingSymlinksInPath().path == folder.path else {
+            throw Failure("笔记文件夹不可用，请在设置中重新选择保存位置。")
+        }
+        return folder
+    }
+
     static var ignored: [String] {
         override == nil ? defaults.stringArray(forKey: "ignoredFolders") ?? defaultIgnored : defaultIgnored
     }

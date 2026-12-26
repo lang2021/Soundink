@@ -141,8 +141,8 @@ struct SettingsPage: View {
         case .back: back()
         case .folder:
             do {
-                try Entry.files.createDirectory(at: Entry.root, withIntermediateDirectories: true)
-                if !NSWorkspace.shared.open(Entry.root) { throw Failure("无法打开文件夹。") }
+                let folder = try NoteFolder.available(Entry.root)
+                if !NSWorkspace.shared.open(folder) { throw Failure("无法打开文件夹。") }
                 notice = ""
             } catch { notice = error.localizedDescription }
         case .chooseFolder:
