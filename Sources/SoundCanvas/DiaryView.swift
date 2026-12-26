@@ -3,6 +3,7 @@ import SwiftUI
 struct DiaryView: View {
     @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     @ObservedObject var recorder: Recorder
+    @Binding private var windowPinned: Bool
     @ObservedObject private var find: PageSearch
     @ObservedObject private var reading: ReadingPreferences
     @ObservedObject private var editor: JournalEditor
@@ -38,7 +39,8 @@ struct DiaryView: View {
         selectNewTitle = false
     }
 
-    init(recorder: Recorder) {
+    init(recorder: Recorder, windowPinned: Binding<Bool>) {
+        _windowPinned = windowPinned
         self.recorder = recorder
         reading = recorder.reading
         editor = recorder.editor
@@ -265,6 +267,7 @@ struct DiaryView: View {
         HStack(spacing: compact ? 2 : 5) {
             ToolButton(hidden ? ui("显示侧栏", "Show sidebar") : ui("隐藏侧栏", "Hide sidebar"), "sidebar.left") { hidden.toggle() }
                 .keyboardShortcut("\\", modifiers: .command)
+                .disabled(!recorder.canBrowse)
                 .opacity(recorder.canBrowse ? 1 : 0.36)
             ViewThatFits(in: .horizontal) {
                 Text((compact ? recorder.selected?.shortTime : recorder.selected?.started).map(ui.date) ?? ui("语音笔记", "Voice notes"))
@@ -274,7 +277,9 @@ struct DiaryView: View {
             .help((recorder.selected?.started).map(ui.date) ?? ui("语音笔记", "Voice notes"))
             .font(.system(size: 13)).lineLimit(1)
             Spacer(minLength: 2)
-            if hidden { ToolButton(ui("设置", "Settings"), "gearshape") { perform(.settings) } }
+            if hidden {
+                ToolButton(ui("设置", "Settings"), "gearshape") { perform(.settings) }.disabled(!recorder.canBrowse)
+            }
             Group {
                 if let entry = recorder.selected {
                     if recorder.state == .paused, let paused = recorder.recordingEntry {
@@ -298,20 +303,23 @@ struct DiaryView: View {
                             guard recorder.saveEdits() else { return }
                             sheet = editor.document
                         }
-                        DocumentTools(library: recorder.library, entry: entry.id, dark: ink.dark,
-                                      source: editor.sourceMode, finding: find.showing,
-                                      status: idle ? SaveStatus(editor, external: recorder.changedExternally) : .unavailable) { action in
-                            guard recorder.selected?.id == entry.id, editor.document?.id == entry.id else { return }
-                            perform(action)
-                        }
                     }
                 }
             }
             .opacity(idle ? 1 : 0.36)
             .disabled(!idle)
             .allowsHitTesting(idle)
+            if let entry = recorder.selected, !idle || (entry.status != "audio" && editor.document != nil) {
+                DocumentTools(windowPinned: $windowPinned, entry: entry.id, dark: ink.dark,
+                              source: editor.sourceMode, finding: find.showing,
+                              status: idle ? SaveStatus(editor, external: recorder.changedExternally) : .unavailable) { action in
+                    guard recorder.selected?.id == entry.id, editor.document?.id == entry.id else { return }
+                    perform(action)
+                }
+            } else {
+                WindowPinButton(windowPinned: $windowPinned)
+            }
         }
-        .disabled(!recorder.canBrowse)
         .font(.system(size: 13)).foregroundStyle(ink.secondary).lineLimit(1)
         .padding(.leading, hidden ? 85 : 12).padding(.trailing, 16)
         .frame(height: 44)
@@ -421,8 +429,6 @@ struct DiaryView: View {
             if let text = find.textView { action.apply(to: text, editor: editor) }
         case .save:
             recorder.saveEdits()
-        case .pin:
-            if let id = editor.document?.id { recorder.library.toggle(id) }
         case .source:
             guard let id = editor.document?.id, recorder.saveEdits(), editor.document?.id == id else { return }
             find.close(restore: false)

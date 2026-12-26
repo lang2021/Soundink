@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 enum DiaryAction: Equatable {
     case shortcuts, newNote, newFolder, newRecording, recent, reload, format(MarkdownAction), zoom(Int)
-    case library, find, replace, plain, export, list, settings, save, pin, source
+    case library, find, replace, plain, export, list, settings, save, source
 }
 
 extension Recorder {

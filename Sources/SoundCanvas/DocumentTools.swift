@@ -22,9 +22,20 @@ enum SaveStatus: String, Encodable {
     }
 }
 
+struct WindowPinButton: View {
+    @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
+    @Binding var windowPinned: Bool
+
+    var body: some View {
+        ToolButton(windowPinned ? ui("取消窗口置顶", "Stop keeping window on top") : ui("窗口置顶", "Keep window on top"),
+                   windowPinned ? "pin.fill" : "pin") { windowPinned.toggle() }
+            .accessibilityAddTraits(windowPinned ? .isSelected : [])
+    }
+}
+
 struct DocumentTools: View {
     @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
-    @ObservedObject var library: LibrarySearch
+    @Binding var windowPinned: Bool
     let entry: String
     let dark: Bool
     let source: Bool
@@ -34,21 +45,25 @@ struct DocumentTools: View {
     @State private var failed = false
 
     var body: some View {
-        let pinned = library.pinned.contains(entry)
         if failed {
             HStack(spacing: 1) {
                 Image(systemName: status.indicator.icon).help(status.indicator.name)
                     .accessibilityLabel(status.indicator.name).frame(width: 28)
-                ToolButton(pinned ? ui("取消置顶", "Unpin") : ui("置顶", "Pin"), pinned ? "pin.fill" : "pin") { perform(.pin) }
-                ToolButton(ui("篇内查找 ⌘F", "Find in note ⌘F"), "magnifyingglass") { perform(.find) }
-                ToolButton(source ? ui("返回排版视图 ⇧⌘M", "Show formatted text ⇧⌘M") : ui("查看 Markdown 源码 ⇧⌘M", "View Markdown source ⇧⌘M"),
-                           source ? "text.alignleft" : "chevron.left.forwardslash.chevron.right") { perform(.source) }
-                ToolButton(ui("导出 Markdown…", "Export Markdown…"), "square.and.arrow.up") { perform(.export) }
+                    .opacity(status == .unavailable ? 0.36 : 1)
+                WindowPinButton(windowPinned: $windowPinned)
+                Group {
+                    ToolButton(ui("篇内查找 ⌘F", "Find in note ⌘F"), "magnifyingglass") { perform(.find) }
+                    ToolButton(source ? ui("返回排版视图 ⇧⌘M", "Show formatted text ⇧⌘M") : ui("查看 Markdown 源码 ⇧⌘M", "View Markdown source ⇧⌘M"),
+                               source ? "text.alignleft" : "chevron.left.forwardslash.chevron.right") { perform(.source) }
+                    ToolButton(ui("导出 Markdown…", "Export Markdown…"), "square.and.arrow.up") { perform(.export) }
+                }
+                .disabled(status == .unavailable)
+                .opacity(status == .unavailable ? 0.36 : 1)
             }
         } else {
-            DocumentToolsWeb(state: .init(entry: entry, dark: dark, pinned: pinned, source: source,
+            DocumentToolsWeb(state: .init(entry: entry, dark: dark, windowPinned: windowPinned, source: source,
                                           finding: finding, status: status, language: ui),
-                             perform: perform, fallback: { failed = true })
+                             toggleWindowPin: { windowPinned.toggle() }, perform: perform, fallback: { failed = true })
                 .frame(width: 144, height: 28)
         }
     }
@@ -57,13 +72,14 @@ struct DocumentTools: View {
 struct DocumentToolsWeb: NSViewRepresentable {
     struct Payload: Encodable, Equatable {
         let entry: String
-        let dark, pinned, source, finding: Bool
+        let dark, windowPinned, source, finding: Bool
         let status: SaveStatus
         var language: InterfaceLanguage = .zh
     }
 
     var resource = Bundle.main.url(forResource: "Sidebar", withExtension: "html")
     let state: Payload
+    let toggleWindowPin: () -> Void
     let perform: (DiaryAction) -> Void
     let fallback: () -> Void
 
@@ -99,9 +115,10 @@ struct DocumentToolsWeb: NSViewRepresentable {
         }
 
         override func receive(_ body: [String: Any]) {
-            guard parent.state.status != .unavailable, body["entry"] as? String == parent.state.entry else { return }
-            switch body["action"] as? String {
-            case "pin": parent.perform(.pin)
+            guard body["entry"] as? String == parent.state.entry, let action = body["action"] as? String else { return }
+            if action == "pin" { parent.toggleWindowPin(); return }
+            guard parent.state.status != .unavailable else { return }
+            switch action {
             case "find": parent.perform(.find)
             case "source": parent.perform(.source)
             case "export": parent.perform(.export)
