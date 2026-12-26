@@ -65,6 +65,7 @@ struct DiaryView: View {
                     VStack(spacing: 5) {
                         ForEach(recorder.entries) { entry in
                             Button {
+                                guard entry.id != recorder.selected?.id, saveEditing() else { return }
                                 recorder.selected = entry
                                 recorder.message = ""
                                 raw = false
@@ -88,7 +89,7 @@ struct DiaryView: View {
             }
             .padding(20).frame(width: 255)
             .background(Color(white: 0.085))
-            .disabled(recorder.state != .idle || editing != nil)
+            .disabled(recorder.state != .idle)
             VStack(alignment: .leading, spacing: 20) {
                 HStack {
                     Text(recorder.selected?.started ?? "今天的记录").font(.title3.bold())
@@ -110,13 +111,16 @@ struct DiaryView: View {
                                     recorder.elapsed / 60 % 60, recorder.elapsed % 60)).monospacedDigit()
                     } else {
                         Button("开始录音", systemImage: "mic.fill") {
+                            guard saveEditing() else { return }
                             raw = false
                             recorder.start()
                         }.buttonStyle(.borderedProminent).tint(mint).foregroundStyle(.black)
                         Spacer()
                         if let entry = recorder.selected {
                             Button("播放 / 停止", systemImage: "play.fill") { recorder.playback(entry) }
-                            if entry.status == "audio" {
+                            if editing != nil {
+                                Text("切换时自动保存").font(.callout).foregroundStyle(.secondary)
+                            } else if entry.status == "audio" {
                                 Button("转录") { recorder.process(entry, correction: false) }
                             } else if entry.status == "transcribed" && !entry.hasEdits {
                                 Button("AI 校对") { confirm = true }
@@ -125,15 +129,11 @@ struct DiaryView: View {
                             }
                         }
                     }
-                }.controlSize(.large).disabled(editing != nil || recorder.state == .requesting || recorder.state == .transcribing || recorder.state == .correcting)
-                if let editing {
+                }.controlSize(.large).disabled(recorder.state == .requesting || recorder.state == .transcribing || recorder.state == .correcting)
+                if editing != nil {
                     HStack {
                         Button("保存", systemImage: "checkmark") {
-                            do {
-                                try editing.entry.revise(draft, basedOn: editing.base)
-                                recorder.refresh(editing.entry.id)
-                                endEditing()
-                            } catch { recorder.message = error.localizedDescription }
+                            saveEditing()
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(mint)
@@ -224,6 +224,22 @@ struct DiaryView: View {
                 editing = document
             }
         } catch { recorder.message = error.localizedDescription }
+    }
+
+    @discardableResult
+    private func saveEditing() -> Bool {
+        guard let editing else { return true }
+        do {
+            if draft != editing.text {
+                try editing.entry.revise(draft, basedOn: editing.base)
+                recorder.refresh(editing.entry.id)
+            }
+            endEditing()
+            return true
+        } catch {
+            recorder.message = error.localizedDescription
+            return false
+        }
     }
 
     private func endEditing() {
