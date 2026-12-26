@@ -83,7 +83,18 @@ struct LibrarySidebar: View {
     let settings: () -> Void
     let select: (String) -> Void
     let newNote: () -> Void
-    let shortcuts: () -> Void
+    let newFolder: () -> Void
+    @State private var loadedPath = ""
+    @State private var children: [String] = []
+    private var folders: [String] { loadedPath == directory ? children : [] }
+    private var directory: String { library.creationDirectory ?? "" }
+
+    private func browse(_ child: String) {
+        let path = child.isEmpty ? (directory as NSString).deletingLastPathComponent
+            : (directory.isEmpty ? child : directory + "/" + child)
+        cursor = nil
+        library.browse(path)
+    }
 
     private var rows: [Entry] { library.visible(entries) }
 
@@ -132,14 +143,10 @@ struct LibrarySidebar: View {
             }
             if !scratch {
                 ink.rule
-                HStack(spacing: 1) {
-                    Button(action: shortcuts) {
-                        Image(systemName: "keyboard").frame(width: 28, height: 28)
-                    }.accessibilityLabel(ui("快捷键", "Shortcuts"))
-                    Button(action: settings) {
-                        Image(systemName: "slider.horizontal.3").frame(width: 28, height: 28)
-                    }.accessibilityLabel(ui("设置", "Settings"))
+                Button(action: settings) {
+                    Image(systemName: "slider.horizontal.3").frame(width: 28, height: 28)
                 }
+                .accessibilityLabel(ui("设置", "Settings"))
                 .buttonStyle(.plain).font(.system(size: 15))
                 .foregroundStyle(ink.secondary).disabled(locked).opacity(locked ? 0.4 : 1)
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -151,6 +158,17 @@ struct LibrarySidebar: View {
         .onChange(of: library.recentOnly) { cursor = nil }
         .onChange(of: scratch) { if scratch { failed = false } }
         .onChange(of: library.focus) { listFocused = false }
+        .task(id: Request(query: directory, generation: generation, urls: [Entry.root])) {
+            let path = directory
+            let root = Entry.root
+            let names = await Task.detached(priority: .utility) {
+                (try? NoteDirectory.children(of: path, in: root)) ?? []
+            }.value
+            if !Task.isCancelled {
+                loadedPath = path
+                children = names
+            }
+        }
         .task(id: Request(query: library.query, generation: generation, urls: entries.map { $0.current ?? $0.audio })) {
             let query = library.query
             library.searching = !query.isEmpty
@@ -175,7 +193,8 @@ struct LibrarySidebar: View {
         let state = SidebarState(rows: items, selected: selected, active: active, dark: ink.dark,
                                  locked: locked, showing: library.showing, query: library.query,
                                  searching: library.searching, focus: library.focus, listFocus: library.listFocus,
-                                 language: ui, recent: library.recentOnly)
+                                 language: ui, recent: library.recentOnly,
+                                 folders: library.browsing ? folders : [], directory: directory)
         return ScratchSidebar(state: state, perform: handle) {
             failed = true
             scratch = false
@@ -209,7 +228,8 @@ struct LibrarySidebar: View {
             library.searching = !value.isEmpty
             library.query = value
         case .newNote: newNote()
-        case .shortcuts: shortcuts()
+        case .newFolder: newFolder()
+        case .folder: browse(value)
         case .enter: enter(value)
         case .select: select(value)
         case .menu:
@@ -238,8 +258,15 @@ struct LibrarySidebar: View {
             ToolButton(ui("搜索全部笔记 ⇧⌘F", "Search notes ⇧⌘F"), "magnifyingglass") {
                 if library.showing { library.close() } else { library.open() }
             }.disabled(locked).opacity(locked ? 0.4 : 1)
-            ToolButton(ui("新建笔记 ⌘N", "New Note ⌘N"), "plus", action: newNote)
-                .disabled(locked).opacity(locked ? 0.4 : 1)
+            Menu {
+                Button(ui("新建笔记", "New Note"), systemImage: "square.and.pencil", action: newNote)
+                Button(ui("新建文件夹", "New Folder"), systemImage: "folder.badge.plus", action: newFolder)
+            } label: {
+                Image(systemName: "plus").frame(width: 28, height: 28)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel(ui("新建笔记或文件夹", "New Note or Folder"))
+            .disabled(locked).opacity(locked ? 0.4 : 1)
         }
         .padding(.leading, 16).padding(.trailing, 10).frame(height: 40)
         if library.showing {
@@ -254,10 +281,23 @@ struct LibrarySidebar: View {
             .background(ink.text.opacity(0.055), in: RoundedRectangle(cornerRadius: 6))
             .padding(.horizontal, 10).padding(.bottom, 9)
         }
+        if !directory.isEmpty {
+            Button(directory, systemImage: "arrow.left") { browse("") }
+                .lineLimit(1).truncationMode(.head).font(.caption).foregroundStyle(ink.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 6)
+                .buttonStyle(.plain).disabled(locked)
+        }
         ink.rule
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 2) {
+                    if library.browsing {
+                        ForEach(folders, id: \.self) { name in
+                            Button(name, systemImage: "folder") { browse(name) }
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 6)
+                                .lineLimit(1).buttonStyle(.plain).disabled(locked)
+                        }
+                    }
                     if visible.isEmpty && library.query.isEmpty && library.recentOnly {
                         Text(ui("还没有打开过笔记", "No recent notes")).foregroundStyle(ink.secondary).padding(.top, 24)
                     }

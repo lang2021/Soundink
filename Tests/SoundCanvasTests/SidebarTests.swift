@@ -22,6 +22,13 @@ final class SidebarTests: XCTestCase {
         XCTAssertNil(sample().validate(["action": "select", "value": "id-1", "epoch": 1]))
         XCTAssertNil(sample().validate(["action": "openPath", "value": "/tmp", "epoch": 0]))
         XCTAssertNil(sample().validate(["action": "newNote", "value": "invalid", "epoch": 0]))
+        XCTAssertNil(sample().validate(["action": "newFolder", "value": "../bad", "epoch": 0]))
+        XCTAssertNil(sample().validate(["action": "shortcuts", "value": "", "epoch": 0]))
+        XCTAssertNil(sample(locked: true).validate(["action": "newFolder", "value": "", "epoch": 0]))
+        var folders = sample(showing: false)
+        folders.folders = ["散步"]
+        XCTAssertEqual(folders.validate(["action": "folder", "value": "散步", "epoch": 0])?.0, .folder)
+        XCTAssertNil(folders.validate(["action": "folder", "value": "../", "epoch": 0]))
         XCTAssertNil(sample().validate(["action": "start", "value": "", "epoch": 0]))
         XCTAssertNil(sample(locked: true).validate(["action": "newNote", "value": "", "epoch": 0]))
         XCTAssertEqual(sample(paused: true).validate(["action": "newNote", "value": "", "epoch": 0])?.0, .newNote)
@@ -76,8 +83,8 @@ final class SidebarTests: XCTestCase {
                 const footer = document.querySelector('footer');
                 const edge = footer.getBoundingClientRect().top;
                 if (getComputedStyle(footer).borderTopWidth !== '1px' ||
-                    list.getBoundingClientRect().bottom !== edge || footer.querySelectorAll('button').length !== 2) return 'footer';
-                if (footer.textContent.trim() || footer.querySelectorAll('button svg').length !== 2) return 'labels';
+                    list.getBoundingClientRect().bottom !== edge || footer.querySelectorAll('button').length !== 1) return 'footer';
+                if (footer.textContent.trim() || footer.querySelectorAll('button svg').length !== 1) return 'labels';
                 const settings = footer.querySelector('[aria-label=设置]').getBoundingClientRect();
                 if (list.getBoundingClientRect().bottom + 8 > settings.top) return 'overlap';
                 if (getComputedStyle(document.documentElement).colorScheme !== 'dark') return 'theme';
@@ -108,8 +115,8 @@ final class SidebarTests: XCTestCase {
                     !button.closest('footer').textContent.trim() && box.width === 28 && box.height === 28 &&
                     window.innerHeight - box.bottom === 10 && window.innerWidth - box.right === 12 &&
                     document.querySelector('footer').scrollWidth <= window.innerWidth &&
-                    document.querySelector('[aria-label=Shortcuts]').getBoundingClientRect().right === box.left - 1 &&
-                    document.querySelector('[aria-label="New Note"]') !== null &&
+                    !document.querySelector('[aria-label=Shortcuts]') &&
+                    document.querySelector('[aria-label="New Note or Folder"]') !== null &&
                     document.querySelector('.entries').getBoundingClientRect().bottom <= box.top - 8 &&
                     document.querySelector('[data-entry]').textContent.includes('标题');
             })()
@@ -152,11 +159,36 @@ final class SidebarTests: XCTestCase {
                 field.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', isComposing:true, bubbles:true}));
                 rows[1].click();
                 rows[2].dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
-                document.querySelector('[aria-label="新建笔记"]').click();
+                document.querySelector('[aria-label="新建笔记或文件夹"]').dispatchEvent(
+                    new PointerEvent("pointerdown", {bubbles:true,button:0}));
                 return 'ok';
             })()
             """)
         XCTAssertEqual(result as? String, "ok")
+        try await Task.sleep(for: .milliseconds(140))
+        XCTAssertEqual(events, ["selectid-2", "enterid-3"])
+        let menu = try await web.evaluateJavaScript("""
+            (() => {
+                const trigger = document.querySelector('header [aria-haspopup=menu]').getBoundingClientRect();
+                const box = document.querySelector('[role=menu]').getBoundingClientRect();
+                const options = document.querySelectorAll('[role=menuitem]');
+                return options.length === 2 && options[0].textContent.includes('新建笔记') &&
+                    options[1].textContent.includes('新建文件夹') && box.top >= trigger.bottom &&
+                    box.left >= 0 && box.right <= window.innerWidth;
+            })()
+            """)
+        XCTAssertEqual(menu as? Bool, true)
+        _ = try await web.evaluateJavaScript("window.dispatchEvent(new Event('blur'))")
+        try await Task.sleep(for: .milliseconds(80))
+        let closed = try await web.evaluateJavaScript("!document.querySelector('[role=menu]')")
+        XCTAssertEqual(closed as? Bool, true)
+        XCTAssertEqual(events.count, 2)
+        _ = try await web.evaluateJavaScript("""
+            document.querySelector('header [aria-haspopup=menu]').dispatchEvent(
+                new PointerEvent("pointerdown",{bubbles:true,button:0}))
+            """)
+        try await Task.sleep(for: .milliseconds(100))
+        _ = try await web.evaluateJavaScript("document.querySelectorAll('[role=menuitem]')[0].click()")
         for _ in 0..<30 where events.count < 3 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(events, ["selectid-2", "enterid-3", "newNote"])
         XCTAssertFalse(failed)
@@ -173,7 +205,7 @@ final class SidebarTests: XCTestCase {
             document.querySelectorAll('[data-entry][inert]').length === 3 &&
             Number(getComputedStyle(document.querySelector('[data-active=false]')).opacity) < 0.6 &&
             Number(getComputedStyle(document.querySelector('[data-active=true]')).opacity) === 1 &&
-            document.querySelector('[aria-label="新建笔记"]').disabled
+            document.querySelector('[aria-label="新建笔记或文件夹"]').disabled
             """)
         XCTAssertEqual(recording as? Bool, true)
 
@@ -186,7 +218,7 @@ final class SidebarTests: XCTestCase {
         let unlocked = try await web.evaluateJavaScript("""
             document.querySelector('[data-active=true]').textContent.includes('已暂停') &&
             !document.querySelector('[data-entry][inert]') &&
-            !document.querySelector('[aria-label="新建笔记"]').disabled &&
+            !document.querySelector('[aria-label="新建笔记或文件夹"]').disabled &&
             Number(getComputedStyle(document.querySelector('[data-active=false]')).opacity) === 1
             """)
         XCTAssertEqual(unlocked as? Bool, true)
@@ -196,9 +228,14 @@ final class SidebarTests: XCTestCase {
         _ = try await web.evaluateJavaScript("document.querySelector('[aria-label=切换到最近打开]').click()")
         for _ in 0..<30 where events.count < 5 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(events.last, "mode")
-        _ = try await web.evaluateJavaScript("document.querySelector('[aria-label=快捷键]').click()")
+        _ = try await web.evaluateJavaScript("""
+            document.querySelector('header [aria-haspopup=menu]').dispatchEvent(
+                new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))
+            """)
+        try await Task.sleep(for: .milliseconds(100))
+        _ = try await web.evaluateJavaScript("document.querySelectorAll('[role=menuitem]')[1].click()")
         for _ in 0..<30 where events.count < 6 { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(events.last, "shortcuts")
+        XCTAssertEqual(events.last, "newFolder")
         _ = try await web.evaluateJavaScript("document.querySelector('[aria-label=设置]').click()")
         for _ in 0..<30 where events.count < 7 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(events.last, "settings")
