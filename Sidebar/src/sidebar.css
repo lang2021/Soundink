@@ -23,6 +23,7 @@ button:focus-visible, [role=button]:focus-visible {
 .dark .entries [data-active=true] [role=button] > div:first-child span {
   color: #64efce;
 }
+header button:disabled, .entries[aria-disabled=true] [data-active=false] { opacity: 0.42; }
 [aria-disabled=true] [role=button]:hover { background-color: transparent; }
 [aria-disabled=true] [data-current=true] [role=button] { background-color: var(--color-bg-muted); }
 

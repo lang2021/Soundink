@@ -2,7 +2,7 @@ import SwiftUI
 import WebKit
 
 enum SaveStatus: String, Encodable {
-    case saved, dirty, external, failed
+    case saved, dirty, external, failed, unavailable
 
     @MainActor init(_ editor: JournalEditor, external: Bool) {
         if editor.saveError != nil { self = .failed }
@@ -14,6 +14,7 @@ enum SaveStatus: String, Encodable {
     var indicator: (name: String, icon: String) {
         switch self {
         case .saved: ("所有更改已保存", "checkmark.circle")
+        case .unavailable: ("稿件尚未生成", "circle")
         case .dirty: ("尚未保存，离开正文时自动保存", "circle.fill")
         case .external: ("磁盘上的稿件已更新", "arrow.clockwise")
         case .failed: ("保存失败，草稿已保留", "xmark.circle")
@@ -96,7 +97,7 @@ struct DocumentToolsWeb: NSViewRepresentable {
         }
 
         override func receive(_ body: [String: Any]) {
-            guard body["entry"] as? String == parent.state.entry else { return }
+            guard parent.state.status != .unavailable, body["entry"] as? String == parent.state.entry else { return }
             switch body["action"] as? String {
             case "pin": parent.perform(.pin)
             case "find": parent.perform(.find)

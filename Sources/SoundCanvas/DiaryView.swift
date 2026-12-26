@@ -44,9 +44,7 @@ struct DiaryView: View {
                 }
                 VStack(spacing: 0) {
                     topBar(compact: proxy.size.width - (hidden ? 85 : width) < 620)
-                    if !idle {
-                        tools
-                    } else if let entry = recorder.selected, editor.page != nil, !editor.raw, !editor.sourceMode {
+                    if idle, let entry = recorder.selected, editor.page != nil, !editor.raw, !editor.sourceMode {
                         if toolbarFailed {
                             Text("格式栏加载失败，仍可编辑 Markdown").font(.caption).foregroundStyle(ink.secondary)
                                 .frame(height: 36)
@@ -77,11 +75,20 @@ struct DiaryView: View {
                         }
                         .foregroundStyle(ink.secondary).padding(.horizontal, 20).padding(.vertical, 8)
                     }
-                    if recording {
-                        Waveform(levels: recorder.levels, tint: ink.signal)
-                            .frame(height: 84)
-                            .padding(.horizontal, 28).padding(.vertical, 8)
-                            .opacity(recorder.state == .paused ? 0.6 : 1)
+                    if recording || (recorder.state == .transcribing && !recorder.retranscribing) {
+                        RecordingPanel(levels: recorder.levels, elapsed: recorder.elapsed,
+                                       paused: recorder.state == .paused, finishing: !recording,
+                                       status: status, ink: ink, toggle: recorder.togglePause, finish: recorder.finish)
+                            .frame(maxWidth: 720)
+                            .padding(.horizontal, 32).padding(.top, 24)
+                    } else if !idle {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(status).foregroundStyle(ink.secondary)
+                            Spacer()
+                        }
+                        .frame(maxWidth: 720)
+                        .padding(.horizontal, 32).padding(.top, 24)
                     }
                     if !recorder.message.isEmpty {
                         Text(recorder.message).textSelection(.enabled)
@@ -157,72 +164,53 @@ struct DiaryView: View {
         HStack(spacing: compact ? 2 : 5) {
             ToolButton(hidden ? "显示侧栏" : "隐藏侧栏", "sidebar.left") { hidden.toggle() }
                 .keyboardShortcut("\\", modifiers: .command)
+                .opacity(idle ? 1 : 0.36)
             Text((compact ? recorder.selected?.shortTime : recorder.selected?.started) ?? "语音日记")
                 .help(recorder.selected?.started ?? "语音日记")
                 .font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 2)
-            if hidden && idle { ToolButton("设置", "gearshape") { perform(.settings) } }
-            if idle, let entry = recorder.selected {
-                ToolButton("开始录音", "mic", action: start)
-                ink.line.frame(width: 1, height: 15).padding(.horizontal, 3)
-                ToolButton("播放 / 停止", "play.fill") { recorder.playback(entry) }
-                if entry.status == "audio" {
-                    Button("转录") { recorder.process(entry, correction: false) }.buttonStyle(.plain)
+            Group {
+                if hidden { ToolButton("设置", "gearshape") { perform(.settings) } }
+                if let entry = recorder.selected {
+                    ToolButton("开始录音", "mic", action: start)
+                    ink.line.frame(width: 1, height: 15).padding(.horizontal, 3)
+                    ToolButton("播放 / 停止", "play.fill") { recorder.playback(entry) }
+                    if idle && entry.status == "audio" {
+                        Button("转录") { recorder.process(entry, correction: false) }.buttonStyle(.plain)
+                    } else if editor.document != nil || !idle {
+                        ToolButton(copied ? "已复制" : "复制", copied ? "checkmark" : "doc.on.doc") {
+                            if let snapshot = editor.snapshot { copy(snapshot) }
+                        }
+                        ToolButton("历史", "clock.arrow.circlepath") {
+                            guard recorder.saveEdits() else { return }
+                            sheet = editor.document
+                        }
+                        DocumentTools(library: recorder.library, entry: entry.id, dark: ink.dark,
+                                      source: editor.sourceMode, finding: find.showing,
+                                      status: idle ? SaveStatus(editor, external: recorder.changedExternally) : .unavailable) { action in
+                            guard recorder.selected?.id == entry.id, editor.document?.id == entry.id else { return }
+                            perform(action)
+                        }
+                    }
                 }
             }
-            if !idle {
-                Text(status).foregroundStyle(recording ? ink.signal : ink.secondary)
-                if recording {
-                    Text(String(format: "%02d:%02d:%02d", recorder.elapsed / 3600,
-                                recorder.elapsed / 60 % 60, recorder.elapsed % 60)).monospacedDigit()
-                }
-            } else if let document = editor.document {
-                ToolButton(copied ? "已复制" : "复制", copied ? "checkmark" : "doc.on.doc") {
-                    if let snapshot = editor.snapshot { copy(snapshot) }
-                }
-                ToolButton("历史", "clock.arrow.circlepath") {
-                    guard recorder.saveEdits() else { return }
-                    sheet = editor.document
-                }
-                DocumentTools(library: recorder.library, entry: document.id, dark: ink.dark,
-                              source: editor.sourceMode, finding: find.showing,
-                              status: SaveStatus(editor, external: recorder.changedExternally)) { action in
-                    guard recorder.selected?.id == document.id, editor.document?.id == document.id else { return }
-                    perform(action)
-                }
-            }
+            .opacity(idle ? 1 : 0.36)
+            .allowsHitTesting(idle)
         }
+        .disabled(!idle)
         .font(.system(size: 13)).foregroundStyle(ink.secondary).lineLimit(1)
         .padding(.leading, hidden ? 85 : 12).padding(.trailing, 16)
         .frame(height: 44)
         .background { Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()) }
     }
 
-    private var tools: some View {
-        HStack(spacing: 10) {
-            if recording {
-                Button(recorder.state == .paused ? "继续" : "暂停",
-                       systemImage: recorder.state == .paused ? "play.fill" : "pause.fill") {
-                    recorder.togglePause()
-                }
-                Button("结束录音", systemImage: "stop.circle") { recorder.finish() }
-                Spacer()
-            } else {
-                ProgressView().controlSize(.small)
-                if active {
-                    Text("录音已保存")
-                }
-                Spacer()
-            }
-        }
-        .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(ink.secondary)
-        .lineLimit(1).padding(.horizontal, 12).padding(.bottom, 5).frame(height: 36)
-    }
-
     @ViewBuilder private var content: some View {
         if active {
             SubtitleView(captions: recorder.captions, placeholder: placeholder)
-                .padding(.horizontal, 26).padding(.vertical, 12)
+                .frame(maxWidth: 720)
+                .padding(.horizontal, 32).padding(.top, 24)
+        } else if recorder.state == .requesting {
+            Color.clear
         } else if let entry = recorder.selected {
             if editor.page != nil {
                 ManuscriptView(editor: editor, find: find, back: { perform(.list) },
@@ -334,7 +322,7 @@ struct DiaryView: View {
     }
 
     private var placeholder: String {
-        if recorder.state == .transcribing { return status }
+        if recorder.state == .transcribing { return "" }
         if recorder.state == .paused { return "已暂停" }
         return recorder.interrupted ? "录音中，字幕暂不可用" : "等待语音…"
     }

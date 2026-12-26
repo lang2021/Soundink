@@ -128,7 +128,7 @@ function Sidebar({ state }: { state: State }) {
                         onClick={() => send("escape")} tabIndex={0}><XIcon className="size-3.5"/></IconButton>
           </div>
         )}
-        <div ref={list} aria-label="日记列表" tabIndex={0} aria-disabled={state.locked}
+        <div ref={list} aria-label="日记列表" tabIndex={state.locked ? -1 : 0} aria-disabled={state.locked}
              className="entries min-h-0 flex-1 space-y-0.5 overflow-x-hidden overflow-y-auto border-t border-border p-1.5 outline-none">
           {!state.rows.length && state.query && <p className="mt-6 text-center text-xs text-text-muted">
             {state.searching ? "正在搜索…" : "没有匹配的日记"}
@@ -137,7 +137,7 @@ function Sidebar({ state }: { state: State }) {
             const selected = state.selected === row.id;
             const active = selected && state.active;
             return (
-              <div key={row.id} data-entry={i} data-current={selected} data-active={!!active}
+              <div key={row.id} data-entry={i} data-current={selected} data-active={!!active} inert={state.locked}
                    onClick={() => { if (!state.locked) { focusRow(i); send("select", row.id); } }}
                    onContextMenu={e => { e.preventDefault(); send("menu", row.id); }}>
                 <CachedItem title={active || row.title} meta={row.time} subtitle={active ? "" : row.detail}

@@ -87,6 +87,9 @@ final class SidebarTests: XCTestCase {
         let paused = try await web.evaluateJavaScript("""
             document.querySelectorAll('[data-entry]').length === 3 &&
             document.querySelector('[data-active=true]').textContent.includes('已暂停') &&
+            document.querySelectorAll('[data-entry][inert]').length === 3 &&
+            Number(getComputedStyle(document.querySelector('[data-active=false]')).opacity) < 0.6 &&
+            Number(getComputedStyle(document.querySelector('[data-active=true]')).opacity) === 1 &&
             document.querySelector('[aria-label="新建录音"]').disabled
             """)
         XCTAssertEqual(paused as? Bool, true)
