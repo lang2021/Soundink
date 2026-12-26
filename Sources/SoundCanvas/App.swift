@@ -21,6 +21,7 @@ enum Launcher {
 struct SoundCanvas: App {
     @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     @StateObject private var recorder = Recorder()
+    @State private var windowPinned = false
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @Environment(\.openWindow) private var openWindow
 
@@ -28,12 +29,13 @@ struct SoundCanvas: App {
         // Finder can launch the app without first constructing its normal window.
         delegate.openWindow = openWindow
         return Window("SoundCanvas", id: "diary") {
-            DiaryView(recorder: recorder)
+            DiaryView(recorder: recorder, windowPinned: $windowPinned)
                 .frame(minWidth: 760, minHeight: 550)
                 .background(CloseGuard(recorder: recorder))
                 .onAppear { delegate.attach(recorder) }
         }
         .defaultLaunchBehavior(.presented)
+        .windowLevel(windowPinned ? .floating : .normal)
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 930, height: 660)
         .commands {

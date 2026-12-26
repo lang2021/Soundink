@@ -197,11 +197,12 @@ final class ReadingTests: XCTestCase {
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 144, height: 28),
                               styleMask: .borderless, backing: .buffered, defer: false)
         var actions: [DiaryAction] = []
+        var windowToggles = 0
         func view(_ entry: String, active: Bool, status: SaveStatus) -> DocumentToolsWeb {
             DocumentToolsWeb(resource: URL(filePath: path),
-                             state: .init(entry: entry, dark: active, pinned: active, source: active,
+                             state: .init(entry: entry, dark: active, windowPinned: active, source: active,
                                           finding: active, status: status),
-                             perform: { actions.append($0) }, fallback: { XCTFail("WebKit fallback") })
+                             toggleWindowPin: { windowToggles += 1 }, perform: { actions.append($0) }, fallback: { XCTFail("WebKit fallback") })
         }
         let host = NSHostingView(rootView: view("one", active: false, status: .saved))
         window.contentView = host
@@ -222,7 +223,8 @@ final class ReadingTests: XCTestCase {
             document.querySelectorAll('svg').length === 5 &&
             document.querySelector('[role=group]').scrollWidth === 144 &&
             document.querySelector('[data-action=export]').getBoundingClientRect().right === 144 &&
-            document.querySelector('[data-action=pin]').ariaPressed === 'false'
+            document.querySelector('[data-action=pin]').ariaPressed === 'false' &&
+            document.querySelector('[data-action=pin]').ariaLabel === '窗口置顶'
             """)
         XCTAssertEqual(layout as? Bool, true)
         host.rootView = view("two", active: true, status: .dirty)
@@ -231,6 +233,8 @@ final class ReadingTests: XCTestCase {
         let active = try await web.evaluateJavaScript("""
             document.documentElement.classList.contains('dark') &&
             document.querySelector('[data-action=pin]').ariaPressed === 'true' &&
+            document.querySelector('[data-action=pin]').ariaLabel === '取消窗口置顶' &&
+            document.querySelector('[data-action=pin] svg').classList.contains('fill-current') &&
             document.querySelector('[data-action=source]').ariaLabel.includes('返回排版')
             """)
         XCTAssertEqual(active as? Bool, true)
@@ -240,8 +244,9 @@ final class ReadingTests: XCTestCase {
             bridge.postMessage({action:'save', entry:'two'});
             document.querySelectorAll('button').forEach(b => b.click());
             """)
-        for _ in 0..<50 where actions.count < 4 { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(actions, [.pin, .find, .source, .export])
+        for _ in 0..<50 where actions.count < 3 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(actions, [.find, .source, .export])
+        XCTAssertEqual(windowToggles, 1)
         host.rootView = view("two", active: true, status: .external)
         host.layoutSubtreeIfNeeded()
         try await waitFor("磁盘上的稿件已更新")
@@ -255,12 +260,14 @@ final class ReadingTests: XCTestCase {
         let disabled = try await web.evaluateJavaScript("""
             document.querySelectorAll('button').forEach(b => b.click());
             window.webkit.messageHandlers.documentTools.postMessage({action:'export', entry:'audio'});
-            document.querySelectorAll('button:disabled').length === 4 &&
+            document.querySelectorAll('button:disabled').length === 3 &&
+            !document.querySelector('[data-action=pin]').disabled &&
             document.querySelector('[data-action=export]').getBoundingClientRect().right === 144
             """)
         XCTAssertEqual(disabled as? Bool, true)
-        try await Task.sleep(for: .milliseconds(50))
-        XCTAssertEqual(actions, [.pin, .find, .source, .export])
+        for _ in 0..<50 where windowToggles < 2 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(windowToggles, 2)
+        XCTAssertEqual(actions, [.find, .source, .export])
         host.rootView = view("audio", active: false, status: .saved)
         host.layoutSubtreeIfNeeded()
         try await waitFor("所有更改已保存")

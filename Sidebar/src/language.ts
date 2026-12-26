@@ -160,6 +160,8 @@ const english: Record<string, string> = {
   "磁盘上的稿件已更新": "Note changed on disk",
   "保存失败，草稿已保留": "Save failed. Draft retained.",
   "稿件工具": "Note tools",
+  "窗口置顶": "Keep window on top",
+  "取消窗口置顶": "Stop keeping window on top",
   "取消置顶": "Unpin",
   "置顶": "Pin",
   "篇内查找 ⌘F": "Find in note ⌘F",
