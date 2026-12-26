@@ -19,8 +19,12 @@ class QualityPlanTests(unittest.TestCase):
         self.assertEqual(plan(paths), "journal node swift ui")
 
     def test_bundle_includes_ui_without_audio_models(self):
-        for path in ["Assets/AppIcon.svg", "Assets/AppIcon.icns", "script/build_and_run.sh", "script/package_app.sh"]:
+        for path in ["Assets/AppIcon.svg", "Assets/AppIcon.icns"]:
             self.assertEqual(plan([path]), "bundle journal node swift ui")
+
+    def test_local_deployment_uses_an_isolated_bundle_without_models(self):
+        for path in ["Makefile", "SoundCanvas.command", "script/build_and_run.sh", "script/package_app.sh", ".githooks/post-merge", "script/cd.py", "Tests/cd_test.py"]:
+            self.assertEqual(plan([path]), "bundle cd gate journal node swift ui")
 
     def test_journal_and_subtitle_tests_do_not_require_frontend(self):
         self.assertEqual(plan(["Sources/SoundCanvas/JournalPage.swift"]), "journal swift")
@@ -43,7 +47,7 @@ class QualityPlanTests(unittest.TestCase):
     def test_unknown_code_and_explicit_full(self):
         for paths in [["Package.swift"], ["Sources/SoundCanvas/New.swift"], ["Tests/new.py"]]:
             self.assertEqual(plan(paths), plan([], full=True))
-        self.assertEqual(plan(["README.md"], full=True), "audio bundle cli full gate journal model node swift transcript ui")
+        self.assertEqual(plan(["README.md"], full=True), "audio bundle cd cli full gate journal model node swift transcript ui")
 
     @patch("quality_plan.subprocess.run")
     @patch("quality_plan.git")

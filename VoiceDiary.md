@@ -107,7 +107,7 @@ CLI 的 read 默认读取最新编辑稿，其次是校对稿和原稿。--raw �
 
 ## 构建
 
-当前 Homebrew 的 whisper.cpp 动态库要求 macOS 26 或更高版本。构建需要 Swift 5.10 或更高版本和 Node.js 24（含 npm）。第一次构建侧栏需要下载锁定的依赖或已有 npm 缓存。侧栏运行时无需 Node.js 或网络。运行 `./script/build_and_run.sh` 构建并打开项目内的应用，或用 `./script/build_and_run.sh --install` 安装到 ~/Applications 并在 ~/.local/bin 创建 soundcanvas 命令。
+当前 Homebrew 的 whisper.cpp 动态库要求 macOS 26 或更高版本。构建需要 Swift 5.10 或更高版本和 Node.js 24（含 npm）。第一次构建侧栏需要下载锁定的依赖或已有 npm 缓存。侧栏运行时无需 Node.js 或网络。双击仓库根目录的 `SoundCanvas.command` 或执行 `make deploy` 在本机发布，详见[本机 CD](docs/Local-CD.md)。首次安装会在可用时创建 ~/.local/bin/soundcanvas，升级保留现有 CLI 选项。运行 `./script/build_and_run.sh` 可预览开发版本，原有 `--install` 已接入同一发布流程。
 
 Whisper 实时字幕和整段重转录使用 Homebrew 的 libwhisper 和 ggml 动态库。默认模型在 ~/.cache/whisper-cpp/ggml-large-v3-turbo.bin。构建脚本通过 script/prepare_vad.sh 下载并校验 Silero v6.2.0 人声检测模型，默认缓存到同一目录。SOUNDCANVAS_VAD 可指定该模型的位置。可用 SOUNDCANVAS_MODEL 指定模型路径，SOUNDCANVAS_DIR 指定日记目录，SOUNDCANVAS_CODEX 指定 Codex CLI 路径。校对需要已配置的 Codex CLI。
 

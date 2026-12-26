@@ -177,9 +177,7 @@ final class SidebarMenu: NSObject {
 
     func show(at anchor: SidebarMenuAnchor, pinned: Bool, canCopy: Bool, canTrash: Bool) {
         let menu = items(pinned: pinned, canCopy: canCopy, canTrash: canTrash)
-        _ = withExtendedLifetime(self) {
-            menu.popUp(positioning: nil, at: anchor.origin(for: menu.size), in: nil)
-        }
+        menu.popUp(positioning: nil, at: anchor.origin(for: menu.size), in: nil)
     }
 
     @objc private func toggle() { pin() }
