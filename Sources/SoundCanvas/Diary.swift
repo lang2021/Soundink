@@ -69,9 +69,53 @@ struct Entry: Identifiable, Encodable {
         }.sorted { $0.id > $1.id }
     }
 
+    struct Revision: Identifiable {
+        let id: URL
+        let label: String
+
+        func read() throws -> String {
+            try String(contentsOf: id, encoding: .utf8)
+        }
+    }
+
+    private var history: URL { original.deletingLastPathComponent().appending(path: "history") }
+
+    func revisions() throws -> [Revision] {
+        guard status != "audio" else { throw Failure("录音尚未转录") }
+        var versions = [Revision(id: original, label: "原稿")]
+        if status == "corrected" { versions.append(Revision(id: corrected, label: "AI 校对稿")) }
+        guard Self.files.fileExists(atPath: history.path) else { return versions }
+        let files = try Self.files.contentsOfDirectory(at: history, includingPropertiesForKeys: nil,
+                                                       options: .skipsHiddenFiles)
+        for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) where file.pathExtension == "md" {
+            let name = file.deletingPathExtension().lastPathComponent
+            versions.append(Revision(id: file, label: name.replacingOccurrences(of: "_", with: " ")))
+        }
+        return versions
+    }
+
+    func revise(_ text: String, basedOn base: Revision, restoring: Bool = false) throws {
+        let lock = try lock()
+        defer { try? lock.close() }
+        let fresh = try Entry(original.deletingLastPathComponent())
+        let versions = try fresh.revisions()
+        guard versions.last?.id == base.id else { throw Failure("稿件已更新，请重新打开后再保存。") }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure("稿件不能为空") }
+        guard try text != base.read() else { return }
+        try Self.files.createDirectory(at: history, withIntermediateDirectories: true)
+        let format = DateFormatter()
+        format.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        let number = String(format: "%08d", versions.count)
+        let action = restoring ? "恢复" : "编辑"
+        let filename = number + "_" + format.string(from: Date()) + "_" + action + ".md"
+        try Data(text.utf8).write(to: history.appending(path: filename), options: .atomic)
+    }
+
     func read(raw: Bool = false) throws -> String {
         guard status != "audio" else { throw Failure("录音尚未转录") }
-        return try String(contentsOf: !raw && status == "corrected" ? corrected : original, encoding: .utf8)
+        if raw { return try String(contentsOf: original, encoding: .utf8) }
+        guard let current = try revisions().last else { throw Failure("找不到稿件") }
+        return try current.read()
     }
 
     private func save(_ text: String, to destination: URL) throws {
