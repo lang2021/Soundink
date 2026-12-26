@@ -29,7 +29,9 @@ final class FinishTests: XCTestCase {
         XCTAssertEqual(last.visible, text)
         XCTAssertFalse(try entry.saveLive(text, frames: live.frames - 1))
         XCTAssertFalse(try entry.saveLive("。。。", frames: live.frames))
-        XCTAssertTrue(try entry.finalizeRecording(liveText: text, liveFrames: live.frames, recordedFrames: live.frames))
+        let reused = try await entry.finalizeRecording(liveText: text, liveFrames: live.frames,
+                                                       recordedFrames: live.frames)
+        XCTAssertTrue(reused)
         print("Stop to Markdown", Date().timeIntervalSince(start))
         let saved = try Entry(root)
         let raw = try saved.read(raw: true)
@@ -43,7 +45,7 @@ final class FinishTests: XCTestCase {
         XCTAssertTrue(try fresh.read().contains("散步"))
     }
 
-    func testIncompleteFeedRetranscribesInsteadOfSavingPartialText() throws {
+    func testIncompleteFeedRetranscribesInsteadOfSavingPartialText() async throws {
         let source = try fixture("english.wav")
         let root = source.deletingLastPathComponent().appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
@@ -52,8 +54,9 @@ final class FinishTests: XCTestCase {
         let entry = try Entry(root)
         try FileManager.default.copyItem(at: source, to: entry.audio)
         let frames = Int(try AVAudioFile(forReading: source).length)
-        XCTAssertFalse(try entry.finalizeRecording(liveText: "不完整", liveFrames: frames - 1,
-                                                   recordedFrames: frames))
+        let reused = try await entry.finalizeRecording(liveText: "不完整", liveFrames: frames - 1,
+                                                       recordedFrames: frames)
+        XCTAssertFalse(reused)
         let raw = try Entry(root).read(raw: true)
         XCTAssertTrue(raw.lowercased().contains("hello"))
         XCTAssertFalse(raw.contains("不完整"))
