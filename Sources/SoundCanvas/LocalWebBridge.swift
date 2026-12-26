@@ -1,11 +1,35 @@
 import WebKit
 
+extension Notification.Name {
+    static let paperColorsChanged = Notification.Name("SoundCanvas.paperColorsChanged")
+}
+
 /// Only a bundled, offline page may use this channel. Each view has a separate handler.
 @MainActor
 class LocalWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     private(set) weak var web: WKWebView?
     private(set) var ready = false
     private var initialLoad = true
+
+    @objc private func applyColors() {
+        guard ready, let web else { return }
+        let colors = UserDefaults.standard.dictionary(forKey: "paperColors") as? [String: String] ?? [:]
+        web.callAsyncJavaScript("""
+            let style = document.getElementById('paper-colors');
+            if (!style) {
+                style = document.createElement('style');
+                style.id = 'paper-colors';
+                document.head.append(style);
+            }
+            style.textContent = ['light', 'dark'].map(mode => {
+                const values = keys.map(k => {
+                    const color = colors[mode + ':' + k];
+                    return /^#[a-f0-9]{6}$/i.test(color) ? '--color-' + k + ':' + color : '';
+                });
+                return (mode === 'dark' ? 'html.dark' : 'html:not(.dark)') + '{' + values.join(';') + '}';
+            }).join('');
+            """, arguments: ["colors": colors, "keys": ReadingPreferences.colorKeys], in: nil, in: .page) { _ in }
+    }
 
     func render() {}
     func receive(_ body: [String: Any]) {}
@@ -19,6 +43,8 @@ class LocalWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         web.navigationDelegate = self
         web.setAccessibilityLabel(label)
         self.web = web
+        NotificationCenter.default.addObserver(self, selector: #selector(applyColors),
+                                               name: .paperColorsChanged, object: nil)
         guard let url = resource,
               let html = try? String(contentsOf: url, encoding: .utf8) else {
             DispatchQueue.main.async { self.fail() }
@@ -44,6 +70,7 @@ class LocalWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         if ready { receive(body) }
         else if body["action"] as? String == "ready" {
             ready = true
+            applyColors()
             render()
         }
     }

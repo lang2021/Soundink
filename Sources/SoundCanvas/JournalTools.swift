@@ -1,7 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum DiaryAction {
+enum DiaryAction: Equatable {
+    case shortcuts, newRecording, recent, reload, format(MarkdownAction), zoom(Int)
     case library, find, replace, plain, export, list, settings, save, pin, source
 }
 
@@ -15,12 +16,31 @@ final class LibrarySearch: ObservableObject {
     @Published var listFocus = 0
     @Published private(set) var pinned: Set<String>
     private let defaults: UserDefaults
-    private let key: String
+    @Published var recentOnly = false
+    @Published private(set) var recentIDs: [String]
+    private var folder: String
+    private var key: String { "pinned:" + folder }
+    private var recentKey: String { "recent:" + folder }
+
+    func useFolder(_ url: URL) {
+        close()
+        recentOnly = false
+        folder = url.standardizedFileURL.path
+        pinned = Set(defaults.stringArray(forKey: key) ?? [])
+        recentIDs = defaults.stringArray(forKey: recentKey) ?? []
+    }
+
+    func opened(_ id: String) {
+        guard recentIDs.first != id else { return }
+        recentIDs = [id] + recentIDs.filter { $0 != id }
+        defaults.set(recentIDs, forKey: recentKey)
+    }
 
     init(defaults: UserDefaults = .standard, root: URL = Entry.root) {
         self.defaults = defaults
-        key = "pinned:" + root.standardizedFileURL.path
-        pinned = Set(defaults.stringArray(forKey: key) ?? [])
+        recentIDs = defaults.stringArray(forKey: "recent:" + root.standardizedFileURL.path) ?? []
+        folder = root.standardizedFileURL.path
+        pinned = Set(defaults.stringArray(forKey: "pinned:" + root.standardizedFileURL.path) ?? [])
     }
 
     func toggle(_ id: String) {
@@ -40,6 +60,10 @@ final class LibrarySearch: ObservableObject {
 
     func visible(_ entries: [Entry]) -> [Entry] {
         let rows = query.isEmpty ? entries : entries.filter { hits.contains($0.id) }
+        if recentOnly {
+            let lookup = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            return recentIDs.compactMap { lookup[$0] }
+        }
         return rows.filter { pinned.contains($0.id) } + rows.filter { !pinned.contains($0.id) }
     }
 
@@ -47,8 +71,7 @@ final class LibrarySearch: ObservableObject {
         var results = Set<String>()
         for entry in entries {
             if Task.isCancelled { break }
-            if entry.started.localizedCaseInsensitiveContains(query)
-                || entry.id.prefix(10).localizedCaseInsensitiveContains(query)
+            if entry.started.localizedCaseInsensitiveContains(query) || entry.id.localizedCaseInsensitiveContains(query)
                 || (try? entry.read().localizedCaseInsensitiveContains(query)) == true {
                 results.insert(entry.id)
             }

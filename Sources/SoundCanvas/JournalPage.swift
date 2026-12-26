@@ -12,8 +12,19 @@ struct JournalPage {
     private let explicitTitle: Bool
     private let insertedBreak: Bool
 
-    init(markdown: String, started: String) {
+    init(markdown: String, started: String, standalone: Bool = false) {
         original = markdown
+        if standalone {
+            // Loose Markdown can start with YAML or plain text. Do not synthesize a heading.
+            metadata = ""
+            explicitTitle = false
+            insertedBreak = false
+            showsHeading = false
+            text = markdown
+            title = ""
+            summary = String(markdown.prefix(100))
+            return
+        }
         let stamp = "# " + started
         var body = markdown[...]
         if body == stamp || body.hasPrefix(stamp + "\n") {
@@ -90,7 +101,11 @@ struct JournalPreview {
         defer { try? file.close() }
         let data = (try? file.read(upToCount: 8192)) ?? Data()
         let page = JournalPage(markdown: String(decoding: data, as: UTF8.self), started: entry.started)
-        title = page.title.isEmpty ? entry.started : String(page.title.prefix(page.showsHeading ? 100 : 24))
+        if entry.status == "markdown" {
+            title = url.deletingPathExtension().lastPathComponent
+        } else {
+            title = page.title.isEmpty ? entry.started : String(page.title.prefix(page.showsHeading ? 100 : 24))
+        }
         detail = String(page.summary.prefix(100))
     }
 }
@@ -142,7 +157,7 @@ final class JournalEditor: ObservableObject {
         let content = raw ? try entry.read(raw: true) : doc.text
         self.raw = raw
         document = doc
-        page = JournalPage(markdown: content, started: entry.started)
+        page = JournalPage(markdown: content, started: entry.started, standalone: entry.status == "markdown")
     }
 
     func edit() {

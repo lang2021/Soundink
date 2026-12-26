@@ -69,7 +69,8 @@ final class Recorder: ObservableObject {
         self.terminate = terminate
         self.preloadModel = preloadModel
         if preloadModel { preload() }
-        refresh()
+        refresh(library.recentIDs.first)
+        if let selected { library.opened(selected.id) }
     }
 
     private func preload() {
@@ -97,6 +98,31 @@ final class Recorder: ObservableObject {
             entries = try libraryEntries()
             selected = entries.first { $0.id == (id ?? selected?.id) } ?? entries.first
         } catch { message = error.localizedDescription }
+    }
+
+    func switchFolder(to root: URL, ignoring ignored: [String]) throws {
+        guard state == .idle, quitPhase == .none, saveEdits() else {
+            throw Failure("请先保存修改并结束录音。")
+        }
+        guard NoteFolder.override == nil else { throw Failure("文件夹由 SOUNDCANVAS_DIR 指定。") }
+        let url = root.standardizedFileURL.resolvingSymlinksInPath()
+        guard !Entry.files.fileExists(atPath: url.appending(path: "started").path)
+                || !Entry.files.fileExists(atPath: url.appending(path: "audio.wav").path) else {
+            throw Failure("请选择这条录音所在的上级文件夹。")
+        }
+        let fresh = try Entry.list(in: url, ignoring: ignored)
+        let same = url.path == Entry.root.standardizedFileURL.path
+        let previous = same ? selected?.id : nil
+        let next = fresh.first { $0.id == previous }
+        if next?.audio != selected?.audio { playback.stop() }
+        NoteFolder.defaults.set(url.path, forKey: "notesLocation")
+        NoteFolder.defaults.set(ignored, forKey: "ignoredFolders")
+        if !same { library.useFolder(url) }
+        message = ""
+        entries = fresh
+        selected = next ?? fresh.first { $0.id == library.recentIDs.first } ?? fresh.first
+        if let selected { library.opened(selected.id) }
+        generation += 1
     }
 
     func checkForUpdates() {
@@ -139,7 +165,10 @@ final class Recorder: ObservableObject {
             let changed = editor.dirty
             try editor.save()
             message = ""
-            if changed { refresh(selected?.id) }
+            if changed {
+                refresh(selected?.id)
+                generation += 1
+            }
             return true
         } catch {
             editor.saveError = error.localizedDescription
@@ -149,11 +178,14 @@ final class Recorder: ObservableObject {
     }
 
     func select(_ id: String) {
-        guard canBrowse, id != selected?.id, saveEdits(),
+        guard canBrowse else { return }
+        if selected?.id == id { library.opened(id); return }
+        guard saveEdits(),
               let target = entries.first(where: { $0.id == id }) else { return }
         playback.stop()
         message = ""
         selected = target
+        library.opened(target.id)
     }
 
     func readyToClose() -> Bool {
@@ -257,6 +289,7 @@ final class Recorder: ObservableObject {
         recordingLock = lock
         recordingEntry = entry
         entries.insert(entry, at: 0)
+        library.opened(entry.id)
         selected = entry
         elapsed = 0
         levels = Array(repeating: 0, count: 160)

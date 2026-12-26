@@ -11,7 +11,8 @@
 | src/FormatBar.tsx | 复用 Editor.tsx 的 FormatBar 排序、分组与 ToolbarButton，表格行列在同一行设置。原生 MarkdownAction 处理编辑 |
 | src/Typography.tsx | 装载格式栏，字号和字间距已移至设置页 |
 | src/DocumentTools.tsx | 复用 Editor.tsx 右上角五项操作的顺序、尺寸、IconButton 和 SVG。状态来自 Swift，导出直接打开系统另存面板 |
-| src/SettingsPage.tsx | 适配上游 SettingsPage 的 256 px 导航、返回、固定页头、居中内容和分类快捷键。复用六个原图标与 Button、IconButton、Select，内容由 Swift 端现有设置驱动 |
+| src/SettingsPage.tsx | 适配上游 SettingsPage 的 256 px 导航、返回、固定页头、居中内容和分类快捷键。复用原图标、导航与键帽，内容由 Swift 端现有设置驱动 |
+| src/settings/ | 适配 GeneralSettingsSection 的位置、命名和忽略列表，ToolsSettingsSection 的四个服务图标和 CLI 操作，EditorSettingsSection 的配色和排版。Swift 负责本地文件和设置，保留 MIT 许可 |
 | src/main.tsx、src/sidebar.css | 本地组合、中文输入保护、焦点和状态交接 |
 
 执行 `./script/build_sidebar.sh` 构建独立资源。应用打包时将 HTML 和第三方许可放入 Contents/Resources。运行不需要 npm、Tauri、开发服务器或远程脚本。Sidebar.html 对脚本内容做哈希校验，阻止外部加载。所有标题、摘要通过 WebKit 的结构化参数传入，由 React 作为普通文本显示。

@@ -14,6 +14,7 @@ struct DiaryView: View {
     @State private var discard = false
     @State private var copied = false
     @State private var settingsOpen = false
+    @State private var settingsTab = 0
     @State private var toolbarFailed = false
     @State private var focusBody: String?
 
@@ -24,7 +25,7 @@ struct DiaryView: View {
         find = recorder.find
     }
 
-    private var ink: Ink { Ink(dark: (theme.scheme ?? scheme) == .dark) }
+    private var ink: Ink { Ink(dark: (theme.scheme ?? scheme) == .dark, colors: reading.colors) }
     private var idle: Bool { recorder.pageState == .idle }
     private var recording: Bool { recorder.pageState == .recording || recorder.pageState == .paused }
     private var active: Bool { recording || recorder.state == .transcribing }
@@ -39,8 +40,7 @@ struct DiaryView: View {
                                    enter: enter, copyPath: copyPath, entries: recorder.entries, selected: recorder.selected?.id,
                                    active: active ? status : nil, locked: !recorder.canBrowse,
                                    pausedID: recorder.state == .paused ? recorder.recordingEntry?.id : nil, ink: ink,
-                                   settings: { perform(.settings) }, select: recorder.select, start: start,
-                                   openDirectory: openDirectory)
+                                   settings: { perform(.settings) }, select: recorder.select, start: start)
                         .frame(width: width)
                 }
                 VStack(spacing: 0) {
@@ -76,10 +76,10 @@ struct DiaryView: View {
                         }
                         .foregroundStyle(ink.secondary).padding(.horizontal, 20).padding(.vertical, 8)
                     }
-                    if let entry = recorder.selected,
+                    if let entry = recorder.selected, entry.status != "markdown",
                        idle || recording || (recorder.state == .transcribing && !recorder.retranscribing) {
                         AudioPanel(recorder: recorder, audio: entry.audio, status: status, ink: ink)
-                            .frame(maxWidth: 720)
+                            .frame(maxWidth: reading.style.maxWidth)
                             .padding(.horizontal, 32)
                     } else if !idle {
                         HStack(spacing: 8) {
@@ -87,7 +87,7 @@ struct DiaryView: View {
                             Text(status).foregroundStyle(ink.secondary)
                             Spacer()
                         }
-                        .frame(maxWidth: 720)
+                        .frame(maxWidth: reading.style.maxWidth)
                         .padding(.horizontal, 32).padding(.top, 24)
                     }
                     if !recorder.message.isEmpty {
@@ -116,8 +116,8 @@ struct DiaryView: View {
         .disabled(settingsOpen)
         .overlay {
             if settingsOpen {
-                SettingsPage(choice: $choice, theme: $theme, reading: reading, ink: ink, back: { perform(.settings) },
-                             openDirectory: openDirectory)
+                SettingsPage(choice: $choice, theme: $theme, reading: reading, recorder: recorder,
+                             initialTab: settingsTab, ink: ink, back: { perform(.settings) })
             }
         }
         .blur(radius: recorder.quitPhase == .confirm ? 1.8 : 0)
@@ -138,6 +138,7 @@ struct DiaryView: View {
         }
         .foregroundStyle(ink.text)
         .background(ink.paper)
+        .modifier(InterfaceZoom(percent: reading.style.zoom))
         .ignoresSafeArea(.container, edges: .top)
         .preferredColorScheme(theme.scheme)
         .onChange(of: recorder.selected?.id) {
@@ -184,9 +185,13 @@ struct DiaryView: View {
             ToolButton(hidden ? "显示侧栏" : "隐藏侧栏", "sidebar.left") { hidden.toggle() }
                 .keyboardShortcut("\\", modifiers: .command)
                 .opacity(recorder.canBrowse ? 1 : 0.36)
-            Text((compact ? recorder.selected?.shortTime : recorder.selected?.started) ?? "语音日记")
-                .help(recorder.selected?.started ?? "语音日记")
-                .font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
+            ViewThatFits(in: .horizontal) {
+                Text((compact ? recorder.selected?.shortTime : recorder.selected?.started) ?? "语音笔记")
+                Text(recorder.selected?.shortTime.split(separator: " ").last.map(String.init) ?? "笔记")
+                Color.clear.frame(width: 0, height: 1)
+            }
+            .help(recorder.selected?.started ?? "语音笔记")
+            .font(.system(size: 13)).lineLimit(1)
             Spacer(minLength: 2)
             if hidden { ToolButton("设置", "gearshape") { perform(.settings) } }
             Group {
@@ -235,23 +240,23 @@ struct DiaryView: View {
     @ViewBuilder private var content: some View {
         if active {
             SubtitleView(captions: recorder.captions, placeholder: placeholder)
-                .frame(maxWidth: 720)
+                .frame(maxWidth: reading.style.maxWidth)
                 .padding(.horizontal, 32).padding(.top, 24)
         } else if recorder.state == .requesting {
             Color.clear
         } else if let entry = recorder.selected {
             if editor.page != nil {
                 ManuscriptView(editor: editor, find: find, back: { perform(.list) },
-                               ink: NSColor(ink.text), reading: reading.style,
+                               ink: NSColor(ink.text), selectionColor: ink.override("selection").map(NSColor.init), reading: reading.style,
                                leave: { if !discard && editor.saveError == nil { recorder.saveEdits() } })
-                    .id(entry.id)
+                    .id(entry.original)
                     .task(id: focusBody) {
                         guard !Task.isCancelled, focusBody == entry.id,
                               recorder.selected?.id == entry.id else { return }
                         (find.textView as? ManuscriptTextView)?.requestFocus()
                         focusBody = nil
                     }
-                    .frame(maxWidth: 720)
+                    .frame(maxWidth: reading.style.maxWidth)
                     .padding(.horizontal, 32)
             } else {
                 Label(entry.status == "audio" ? "录音已保存，等待转录" : "无法打开稿件",
@@ -260,7 +265,7 @@ struct DiaryView: View {
         } else if idle {
             VStack(spacing: 16) {
                 Image(systemName: "waveform").font(.system(size: 40, weight: .light))
-                Text("语音日记").font(.system(size: 28, weight: .semibold))
+                Text("语音笔记").font(.system(size: 28, weight: .semibold))
                 Text("说出今天的想法，录音和文字都会保存在这台 Mac 上。")
                     .foregroundStyle(ink.secondary)
                 Button("开始第一篇录音", systemImage: "mic", action: start)
@@ -276,13 +281,6 @@ struct DiaryView: View {
         recorder.start(using: choice)
     }
 
-    private func openDirectory() {
-        do {
-            try FileManager.default.createDirectory(at: Entry.root, withIntermediateDirectories: true)
-            if !NSWorkspace.shared.open(Entry.root) { throw Failure("打开日记文件夹失败") }
-        } catch { recorder.message = error.localizedDescription }
-    }
-
     private func enter(_ id: String) {
         recorder.select(id)
         if recorder.selected?.id == id, editor.page != nil {
@@ -293,9 +291,28 @@ struct DiaryView: View {
 
     private func perform(_ action: DiaryAction) {
         guard recorder.canBrowse, sheet == nil, !discard, NSApp.keyWindow?.sheetParent == nil else { return }
-        if settingsOpen && action != .settings { return }
-        if !idle && ![DiaryAction.library, .settings, .list].contains(action) { return }
+        if case .zoom(let change) = action {
+            let zoom = change == 0 ? 100 : min(150, max(70, reading.style.zoom + change))
+            reading.change("zoom", value: String(zoom))
+            return
+        }
+        if settingsOpen && action != .settings && action != .shortcuts { return }
+        if !idle && ![DiaryAction.library, .settings, .shortcuts, .recent, .list].contains(action) { return }
         switch action {
+        case .zoom: break
+        case .shortcuts:
+            guard recorder.saveEdits() else { return }
+            settingsTab = 3
+            settingsOpen = true
+        case .newRecording:
+            if recorder.state == .idle { start() }
+        case .recent:
+            hidden = false
+            recorder.library.recentOnly.toggle()
+        case .reload:
+            if recorder.saveEdits() { recorder.reload() }
+        case .format(let action):
+            if let text = find.textView { action.apply(to: text, editor: editor) }
         case .save:
             recorder.saveEdits()
         case .pin:
@@ -306,6 +323,7 @@ struct DiaryView: View {
             editor.toggleSource()
         case .settings:
             guard recorder.saveEdits() else { return }
+            if !settingsOpen { settingsTab = 0 }
             settingsOpen.toggle()
         case .library:
             guard recorder.saveEdits() else { return }
@@ -368,5 +386,16 @@ struct DiaryView: View {
         case .transcribing: return recorder.retranscribing ? "正在重新转录…" : "正在保存尾句…"
         case .correcting: return "正在校对…"
         }
+    }
+}
+
+private struct InterfaceZoom: ViewModifier {
+    let percent: Int
+    func body(content: Content) -> some View {
+        GeometryReader { frame in
+            let scale = CGFloat(percent) / 100
+            content.frame(width: frame.size.width / scale, height: frame.size.height / scale)
+                .scaleEffect(scale, anchor: .topLeading)
+        }.clipped()
     }
 }

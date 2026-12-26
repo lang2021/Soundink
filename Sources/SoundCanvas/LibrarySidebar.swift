@@ -16,17 +16,23 @@ enum PaperTheme: String, CaseIterable {
 
 struct Ink {
     let dark: Bool
+    var colors: [String: String] = [:]
+    func override(_ key: String) -> Color? {
+        guard let hex = colors[(dark ? "dark:" : "light:") + key],
+              let value = Int(hex.dropFirst(), radix: 16) else { return nil }
+        return color(value, value)
+    }
     private func color(_ light: Int, _ night: Int) -> Color {
         let n = dark ? night : light
         return Color(.sRGB, red: Double(n >> 16) / 255, green: Double(n >> 8 & 255) / 255,
                      blue: Double(n & 255) / 255, opacity: 1)
     }
-    var paper: Color { color(0xffffff, 0x161413) }
-    var sidebar: Color { color(0xfafaf9, 0x0e0c0b) }
-    var text: Color { color(0x1c1917, 0xfafaf9) }
-    var secondary: Color { color(0x78716c, 0xa8a29e) }
-    var line: Color { text.opacity(0.09) }
-    var signal: Color { color(0x00846d, 0x64efce) }
+    var paper: Color { override("bg") ?? color(0xffffff, 0x161413) }
+    var sidebar: Color { override("bg-secondary") ?? color(0xfafaf9, 0x0e0c0b) }
+    var text: Color { override("text") ?? color(0x1c1917, 0xfafaf9) }
+    var secondary: Color { override("text-muted") ?? color(0x78716c, 0xa8a29e) }
+    var line: Color { override("border") ?? text.opacity(0.09) }
+    var signal: Color { override("accent") ?? color(0x00846d, 0x64efce) }
     var rule: some View { line.frame(height: 1) }
 }
 
@@ -74,7 +80,6 @@ struct LibrarySidebar: View {
     let settings: () -> Void
     let select: (String) -> Void
     let start: () -> Void
-    let openDirectory: () -> Void
 
     private var rows: [Entry] { library.visible(entries) }
 
@@ -123,10 +128,6 @@ struct LibrarySidebar: View {
             }
             ink.rule
             HStack(spacing: 6) {
-                Button(action: openDirectory) {
-                    Label("日记文件夹", systemImage: "folder")
-                }
-                .help("在访达中打开日记文件夹")
                 Spacer(minLength: 0)
                 ToolButton("设置", "gearshape", action: settings)
             }
@@ -136,6 +137,7 @@ struct LibrarySidebar: View {
         }
         .foregroundStyle(ink.text)
         .background(ink.sidebar)
+        .onChange(of: library.recentOnly) { cursor = nil }
         .onChange(of: scratch) { if scratch { failed = false } }
         .onChange(of: library.focus) { listFocused = false }
         .task(id: Request(query: library.query, generation: generation, urls: entries.map { $0.current ?? $0.audio })) {
@@ -161,7 +163,8 @@ struct LibrarySidebar: View {
         }
         let state = SidebarState(rows: items, selected: selected, active: active, dark: ink.dark,
                                  locked: locked, showing: library.showing, query: library.query,
-                                 searching: library.searching, focus: library.focus, listFocus: library.listFocus, pausedID: pausedID)
+                                 searching: library.searching, focus: library.focus, listFocus: library.listFocus,
+                                 recent: library.recentOnly, pausedID: pausedID)
         return ScratchSidebar(state: state, perform: handle) {
             failed = true
             scratch = false
@@ -184,6 +187,7 @@ struct LibrarySidebar: View {
     private func handle(_ action: SidebarState.Action, _ value: String) {
         guard !locked else { return }
         switch action {
+        case .mode: library.recentOnly.toggle()
         case .search:
             if library.showing { library.close() } else { library.open() }
         case .escape:
@@ -204,12 +208,19 @@ struct LibrarySidebar: View {
 
     @ViewBuilder private func nativePanel(_ visible: [Entry]) -> some View {
         HStack(spacing: 6) {
-            Text("日记").font(.system(size: 16, weight: .semibold))
-            Text("\(visible.count)").monospacedDigit().font(.system(size: 12, weight: .medium))
-                .foregroundStyle(ink.secondary).padding(.horizontal, 5).padding(.vertical, 2)
-                .background(ink.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 4))
-            Spacer()
-            ToolButton("搜索全部日记 ⇧⌘F", "magnifyingglass") {
+            Button { library.recentOnly.toggle() } label: {
+                HStack(spacing: 4) {
+                    Text(library.recentOnly ? "最近打开" : "笔记").font(.system(size: 15, weight: .semibold))
+                    Image(systemName: "arrow.up.arrow.down").font(.system(size: 10))
+                }.fixedSize()
+            }.buttonStyle(.plain).disabled(locked).help(library.recentOnly ? "切换到笔记" : "切换到最近打开")
+            if !library.recentOnly {
+                Text("\(visible.count)").monospacedDigit().font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(ink.secondary).padding(.horizontal, 5).padding(.vertical, 2)
+                    .background(ink.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 4))
+            }
+            Spacer(minLength: 0)
+            ToolButton("搜索全部笔记 ⇧⌘F", "magnifyingglass") {
                 if library.showing { library.close() } else { library.open() }
             }.disabled(locked).opacity(locked ? 0.4 : 1)
             ToolButton("新建录音", "plus", action: start)
@@ -232,8 +243,11 @@ struct LibrarySidebar: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 2) {
+                    if visible.isEmpty && library.query.isEmpty && library.recentOnly {
+                        Text("还没有打开过笔记").foregroundStyle(ink.secondary).padding(.top, 24)
+                    }
                     if visible.isEmpty && !library.query.isEmpty {
-                        Text(library.searching ? "正在搜索…" : "没有匹配的日记")
+                        Text(library.searching ? "正在搜索…" : "没有匹配的笔记")
                             .font(.callout).foregroundStyle(ink.secondary).padding(.top, 24)
                     }
                     ForEach(visible) { entry in
