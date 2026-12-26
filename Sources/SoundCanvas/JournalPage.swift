@@ -131,7 +131,7 @@ final class JournalEditor: ObservableObject {
             guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw Failure("稿件不能为空，仍可继续编辑或取消。")
             }
-            try document.entry.revise(page.markdown(for: draft), basedOn: document.base)
+            try document.entry.revise(page.markdown(for: draft), basedOn: document.base, expected: document.text)
         }
         cancel()
     }

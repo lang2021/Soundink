@@ -1,5 +1,6 @@
 import AVFoundation
 import AppKit
+import Combine
 
 @MainActor
 final class Recorder: ObservableObject {
@@ -7,9 +8,16 @@ final class Recorder: ObservableObject {
     @Published var state = State.idle
     @Published var entries: [Entry] = []
     let editor = JournalEditor()
+    let actions = PassthroughSubject<DiaryAction, Never>()
+    let library = LibrarySearch()
+    let find = PageSearch()
+    @Published private(set) var changedExternally = false
+    @Published private(set) var generation = 0
     @Published private(set) var retranscribing = false
     @Published var selected: Entry? {
         didSet {
+            changedExternally = false
+            find.close(restore: false)
             do { try editor.open(selected) }
             catch { message = error.localizedDescription }
         }
@@ -54,6 +62,27 @@ final class Recorder: ObservableObject {
         } catch { message = error.localizedDescription }
     }
 
+    func checkForUpdates() {
+        guard state == .idle else { return }
+        do {
+            let fresh = try Entry.list()
+            if let selected {
+                changedExternally = editor.changedOnDisk(fresh.first { $0.id == selected.id })
+            } else {
+                selected = fresh.first
+            }
+            entries = fresh
+            generation += 1
+        } catch { message = error.localizedDescription }
+    }
+
+    func reload() {
+        guard state == .idle, !editor.dirty else { return }
+        editor.cancel()
+        message = ""
+        refresh()
+    }
+
     @discardableResult
     func saveEdits() -> Bool {
         guard editor.editing else { return true }
@@ -65,6 +94,7 @@ final class Recorder: ObservableObject {
             return true
         } catch {
             message = error.localizedDescription
+            checkForUpdates()
             return false
         }
     }

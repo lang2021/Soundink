@@ -1,0 +1,190 @@
+import SwiftUI
+import XCTest
+@testable import SoundCanvas
+
+final class JournalToolsTests: XCTestCase {
+    private let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    private let stamp = "2026年12月26日 星期六 15:00:00"
+
+    override func tearDownWithError() throws {
+        if FileManager.default.fileExists(atPath: root.path) { try FileManager.default.removeItem(at: root) }
+    }
+
+    private func fixture(_ id: String, _ text: String) throws -> Entry {
+        let folder = root.appending(path: id)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(stamp.utf8).write(to: folder.appending(path: "started"))
+        try Data(id.utf8).write(to: folder.appending(path: "audio.wav"))
+        try Data("# \(stamp)\n\n\(text)".utf8).write(to: folder.appending(path: "original.md"))
+        return try Entry(folder)
+    }
+
+    @MainActor
+    func testSearchCurrentOnlyAndPersistentOrder() async throws {
+        let a = try fixture("2026-12-26_a", "# 海面\n\n海面")
+        let b = try fixture("b", "# hello\n" + String(repeating: "前", count: 10000) + "海面")
+        let c = try fixture("c", "海面")
+        try c.revise("陆地", basedOn: c.document().base)
+        let entries = [a, b, try Entry(c.original.deletingLastPathComponent())]
+        let matches = await LibrarySearch.matches("海面", in: entries)
+        XCTAssertEqual(matches, [a.id, b.id])
+        let english = await LibrarySearch.matches("HELLO", in: entries)
+        XCTAssertEqual(english, [b.id])
+        let dates = await LibrarySearch.matches("星期六", in: entries)
+        XCTAssertEqual(dates.count, 3)
+        let name = UUID().uuidString
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let library = LibrarySearch(defaults: defaults, root: root)
+        library.toggle(c.id)
+        library.toggle(b.id)
+        try b.revise("# 新标题", basedOn: b.document().base)
+        let reopened = LibrarySearch(defaults: defaults, root: root)
+        let fresh = [a, try Entry(b.original.deletingLastPathComponent()), entries[2]]
+        XCTAssertEqual(reopened.visible(fresh).map(\.id), [b.id, c.id, a.id])
+        reopened.toggle(c.id)
+        reopened.toggle(b.id)
+        XCTAssertEqual(reopened.visible(fresh).map(\.id), entries.map(\.id))
+    }
+
+    @MainActor
+    func testClipboardPathsAndExportUseExactViewedVersion() throws {
+        let initial = try fixture("a", "原稿")
+        try initial.revise("# 海边/记录\n\n你好 Hello", basedOn: initial.document().base)
+        let entry = try Entry(initial.original.deletingLastPathComponent())
+        let editor = JournalEditor()
+        let clipboard = NSPasteboard.withUniqueName()
+        defer { clipboard.releaseGlobally() }
+        for raw in [true, false] {
+            try editor.open(entry, raw: raw)
+            let expected = try entry.read(raw: raw)
+            XCTAssertTrue(JournalOutput.copy(try XCTUnwrap(editor.snapshot), to: clipboard))
+            XCTAssertEqual(clipboard.string(forType: .string), expected)
+            let file = try XCTUnwrap(editor.visibleFile)
+            XCTAssertEqual(file.pathExtension, "md")
+            XCTAssertTrue(JournalOutput.copy(file.path, to: clipboard))
+            XCTAssertEqual(try String(contentsOfFile: XCTUnwrap(clipboard.string(forType: .string)),
+                                      encoding: .utf8), expected)
+        }
+        editor.edit()
+        editor.draft += "舟"
+        XCTAssertNil(editor.visibleFile)
+        let draft = try XCTUnwrap(editor.snapshot)
+        XCTAssertTrue(JournalOutput.copy(draft, to: clipboard))
+        XCTAssertEqual(clipboard.string(forType: .string), try entry.read() + "舟")
+        XCTAssertEqual(JournalOutput.filename(draft, started: stamp), "海边-记录.md")
+        let output = root.appending(path: "export.md")
+        let library = entry.original.deletingLastPathComponent()
+        try JournalOutput.write(draft, to: output, root: library)
+        XCTAssertEqual(try Data(contentsOf: output), Data(draft.utf8))
+        XCTAssertThrowsError(try JournalOutput.write(draft, to: entry.original, root: library))
+        XCTAssertEqual(try Entry(library).revisions().count, 2)
+        XCTAssertFalse(try entry.read().hasSuffix("舟"))
+    }
+
+    func testPlainTextKeepsParagraphs() {
+        let md = "# 海岸\n\n- **上海** and *hello*\n1. [走走](https://example.com)\n\n再见！\n"
+        XCTAssertEqual(JournalOutput.plain(md), "海岸\n\n上海 and hello\n走走\n\n再见！\n")
+    }
+
+    @MainActor
+    func testNewRevisionAndInPlaceChangeCannotClobberDraft() throws {
+        let entry = try fixture("a", "原文")
+        let editor = JournalEditor()
+        try editor.open(entry)
+        XCTAssertFalse(editor.changedOnDisk(entry))
+        editor.edit()
+        editor.draft += "末字"
+        try Data("磁盘修改".utf8).write(to: entry.original)
+        XCTAssertTrue(editor.changedOnDisk(entry))
+        XCTAssertThrowsError(try editor.save())
+        XCTAssertTrue(editor.draft.hasSuffix("末字"))
+        editor.cancel()
+        try editor.open(entry)
+        editor.edit()
+        editor.draft += "草稿"
+        try Data("校对".utf8).write(to: entry.corrected)
+        let fresh = try Entry(entry.original.deletingLastPathComponent())
+        XCTAssertTrue(editor.changedOnDisk(fresh))
+        XCTAssertThrowsError(try editor.save())
+        XCTAssertTrue(editor.dirty)
+        XCTAssertEqual(try fresh.read(), "校对")
+        XCTAssertFalse(fresh.hasEdits)
+    }
+
+    @MainActor
+    func testCompositionOwnsReturnAndArrowKeys() {
+        _ = NSApplication.shared
+        var invoked = false
+        let field = QueryField(hint: "搜索", value: .constant(""), focus: 0,
+                               submit: { _ in invoked = true }, escape: { invoked = true },
+                               move: { _ in invoked = true })
+        let coordinator = field.makeCoordinator()
+        let control = NSTextField()
+        let view = NSTextView()
+        view.setMarkedText("zhou", selectedRange: NSRange(location: 4, length: 0),
+                           replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertTrue(view.hasMarkedText())
+        for command in [#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.moveDown(_:)),
+                        #selector(NSResponder.cancelOperation(_:))] {
+            XCTAssertFalse(coordinator.control(control, textView: view, doCommandBy: command))
+        }
+        XCTAssertFalse(invoked)
+        view.unmarkText()
+        XCTAssertTrue(coordinator.control(control, textView: view, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        XCTAssertTrue(invoked)
+    }
+
+    @MainActor
+    func testFindWrapReplaceAndSaveOneRevision() throws {
+        _ = NSApplication.shared
+        let entry = try fixture("a", "# 计划\n\n🐈 舟 舟 舟")
+        let other = try fixture("b", "舟")
+        let editor = JournalEditor()
+        try editor.open(entry)
+        editor.edit()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 200),
+                              styleMask: .titled, backing: .buffered, defer: false)
+        let text = NSTextView()
+        window.contentView = text
+        text.allowsUndo = true
+        text.string = editor.draft
+        text.isEditable = true
+        let find = PageSearch()
+        find.textView = text
+        find.open(replace: true)
+        find.query = "舟"
+        XCTAssertEqual(find.ranges.count, 3)
+        find.step(-1)
+        XCTAssertEqual(find.index, 2)
+        find.step(1)
+        XCTAssertEqual(find.index, 0)
+        find.replacement = "小船"
+        find.replace(all: false)
+        XCTAssertTrue(text.string.hasSuffix("小船 舟 舟"))
+        let undo = try XCTUnwrap(text.undoManager)
+        XCTAssertTrue(undo.canUndo)
+        undo.undo()
+        XCTAssertEqual(text.string, editor.draft)
+        find.update()
+        find.replace(all: true)
+        XCTAssertTrue(text.string.hasSuffix("小船 小船 小船"))
+        undo.undo()
+        XCTAssertEqual(text.string, editor.draft)
+        find.update()
+        find.replace(all: true)
+        XCTAssertTrue(text.string.hasSuffix("小船 小船 小船"))
+        editor.draft = text.string
+        try editor.save()
+        let fresh = try Entry(entry.original.deletingLastPathComponent())
+        XCTAssertEqual(try fresh.revisions().count, 2)
+        XCTAssertTrue(try fresh.read(raw: true).hasSuffix("舟 舟 舟"))
+        XCTAssertTrue(try other.read().hasSuffix("舟"))
+        text.string = try fresh.read(raw: true)
+        text.isEditable = false
+        find.update()
+        find.replace(all: true)
+        XCTAssertEqual(find.ranges.count, 3)
+        XCTAssertEqual(text.string, try fresh.read(raw: true))
+    }
+}

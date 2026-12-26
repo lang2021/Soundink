@@ -113,14 +113,17 @@ struct Entry: Identifiable, Encodable {
         return versions
     }
 
-    func revise(_ text: String, basedOn base: Revision, restoring: Bool = false, action: String = "编辑") throws {
+    func revise(_ text: String, basedOn base: Revision, expected: String? = nil,
+                restoring: Bool = false, action: String = "编辑") throws {
         let lock = try lock()
         defer { try? lock.close() }
         let fresh = try Entry(original.deletingLastPathComponent())
         let versions = try fresh.revisions()
         guard versions.last?.id == base.id else { throw Failure("稿件已更新，请重新打开后再保存。") }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure("稿件不能为空") }
-        guard try text != base.read() else { return }
+        let latest = try base.read()
+        if let expected, latest != expected { throw Failure("文件已被其他程序修改，请保留草稿后重新载入。") }
+        guard text != latest else { return }
         try Self.files.createDirectory(at: history, withIntermediateDirectories: true)
         let format = DateFormatter()
         format.dateFormat = "yyyy-MM-dd_HH-mm-ss"
@@ -178,8 +181,9 @@ struct Entry: Identifiable, Encodable {
 
     func retranscribe() throws {
         guard let base = try revisions().last else { throw Failure("缺少原稿") }
+        let expected = try base.read()
         let text = try decodeRecording()
-        try revise("# " + started + "\n\n" + text + "\n", basedOn: base, action: "重转录")
+        try revise("# " + started + "\n\n" + text + "\n", basedOn: base, expected: expected, action: "重转录")
     }
 
     private func decodeRecording() throws -> String {

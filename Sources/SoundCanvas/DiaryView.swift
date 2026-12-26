@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DiaryView: View {
     @ObservedObject var recorder: Recorder
+    @ObservedObject private var find: PageSearch
     @ObservedObject private var editor: JournalEditor
     @AppStorage("subtitleEngine") private var choice = SubtitleEngine.whisper
     @AppStorage("paperTheme") private var theme = PaperTheme.light
@@ -15,6 +16,7 @@ struct DiaryView: View {
     init(recorder: Recorder) {
         self.recorder = recorder
         editor = recorder.editor
+        find = recorder.find
     }
 
     private var ink: Ink { Ink(dark: (theme.scheme ?? scheme) == .dark) }
@@ -28,7 +30,8 @@ struct DiaryView: View {
             let width = min(limit, max(194, storedWidth))
             HStack(spacing: 0) {
                 if !hidden {
-                    LibrarySidebar(entries: recorder.entries, selected: recorder.selected?.id,
+                    LibrarySidebar(library: recorder.library, generation: recorder.generation,
+                                   enter: enter, copyPath: copyPath, entries: recorder.entries, selected: recorder.selected?.id,
                                    active: active ? status : nil, locked: !idle, ink: ink,
                                    theme: $theme, select: recorder.select, start: start,
                                    openDirectory: openDirectory)
@@ -38,6 +41,18 @@ struct DiaryView: View {
                     topBar
                     tools
                     ink.rule
+                    if idle && find.showing {
+                        FindBar(find: find, ink: ink, canReplace: editor.editing)
+                        ink.rule
+                    }
+                    if idle && recorder.changedExternally {
+                        HStack {
+                            Text(editor.dirty ? "磁盘上的稿件已更新。请先复制或导出草稿，再取消编辑。" : "磁盘上的稿件已更新。")
+                            Spacer()
+                            Button("重新载入") { recorder.reload() }.disabled(editor.dirty)
+                        }
+                        .foregroundStyle(ink.secondary).padding(.horizontal, 20).padding(.vertical, 8)
+                    }
                     if recording {
                         Waveform(levels: recorder.levels, tint: ink.signal)
                             .frame(height: 84)
@@ -69,8 +84,22 @@ struct DiaryView: View {
         .ignoresSafeArea(.container, edges: .top)
         .preferredColorScheme(theme.scheme)
         .onChange(of: recorder.selected?.id) { copied = false }
-        .onChange(of: editor.raw) { copied = false }
-        .onChange(of: editor.editing) { copied = false }
+        .onReceive(recorder.actions, perform: perform)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            recorder.checkForUpdates()
+        }
+        .onChange(of: editor.raw) { copied = false; find.close(restore: false) }
+        .onChange(of: editor.draft) { copied = false }
+        .onChange(of: editor.editing) {
+            copied = false
+            if !editor.editing { find.close(restore: false) }
+        }
+        .onChange(of: idle) {
+            if !idle {
+                find.close(restore: false)
+                recorder.library.close()
+            }
+        }
         .sheet(item: $sheet) { document in
             RevisionSheet(document: document) {
                 copied = false
@@ -103,7 +132,7 @@ struct DiaryView: View {
                 }
             } else if editor.editing {
                 Text(editor.dirty ? "未保存" : "编辑中").font(.caption)
-                ToolButton("复制", "doc.on.doc", action: copy)
+                documentTools
                 Button("取消") { editor.cancel(); recorder.message = "" }.buttonStyle(.plain)
                 Button("保存") { recorder.saveEdits() }
                     .keyboardShortcut("s", modifiers: .command)
@@ -111,10 +140,13 @@ struct DiaryView: View {
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(ink.text.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
             } else if let document = editor.document {
-                ToolButton(copied ? "已复制" : "复制", copied ? "checkmark" : "doc.on.doc", action: copy)
+                documentTools
                 ToolButton("编辑", "square.and.pencil", action: editor.edit).disabled(editor.raw)
                 ToolButton("历史", "clock.arrow.circlepath") { sheet = document }
                 Menu {
+                    if !editor.raw { Button("查找与替换    ⌥⌘F") { perform(.replace) } }
+                    Button("检查外部修改") { recorder.checkForUpdates() }
+                    Divider()
                     Button("用 Whisper 重新转录并另存一版") {
                         recorder.process(document.entry, correction: false)
                     }
@@ -200,7 +232,7 @@ struct DiaryView: View {
                 .padding(.horizontal, 26).padding(.vertical, 12)
         } else if let entry = recorder.selected {
             if editor.page != nil {
-                ManuscriptView(editor: editor, ink: NSColor(ink.text))
+                ManuscriptView(editor: editor, find: find, back: { perform(.list) }, ink: NSColor(ink.text))
                     .id(entry.id)
                     .frame(maxWidth: 720)
                     .padding(.horizontal, 32)
@@ -235,13 +267,77 @@ struct DiaryView: View {
         } catch { recorder.message = error.localizedDescription }
     }
 
-    private func copy() {
-        guard let page = editor.page else { return }
-        let content = editor.editing ? page.markdown(for: editor.draft) : page.original
-        let clipboard = NSPasteboard.general
-        clipboard.clearContents()
-        copied = clipboard.setString(content, forType: .string)
+    private var documentTools: some View {
+        HStack(spacing: 2) {
+            ToolButton("篇内查找 ⌘F", "magnifyingglass") { perform(.find) }
+            ToolButton(copied ? "已复制" : "复制", copied ? "checkmark" : "doc.on.doc") {
+                if let snapshot = editor.snapshot { copy(snapshot) }
+            }
+            Menu {
+                Button("复制纯文本    ⇧⌘C") { perform(.plain) }
+                Button("复制文件路径") { if let entry = recorder.selected { copyPath(entry) } }
+                    .disabled(editor.visibleFile == nil)
+                Divider()
+                Button("导出 Markdown…") { perform(.export) }
+            } label: {
+                Image(systemName: "chevron.down").font(.caption).frame(width: 16, height: 28)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help("复制与导出").accessibilityLabel("复制与导出")
+        }
+    }
+
+    private func enter(_ id: String) {
+        recorder.select(id)
+        guard recorder.selected?.id == id else { return }
+        DispatchQueue.main.async {
+            guard let view = find.textView else { return }
+            view.window?.makeFirstResponder(view)
+        }
+    }
+
+    private func perform(_ action: DiaryAction) {
+        guard idle, sheet == nil, !confirm, NSApp.keyWindow?.sheetParent == nil else { return }
+        switch action {
+        case .library:
+            hidden = false
+            recorder.library.open()
+        case .list:
+            hidden = false
+            DispatchQueue.main.async { recorder.library.listFocus += 1 }
+        case .find, .replace:
+            guard editor.page != nil else { return }
+            if action == .replace {
+                guard !editor.raw else { recorder.message = "原稿只读，请返回当前稿再替换。"; return }
+                editor.edit()
+            }
+            find.open(replace: action == .replace)
+        case .plain:
+            if let snapshot = editor.snapshot { copy(JournalOutput.plain(snapshot)) }
+        case .export:
+            guard let snapshot = editor.snapshot, let started = recorder.selected?.started,
+                  let window = find.textView?.window else { return }
+            JournalOutput.export(snapshot, started: started, window: window) { recorder.message = $0 }
+        }
+    }
+
+    private func copyPath(_ entry: Entry) {
+        let current = entry.id == recorder.selected?.id
+        let file = current ? editor.visibleFile : entry.current
+        guard let file, let saved = try? String(contentsOf: file, encoding: .utf8),
+              !current || saved == editor.snapshot else {
+            recorder.message = "当前内容与磁盘不一致，请先保存或重新载入后再复制路径。"
+            return
+        }
+        copy(file.path)
+    }
+
+    private func copy(_ content: String) {
+        copied = JournalOutput.copy(content)
         if !copied { recorder.message = "复制失败" }
+        else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { copied = false }
+        }
     }
 
     private var placeholder: String {

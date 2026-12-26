@@ -3,9 +3,11 @@ import SwiftUI
 /// Reading and editing share the same text view, selection and scroll offset.
 struct ManuscriptView: NSViewRepresentable {
     @ObservedObject var editor: JournalEditor
+    let find: PageSearch
+    let back: () -> Void
     let ink: NSColor
 
-    func makeCoordinator() -> Coordinator { Coordinator(editor) }
+    func makeCoordinator() -> Coordinator { Coordinator(editor, find, back) }
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSTextView.scrollableTextView()
@@ -25,6 +27,7 @@ struct ManuscriptView: NSViewRepresentable {
         text.textContainerInset = NSSize(width: 0, height: 28)
         text.setAccessibilityLabel("日记正文")
         text.delegate = context.coordinator
+        find.textView = text
         return scroll
     }
 
@@ -60,12 +63,29 @@ struct ManuscriptView: NSViewRepresentable {
         let editor: JournalEditor
         var ink = NSColor.labelColor
         var editing = false
-        init(_ editor: JournalEditor) { self.editor = editor }
+        let find: PageSearch
+        let back: () -> Void
+        init(_ editor: JournalEditor, _ find: PageSearch, _ back: @escaping () -> Void) {
+            self.editor = editor
+            self.find = find
+            self.back = back
+        }
+
+        func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+            guard commandSelector == #selector(NSResponder.cancelOperation(_:)),
+                  !textView.hasMarkedText() else { return false }
+            if find.showing { find.close() }
+            else { back() }
+            return true
+        }
 
         func textDidChange(_ notification: Notification) {
             guard let text = notification.object as? NSTextView, editor.editing else { return }
             editor.draft = text.string
-            if !text.hasMarkedText() { style(text) }
+            if !text.hasMarkedText() {
+                style(text)
+                if find.showing { find.update(from: text.selectedRange().location) }
+            }
         }
 
         func style(_ text: NSTextView) {
