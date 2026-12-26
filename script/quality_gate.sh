@@ -1,14 +1,49 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-./script/prepare_vad.sh
-./script/build_sidebar.sh
-export SOUNDCANVAS_TEST_SIDEBAR="$PWD/Sidebar/dist/Sidebar.html"
+preview=false
+if [[ ${1:-} == --plan ]]; then preview=true; shift; fi
+checks="$(python3 -B script/quality_plan.py "$@")"
+if "$preview"; then echo "$checks"; exit 0; fi
+echo "SoundCanvas checks: $checks"
+has() { [[ " $checks " == *" $1 "* ]]; }
+
+if has gate; then
+    for file in .githooks/pre-merge-commit script/*.sh; do bash -n "$file"; done
+    ruby -ryaml -e 'YAML.parse_file(ARGV.fetch(0))' .github/workflows/quality.yml
+    python3 -B Tests/quality_plan_test.py
+fi
+if has website; then
+    npm ci --prefer-offline --ignore-scripts --no-audit --no-fund
+    npm run build -- --outDir .build/site
+fi
+if ! has swift; then exit 0; fi
+
 mkdir -p .build
-export SOUNDCANVAS_DIR="$(mktemp -d "$PWD/.build/ci.XXXXXX")"
+SOUNDCANVAS_DIR="$(mktemp -d "$PWD/.build/ci.XXXXXX")"
+export SOUNDCANVAS_DIR
 trap 'rm -rf "$SOUNDCANVAS_DIR"' EXIT
-export SOUNDCANVAS_FIXTURE="$SOUNDCANVAS_DIR/mixed/audio.wav"
-python3 Tests/fixture.py "$SOUNDCANVAS_DIR/mixed"
-swift build
-swift test
-python3 Tests/cli.py "$(swift build --show-bin-path)/SoundCanvas"
+suites=()
+if has ui; then
+    ./script/build_sidebar.sh
+    export SOUNDCANVAS_TEST_SIDEBAR="$PWD/Sidebar/dist/Sidebar.html"
+    suites+=(ReadingTests SidebarTests)
+fi
+if has journal; then suites+=(JournalTests JournalToolsTests RevisionTests); fi
+if has transcript; then suites+=(TranscriptTests); fi
+if has audio; then suites+=(FinishTests ReplayTests); fi
+if has transcript || has model; then ./script/prepare_vad.sh; fi
+if has model; then
+    export SOUNDCANVAS_FIXTURE="$SOUNDCANVAS_DIR/mixed/audio.wav"
+    python3 Tests/fixture.py "$SOUNDCANVAS_DIR/mixed"
+fi
+if has full; then
+    swift test
+elif has journal || has transcript; then
+    filter="$(IFS='|'; echo "${suites[*]}")"
+    echo "Swift: $filter"
+    swift test --filter "$filter"
+else
+    swift build
+fi
+if has cli; then python3 Tests/cli.py "$(swift build --show-bin-path)/SoundCanvas"; fi

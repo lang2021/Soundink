@@ -96,7 +96,9 @@ Whisper 实时字幕和整段重转录使用 Homebrew 的 libwhisper 和 ggml �
 
 ## 质量门禁
 
-执行 `./script/quality_gate.sh`。脚本通过 macOS 的 Samantha 和 Tingting 生成中英样本，加入四秒低电平尾音，在独立临时目录测试。需要本地模型、Python 3.9 或更高版本及上述系统语音。
+默认用 `./script/quality_gate.sh --plan` 预览检查范围，再运行 `./script/quality_gate.sh`。规则见 [项目协议](AGENTS.md)。按改动选择相关测试组，文档调整不构建应用，界面调整不准备模型。需要完整桌面回归时使用 `./script/quality_gate.sh --full`。
+
+涉及音频回放或 CLI 时，脚本通过 macOS 的 Samantha 和 Tingting 生成中英样本，加入四秒低电平尾音，在独立临时目录测试。需要本地模型、Python 3.9 或更高版本及上述系统语音。
 
 门禁检查Whisper 回放在 3.5 秒内显示首条临时字幕、录音中至少三次更新、两次暂停续录、WAV 帧数一致、逐次字幕没有中英文反复切换及虚构推广语。另检查静音、前缀确认、回看跟随、尾句收尾、缺帧回退、重转录历史、录音锁、失败重试和原稿读取。Apple 真实回放仅在系统支持并装有相应语音资源时执行，缺少资源时跳过，测试不会主动下载。任何检查失败都会返回非零状态。
 
