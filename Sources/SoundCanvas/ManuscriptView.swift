@@ -189,10 +189,12 @@ struct ManuscriptView: NSViewRepresentable {
         func style(_ text: NSTextView) {
             guard let storage = text.textStorage, !text.hasMarkedText() else { return }
             let size = reading.pointSize
-            let body: [NSAttributedString.Key: Any] = [
+            var body: [NSAttributedString.Key: Any] = [
                 .font: JournalFonts.base(reading, size: size, heading: false),
                 .foregroundColor: ink, .paragraphStyle: JournalFonts.paragraph(reading)
             ]
+            // Leave default font kerning intact when the user has not adjusted spacing.
+            if reading.letterSpacing != 0 { body[.kern] = reading.letterSpacing }
             storage.beginEditing()
             storage.setAttributes(body, range: NSRange(location: 0, length: storage.length))
             // Markdown commonly separates paragraphs with an empty line.

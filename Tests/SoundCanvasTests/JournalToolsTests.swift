@@ -113,10 +113,16 @@ final class JournalToolsTests: XCTestCase {
         XCTAssertTrue(editor.draft.contains("**海风🌊**"))
         let draft = editor.snapshot
         let selection = text.selectedRange()
-        view.reading = ReadingStyle(family: .serif, size: 22, lineHeight: 2)
+        view.reading = ReadingStyle(family: .serif, size: 22, letterSpacing: 1.5, lineHeight: 2)
         host.rootView = view
         host.layoutSubtreeIfNeeded()
         XCTAssertTrue(text === find.textView)
+        let storage = try XCTUnwrap(text.textStorage)
+        XCTAssertEqual(storage.attribute(.kern, at: selection.location, effectiveRange: nil) as? Double, 1.5)
+        view.reading.letterSpacing = 0
+        host.rootView = view
+        host.layoutSubtreeIfNeeded()
+        XCTAssertNil(storage.attribute(.kern, at: selection.location, effectiveRange: nil))
         XCTAssertEqual(editor.snapshot, draft)
         XCTAssertEqual(text.selectedRange(), selection)
         let undo = try XCTUnwrap(text.undoManager)

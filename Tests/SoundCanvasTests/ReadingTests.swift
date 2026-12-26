@@ -20,6 +20,23 @@ final class ReadingTests: XCTestCase {
         XCTAssertEqual(defaults.data(forKey: "manuscriptTypography"), legacy)
     }
 
+    func testSpacingPersistsIndependentlyAndBoundsInvalidValues() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let prefs = ReadingPreferences(defaults: defaults)
+        XCTAssertEqual(prefs.style.letterSpacing, 0)
+        prefs.setSize(19)
+        prefs.setLetterSpacing(1.5)
+        XCTAssertEqual(ReadingPreferences(defaults: defaults).style, ReadingStyle(size: 19, letterSpacing: 1.5))
+        prefs.setLetterSpacing(-2)
+        XCTAssertEqual(prefs.style.letterSpacing, -1)
+        prefs.setLetterSpacing(6)
+        XCTAssertEqual(prefs.style.letterSpacing, 4)
+        prefs.setLetterSpacing(.nan)
+        XCTAssertEqual(ReadingPreferences(defaults: defaults).style, ReadingStyle(size: 19))
+    }
+
     func testMixedFontsAndMissingFamily() async throws {
         _ = NSApplication.shared
         var style = ReadingStyle(family: .monospace, chinese: "missing-\(UUID())", direction: .rtl)
@@ -72,14 +89,10 @@ final class ReadingTests: XCTestCase {
 
     func testRealControlsAndSingleRowAtMinimumWidth() async throws {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
-        let suite = UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let prefs = ReadingPreferences(defaults: defaults)
         _ = NSApplication.shared
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 194, height: 335),
                               styleMask: .borderless, backing: .buffered, defer: false)
-        let view = TypographyWeb(resource: URL(fileURLWithPath: path), preferences: prefs, dark: true,
+        let view = TypographyWeb(resource: URL(fileURLWithPath: path), dark: true,
                                  editor: JournalEditor(), find: PageSearch(), entry: "test",
                                  fallback: { XCTFail("WebKit fallback") })
         let host = NSHostingView(rootView: view)
@@ -95,18 +108,6 @@ final class ReadingTests: XCTestCase {
             XCTFail(condition)
         }
         try await waitFor("document.querySelectorAll('.format-group button').length === 19")
-        _ = try await web.evaluateJavaScript("document.querySelector('[aria-label=增大字号]').click()")
-        try await waitFor("document.querySelector('#size').value === '17'")
-        XCTAssertEqual(prefs.style.size, 17)
-        _ = try await web.evaluateJavaScript("""
-            const field = document.querySelector('#size');
-            field.focus();
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '21');
-            field.dispatchEvent(new Event('input', {bubbles:true}));
-            field.blur();
-            """)
-        for _ in 0..<30 where prefs.style.size != 21 { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(prefs.style.size, 21)
         for width in [474, 561, 562, 674, 780, 1024] {
             window.setContentSize(.init(width: width, height: 36))
             host.layoutSubtreeIfNeeded()
@@ -117,8 +118,7 @@ final class ReadingTests: XCTestCase {
                   const buttons = [...bar.querySelectorAll('button')];
                   return bar.scrollWidth <= bar.clientWidth && new Set(buttons.map(b => b.getBoundingClientRect().y)).size === 1 &&
                     buttons[0].ariaLabel === '粗体' && buttons[18].ariaLabel === '插入表格' &&
-                    buttons.length === 21 && buttons[20].ariaLabel === '增大字号' &&
-                    !document.querySelector('select') && document.querySelectorAll('input').length === 1;
+                    buttons.length === 19 && !document.querySelector('select, input, .size-control');
                 })()
                 """)
             XCTAssertEqual(layout as? Bool, true, "width " + String(width))
@@ -130,7 +130,8 @@ final class ReadingTests: XCTestCase {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 760, height: 550),
                               styleMask: .borderless, backing: .buffered, defer: false)
-        let state = SettingsState(engine: SubtitleEngine.whisper.rawValue, dark: true, theme: "深色", scratch: true)
+        let state = SettingsState(engine: SubtitleEngine.whisper.rawValue, dark: true, theme: "深色", scratch: true,
+                                  size: 17, letterSpacing: 1.5)
         var actions: [SettingsWeb.Action] = []
         let settings = SettingsWeb(resource: URL(fileURLWithPath: path), state: state,
                                    perform: { actions.append($0) }, fallback: { XCTFail("WebKit fallback") })
@@ -162,11 +163,27 @@ final class ReadingTests: XCTestCase {
         let appearance = try await web.evaluateJavaScript("""
             document.querySelector('#theme') !== null &&
             document.querySelectorAll('input[type=checkbox]').length === 1 &&
-            document.documentElement.classList.contains('dark') && !document.querySelector('#size')
+            document.documentElement.classList.contains('dark') &&
+            document.querySelector('#size').value === '17' &&
+            document.querySelector('#letterSpacing').value === '1.5' &&
+            document.querySelector('[aria-label=正文预览]').style.letterSpacing === '1.5px'
             """)
         XCTAssertEqual(appearance as? Bool, true)
-        _ = try await web.evaluateJavaScript("document.querySelector('header button').click()")
-        for _ in 0..<30 where actions.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(actions, [.engine(.english), .back])
+        _ = try await web.evaluateJavaScript("""
+            document.querySelector('[aria-label=增大正文字号]').click();
+            document.querySelector('[aria-label=减小字间距]').click();
+            const field = document.querySelector('#letterSpacing');
+            field.focus();
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '2.5');
+            field.dispatchEvent(new Event('input', {bubbles:true}));
+            field.blur();
+            for (const value of [-2, 1.25, 6, 'wrong']) {
+              window.webkit.messageHandlers.settings.postMessage({ action:'letterSpacing', value });
+            }
+            window.webkit.messageHandlers.settings.postMessage({ action:'size', value:99 });
+            document.querySelector('header button').click();
+            """)
+        for _ in 0..<30 where actions.count < 5 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(actions, [.engine(.english), .size(18), .letterSpacing(1), .letterSpacing(2.5), .back])
     }
 }
