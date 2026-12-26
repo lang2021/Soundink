@@ -40,61 +40,93 @@ final class WhisperModel {
     }
 }
 
-// Only publish a shared prefix. Never replace a displayed prefix with a conflicting draft.
+// A preview may extend a stable prefix. Only a completed speech window can enter the file.
 struct Transcript {
     private(set) var language = "auto"
+    private(set) var captions = Captions()
+    private(set) var missing = false
     private var previous = ""
-    private var confirmed = ""
-    private var complete: [String] = []
 
-    mutating func accept(_ result: Hypothesis, final: Bool) -> String {
+    mutating func accept(_ result: Hypothesis, final: Bool) {
         let text = result.text
-        if !text.isEmpty && language == "auto" { language = result.language }
         if final {
-            if !text.isEmpty { complete.append(text) }
-            confirmed = ""
+            if text.hasWords {
+                captions.paragraphs.append(text)
+            } else {
+                missing = true
+            }
+            captions.stable = ""
+            captions.draft = ""
             previous = ""
             language = "auto"
-        } else {
-            let prefix = String(zip(previous, text).prefix { $0 == $1 }.map { $0.0 })
-            if prefix.hasPrefix(confirmed) { confirmed = prefix }
-            previous = text
+            return
         }
-        return (complete + [confirmed]).filter { !$0.isEmpty }.joined(separator: "\n")
+
+        guard text.hasWords, language == "auto" || result.language == language else {
+            previous = ""
+            return
+        }
+        language = result.language
+        let prefix = String(zip(previous, text).prefix { $0 == $1 }.map { $0.0 })
+        if prefix.hasPrefix(captions.stable) { captions.stable = prefix }
+        previous = text
+        if text.hasPrefix(captions.stable) {
+            captions.draft = String(text.dropFirst(captions.stable.count))
+        }
     }
 }
 
 @MainActor
-final class LiveTranscriber {
+final class LiveTranscriber: CaptionSession {
     private let model: WhisperModel
-    private let update: (String) -> Void
-    private let failure: (Error) -> Void
+    private let sink: CaptionSink
     private let windows: SpeechWindows
     private var transcript = Transcript()
     private var jobs: [SpeechWindow] = []
-    private var lastPublished = ""
     private var working = false
     private var stopped = false
+    private var finishing = false
+    private(set) var frames = 0
+    private var lastEnd = 0
+    var lagging: Bool { !stopped && (working || !jobs.isEmpty) && frames - lastEnd > 5 * 16000 }
 
-    init(model: WhisperModel, update: @escaping (String) -> Void, failure: @escaping (Error) -> Void) throws {
+    init(model: WhisperModel, sink: CaptionSink) throws {
         self.model = model
-        self.update = update
-        self.failure = failure
+        self.sink = sink
         windows = try SpeechWindows()
     }
 
     func append(_ samples: [Float]) {
-        guard !stopped else { return }
+        guard !stopped, !finishing else { return }
+        frames += samples.count
         do {
             for window in try windows.append(samples) { enqueue(window) }
         } catch {
             stop()
-            failure(error)
+            sink.failure(error)
         }
     }
 
     func pause() {
+        guard !stopped else { return }
         if let window = windows.flush() { enqueue(window) }
+    }
+
+    func finish() async -> String? {
+        guard !stopped, !finishing else { return nil }
+        finishing = true
+        pause()
+        jobs.removeAll { !$0.final }
+        let deadline = ContinuousClock.now + .seconds(15)
+        while !stopped && (working || !jobs.isEmpty) {
+            guard ContinuousClock.now < deadline, !Task.isCancelled else {
+                stop()
+                return nil
+            }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        guard !stopped, !transcript.missing else { return nil }
+        return transcript.captions.manuscript
     }
 
     func stop() {
@@ -103,7 +135,14 @@ final class LiveTranscriber {
     }
 
     private func enqueue(_ window: SpeechWindow) {
+        guard !stopped else { return }
         if jobs.last?.final == false { jobs.removeLast() }
+        if jobs.count >= 8 {
+            stop()
+            sink.failure(Failure("字幕积压过多"))
+            return
+        }
+        if !working { lastEnd = max(lastEnd, window.start) }
         jobs.append(window)
         schedule()
     }
@@ -119,17 +158,15 @@ final class LiveTranscriber {
                     try model.decode(window.samples, language: language)
                 }.value
                 guard !stopped else { return }
-                let text = transcript.accept(result, final: window.final)
-                if text != lastPublished {
-                    lastPublished = text
-                    update(text)
-                }
+                lastEnd = window.end
+                transcript.accept(result, final: window.final)
+                sink.update(transcript.captions)
                 working = false
                 schedule()
             } catch {
                 guard !stopped else { return }
                 stop()
-                failure(error)
+                sink.failure(error)
             }
         }
     }

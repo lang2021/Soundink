@@ -17,8 +17,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleExecutable</key><string>SoundCanvas</string>
 <key>CFBundleIdentifier</key><string>local.soundcanvas.diary</string>
 <key>CFBundleName</key><string>SoundCanvas</string>
-<key>CFBundleShortVersionString</key><string>0.3.2</string>
-<key>CFBundleVersion</key><string>7</string>
+<key>CFBundleShortVersionString</key><string>0.4.0</string>
+<key>CFBundleVersion</key><string>8</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>NSMicrophoneUsageDescription</key><string>录制语音日记并在本机转录。</string>
@@ -29,4 +29,4 @@ codesign --verify "$app"
 if [[ ${1:-} == --install && ! -e "$HOME/.local/bin/soundcanvas" ]]; then
     ln -s "$app/Contents/MacOS/SoundCanvas" "$HOME/.local/bin/soundcanvas"
 fi
-open "$app"
+if [[ ${SOUNDCANVAS_NO_OPEN:-0} != 1 ]]; then open "$app"; fi
