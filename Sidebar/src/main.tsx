@@ -1,17 +1,20 @@
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Language, useText } from "./language";
 import "./sidebar.css";
 import { DocumentTools, type DocumentState } from "./DocumentTools";
 import { SettingsPage, type SettingsState } from "./SettingsPage";
 import { Typography, type TypographyState } from "./Typography";
-import { memo, useLayoutEffect, useRef, type KeyboardEvent } from "react";
+import { memo, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { IconButton, Input, ListItem, ToolbarButton, TooltipProvider } from "./components/ui";
-import { PlusIcon, SearchIcon, XIcon, KeyboardIcon, SettingsIcon } from "./components/icons";
+import { PlusIcon, SearchIcon, XIcon, FolderIcon, ArrowLeftIcon, AddNoteIcon, FolderPlusIcon, SettingsIcon } from "./components/icons";
 import { mod, shift, shortcut } from "./lib/platform";
 
 type Row = { id: string; title: string; time: string; detail: string; pinned: boolean };
 type State = {
   rows: Row[];
+  folders: string[];
+  directory: string;
   language: string;
   selected?: string;
   active?: string;
@@ -25,7 +28,7 @@ type State = {
   listFocus: number;
   epoch: number;
 };
-type Action = "settings" | "mode" | "newNote" | "shortcuts" | "search" | "query" | "escape" | "select" | "enter" | "menu";
+type Action = "settings" | "mode" | "newNote" | "newFolder" | "folder" | "search" | "query" | "escape" | "select" | "enter" | "menu";
 
 declare global {
   interface Window {
@@ -50,11 +53,18 @@ function Sidebar({ state }: { state: State }) {
   const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
+  // The editor is a separate AppKit view. Radix cannot see clicks beyond this web view.
+  const [menuEpoch, setMenuEpoch] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const close = () => setMenuEpoch(null);
+    window.addEventListener("blur", close);
+    return () => window.removeEventListener("blur", close);
+  }, []);
   const selectedIndex = state.rows.findIndex(row => row.id === state.selected);
   const send = (action: Action, value = "") => {
     if (!state.locked) post({ action, value, epoch: state.epoch });
   };
-  const buttonAt = (i: number) => list.current?.children[i]?.querySelector<HTMLElement>("[role=button]");
+  const buttonAt = (i: number) => list.current?.querySelector<HTMLElement>(`[data-entry="${i}"] [role=button]`);
   function focusRow(i: number) {
     const button = buttonAt(i);
     (button || list.current)?.focus({ preventScroll: true });
@@ -70,6 +80,9 @@ function Sidebar({ state }: { state: State }) {
       field.current.focus();
     }
   }, [state.showing, state.focus]);
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+  }, [state.directory]);
   const lastFocus = useRef(state.listFocus);
   useLayoutEffect(() => {
     if (state.listFocus !== lastFocus.current) focusRow(selectedIndex);
@@ -123,10 +136,33 @@ function Sidebar({ state }: { state: State }) {
                          disabled={state.locked} tabIndex={0} onClick={() => send("search")}>
             <SearchIcon className="size-4.5 stroke-[1.65]"/>
           </ToolbarButton>
-          <IconButton variant="ghost" title={t("新建笔记") + " (" + shortcut(mod, "N") + ")"} aria-label={t("新建笔记")}
-                      disabled={state.locked} tabIndex={0} onClick={() => send("newNote")}>
-            <PlusIcon className="w-5.25 h-5.25 stroke-[1.4]" />
-          </IconButton>
+          <DropdownMenu.Root modal={false} open={!state.locked && menuEpoch === state.epoch}
+                             onOpenChange={open => setMenuEpoch(open ? state.epoch : null)}>
+            <DropdownMenu.Trigger asChild>
+              <IconButton variant="ghost" aria-label={t("新建笔记或文件夹")} tabIndex={0}
+                          disabled={state.locked} className="data-[state=open]:bg-bg-muted">
+                <PlusIcon className="w-5.25 h-5.25 stroke-[1.4]" />
+              </IconButton>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                className="min-w-40 bg-bg border border-border rounded-md shadow-lg py-1 z-50"
+                sideOffset={5} align="end" collisionPadding={6}
+                onCloseAutoFocus={e => e.preventDefault()}>
+                <DropdownMenu.Item onSelect={() => send("newNote")}
+                    className="px-3 py-1.5 text-sm text-text cursor-pointer outline-none hover:bg-bg-muted focus:bg-bg-muted flex items-center gap-2">
+                  <AddNoteIcon className="w-4 h-4 stroke-[1.6]" />
+                  <span className="flex-1">{t("新建笔记")}</span>
+                  <kbd className="text-xs text-text-muted ml-2">{shortcut(mod, "N")}</kbd>
+                </DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => send("newFolder")}
+                    className="px-3 py-1.5 text-sm text-text cursor-pointer outline-none hover:bg-bg-muted focus:bg-bg-muted flex items-center gap-2">
+                  <FolderPlusIcon className="w-4 h-4 stroke-[1.6]" />
+                  {t("新建文件夹")}
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
         </header>
         {state.showing && (
           <div className="relative mx-2.5 mb-2">
@@ -140,6 +176,14 @@ function Sidebar({ state }: { state: State }) {
                         onClick={() => send("escape")} tabIndex={0}><XIcon className="size-3.5"/></IconButton>
           </div>
         )}
+        {state.directory && (
+          <button type="button" disabled={state.locked} onClick={() => send("folder")}
+                  aria-label={t("返回上级文件夹")} title={state.directory}
+                  className="flex shrink-0 items-center gap-2 px-4 py-1.5 text-xs text-text-muted hover:text-text">
+            <ArrowLeftIcon className="size-4 shrink-0 stroke-[1.5]" />
+            <span className="truncate">{state.directory}</span>
+          </button>
+        )}
         <div ref={list} aria-label={t("笔记列表")} tabIndex={state.locked ? -1 : 0} aria-disabled={state.locked}
              className="entries min-h-0 flex-1 space-y-0.5 overflow-x-hidden overflow-y-auto border-t border-border p-1.5 outline-none">
           {!state.rows.length && !state.query && state.recent &&
@@ -147,6 +191,13 @@ function Sidebar({ state }: { state: State }) {
           {!state.rows.length && state.query && <p className="mt-6 text-center text-xs text-text-muted">
             {state.searching ? t("正在搜索…") : t("没有匹配的笔记")}
           </p>}
+          {state.folders.map(name => (
+            <button key={name} type="button" disabled={state.locked} onClick={() => send("folder", name)}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-bg-muted disabled:opacity-40">
+              <FolderIcon className="size-4 shrink-0 text-text-muted stroke-[1.5]" />
+              <span className="truncate">{name}</span>
+            </button>
+          ))}
           {state.rows.map((row, i) => {
             const selected = state.selected === row.id;
             const active = selected && state.active;
@@ -173,16 +224,10 @@ function Sidebar({ state }: { state: State }) {
         </div>
         <footer className="shrink-0 border-t border-border">
           <div className="pl-4 pr-3 pt-2 pb-2.5 flex items-center justify-end">
-            <div className="flex items-center gap-px">
-              <IconButton tabIndex={0} disabled={state.locked} onClick={() => send("shortcuts")}
-                          aria-label={t("快捷键")}>
-                <KeyboardIcon className="w-4.5 h-4.5 stroke-[1.5]" />
-              </IconButton>
-              <IconButton tabIndex={0} disabled={state.locked} onClick={() => send("settings")}
-                          aria-label={t("设置")}>
-                <SettingsIcon className="w-4.5 h-4.5 stroke-[1.5]" />
-              </IconButton>
-            </div>
+            <IconButton tabIndex={0} disabled={state.locked} onClick={() => send("settings")}
+                        aria-label={t("设置")}>
+              <SettingsIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+            </IconButton>
           </div>
         </footer>
       </main>

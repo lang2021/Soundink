@@ -151,6 +151,60 @@ struct RecordingPromptView: View {
     }
 }
 
+/// Keep the name field in the app overlay so the sidebar cannot clip the dialog.
+struct FolderNamePrompt: View {
+    @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
+    let ink: Ink
+    let parent: String
+    let cancel: () -> Void
+    let create: (String) throws -> Void
+    @State private var name = ""
+    @State private var failure = ""
+    @FocusState private var focused: Bool
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func confirm() {
+        guard !trimmed.isEmpty else { return }
+        do { try create(trimmed) }
+        catch { failure = error.localizedDescription; focused = true }
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(ink.dark ? 0.32 : 0.12).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 14) {
+                Label(ui("新建文件夹", "New Folder"), systemImage: "folder.badge.plus")
+                    .font(.system(size: 17, weight: .semibold))
+                Text(parent.isEmpty ? Entry.root.lastPathComponent : parent)
+                    .lineLimit(1).truncationMode(.head).foregroundStyle(ink.secondary)
+                TextField(ui("文件夹名称", "Folder name"), text: $name)
+                    .focused($focused).textFieldStyle(.plain)
+                    .padding(.horizontal, 10).frame(height: 34)
+                    .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(ink.line))
+                    .onSubmit(confirm).onChange(of: name) { failure = "" }
+                if !failure.isEmpty {
+                    Text(failure).font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack {
+                    Spacer()
+                    Button(ui("取消", "Cancel"), action: cancel)
+                        .buttonStyle(RecordingButtonStyle(ink: ink, primary: false)).keyboardShortcut(.cancelAction)
+                    Button(ui("创建", "Create"), action: confirm)
+                        .buttonStyle(RecordingButtonStyle(ink: ink, primary: true))
+                        .disabled(trimmed.isEmpty).opacity(trimmed.isEmpty ? 0.45 : 1)
+                }
+            }
+            .padding(22).frame(width: 390).background(ink.paper, in: RoundedRectangle(cornerRadius: 16))
+            .shadow(color: .black.opacity(0.1), radius: 16, y: 6)
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(ink.line))
+            .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
+        }
+        .onAppear { focused = true }
+        .onExitCommand(perform: cancel)
+    }
+}
+
 struct RemovalPrompt: View {
     @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     let recorder: Recorder

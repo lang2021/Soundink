@@ -19,6 +19,7 @@ struct DiaryView: View {
     @State private var toolbarFailed = false
     @State private var focusBody: String?
     @State private var selectNewTitle = false
+    @State private var folderParent: String?
 
     init(recorder: Recorder) {
         self.recorder = recorder
@@ -70,7 +71,7 @@ struct DiaryView: View {
         }
     }
 
-    private var modal: Bool { recorder.quitPhase == .confirm || recorder.prompt != nil || recorder.removal != nil }
+    private var modal: Bool { recorder.quitPhase == .confirm || recorder.prompt != nil || recorder.removal != nil || folderParent != nil }
 
     var body: some View {
         GeometryReader { proxy in
@@ -85,7 +86,7 @@ struct DiaryView: View {
                                    active: active ? status : nil, locked: !recorder.canBrowse,
                                    pausedID: recorder.state == .paused ? recorder.recordingEntry?.id : nil, ink: ink,
                                    settings: { perform(.settings) }, select: recorder.select,
-                                   newNote: { perform(.newNote) }, shortcuts: { perform(.shortcuts) })
+                                   newNote: { perform(.newNote) }, newFolder: { perform(.newFolder) })
                         .frame(width: width)
                 }
                 VStack(spacing: 0) {
@@ -162,6 +163,12 @@ struct DiaryView: View {
         .overlay {
             if recorder.quitPhase == .confirm, let entry = recorder.recordingEntry {
                 QuitRecordingPrompt(recorder: recorder, entry: entry, ink: ink)
+            } else if let folderParent, recorder.quitPhase == .none {
+                FolderNamePrompt(ink: ink, parent: folderParent, cancel: { self.folderParent = nil }) { name in
+                    let path = try NoteDirectory.create(name, under: folderParent)
+                    recorder.library.browse(path)
+                    self.folderParent = nil
+                }
             } else if let removal = recorder.removal {
                 RemovalPrompt(recorder: recorder, removal: removal, ink: ink)
             } else if let prompt = recorder.prompt, recorder.quitPhase == .none {
@@ -170,6 +177,7 @@ struct DiaryView: View {
         }
         .onChange(of: recorder.quitPhase) {
             if recorder.quitPhase == .confirm {
+                folderParent = nil
                 sheet = nil
                 NSApp.keyWindow?.makeFirstResponder(nil)
             }
@@ -353,13 +361,16 @@ struct DiaryView: View {
             return
         }
         if settingsOpen && action != .settings && action != .shortcuts { return }
-        if !idle && ![DiaryAction.library, .settings, .shortcuts, .recent, .list, .newNote].contains(action) { return }
+        if !idle && ![DiaryAction.library, .settings, .shortcuts, .recent, .list, .newNote, .newFolder].contains(action) { return }
         switch action {
         case .zoom: break
         case .shortcuts:
             guard recorder.saveEdits() else { return }
             settingsTab = 3
             settingsOpen = true
+        case .newFolder:
+            guard recorder.saveEdits() else { return }
+            folderParent = recorder.library.creationDirectory ?? NoteDirectory.parent(of: recorder.selected)
         case .newNote:
             if let id = recorder.newNote() {
                 selectNewTitle = true

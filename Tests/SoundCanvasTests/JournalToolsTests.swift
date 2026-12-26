@@ -562,6 +562,35 @@ final class JournalToolsTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: plain, encoding: .utf8), "之后")
     }
 
+    @MainActor
+    func testSidebarNewFolderScopesNotesAndRejectsUnsafePaths() throws {
+        try Entry.files.createDirectory(at: root, withIntermediateDirectories: true)
+        let path = try NoteDirectory.create("  散步  ", under: "", in: root)
+        XCTAssertEqual(path, "散步")
+        XCTAssertEqual(try Entry.list(in: root).count, 0)
+        XCTAssertThrowsError(try NoteDirectory.create("散步", under: "", in: root))
+        let child = try NoteDirectory.create("沿河", under: path, in: root)
+        let id = try JournalOutput.createNote(beside: nil, directory: child, in: root, template: "")
+        XCTAssertTrue(id.hasPrefix("散步/沿河/"))
+        let recording = try Entry.create(at: Date(), in: root, template: "")
+        try recording.saveBlankNote()
+        try Entry.files.createSymbolicLink(at: root.appending(path: "link"), withDestinationURL: root)
+        for name in [" ", ".", "..", ".hidden", "/tmp", "a/b", "a\\b", "node_modules"] {
+            XCTAssertThrowsError(try NoteDirectory.create(name, under: "", in: root))
+        }
+        for path in ["../", "link", recording.id] {
+            XCTAssertThrowsError(try NoteDirectory.create("invalid", under: path, in: root))
+        }
+        XCTAssertEqual(try NoteDirectory.children(of: "", in: root), ["散步"])
+        XCTAssertEqual(try NoteDirectory.children(of: path, in: root), ["沿河"])
+        let library = LibrarySearch(root: root)
+        let entries = try Entry.list(in: root)
+        library.browse(child)
+        XCTAssertEqual(library.visible(entries).map(\.id), [id])
+        library.browse("")
+        XCTAssertEqual(library.visible(entries).count, 2)
+    }
+
     func testSidebarNewNoteCreatesUniqueSiblingOutsideRecording() throws {
         let folder = root.appending(path: "计划")
         try Entry.files.createDirectory(at: folder, withIntermediateDirectories: true)

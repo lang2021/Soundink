@@ -23,9 +23,11 @@ struct SidebarState: Encodable, Equatable {
     let listFocus: Int
     var language: InterfaceLanguage = .zh
     var recent = false
+    var folders: [String] = []
+    var directory = ""
     var epoch = 0
 
-    enum Action: String { case settings, shortcuts, mode, newNote, search, query, escape, select, enter, menu }
+    enum Action: String { case settings, newFolder, folder, mode, newNote, search, query, escape, select, enter, menu }
 
     func validate(_ body: [String: Any]) -> (Action, String)? {
         guard !locked, let raw = body["action"] as? String, let action = Action(rawValue: raw),
@@ -35,7 +37,9 @@ struct SidebarState: Encodable, Equatable {
             guard !searching, rows.contains(where: { $0.id == value }) else { return nil }
         case .query:
             guard showing else { return nil }
-        case .settings, .shortcuts, .mode, .newNote, .search, .escape:
+        case .folder:
+            guard value.isEmpty ? !directory.isEmpty : folders.contains(value) else { return nil }
+        case .settings, .newFolder, .mode, .newNote, .search, .escape:
             guard value.isEmpty else { return nil }
         }
         return (action, value)
@@ -76,7 +80,8 @@ struct ScratchSidebar: NSViewRepresentable {
             state.epoch = last?.epoch ?? 0
             guard state != last else { return }
             // Ignore queued actions from a previous recording, query session or selection.
-            if last?.recent != state.recent || last?.locked != state.locked || last?.showing != state.showing || last?.selected != state.selected {
+            if last?.directory != state.directory || last?.recent != state.recent ||
+                last?.locked != state.locked || last?.showing != state.showing || last?.selected != state.selected {
                 state.epoch += 1
             }
             let requestFocus = (state.showing && state.focus != last?.focus)

@@ -2,16 +2,17 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum DiaryAction: Equatable {
-    case shortcuts, newNote, newRecording, recent, reload, format(MarkdownAction), zoom(Int)
+    case shortcuts, newNote, newFolder, newRecording, recent, reload, format(MarkdownAction), zoom(Int)
     case library, find, replace, plain, export, list, settings, save, pin, source
 }
 
 extension Recorder {
-    /// The sidebar plus creates a standalone note, even when a recording is paused.
+    /// The New Note command stays independent of the recording session.
     func newNote() -> String? {
         guard canBrowse, prompt == nil, removal == nil, saveEdits() else { return nil }
         do {
-            let id = try JournalOutput.createNote(beside: selected)
+            let id = try JournalOutput.createNote(beside: selected, directory: library.creationDirectory)
+            if !library.browsing { library.directory = nil }
             library.close()
             checkForUpdates()
             select(id)
@@ -38,6 +39,18 @@ final class LibrarySearch: ObservableObject {
     @Published private(set) var pinned: Set<String>
     private let defaults: UserDefaults
     @Published var recentOnly = false
+    // nil keeps the original all-notes view. An explicit folder takes precedence
+    // over the last opened document when creating another note or folder.
+    @Published var directory: String?
+    var browsing: Bool { !recentOnly && query.isEmpty }
+    var creationDirectory: String? { browsing ? directory : nil }
+
+    func browse(_ path: String) {
+        close()
+        recentOnly = false
+        directory = path
+    }
+
     @Published private(set) var recentIDs: [String]
     private var folder: String
     private var key: String { "pinned:" + folder }
@@ -46,6 +59,7 @@ final class LibrarySearch: ObservableObject {
     func useFolder(_ url: URL) {
         close()
         recentOnly = false
+        directory = nil
         folder = url.standardizedFileURL.path
         pinned = Set(defaults.stringArray(forKey: key) ?? [])
         recentIDs = defaults.stringArray(forKey: recentKey) ?? []
@@ -87,7 +101,10 @@ final class LibrarySearch: ObservableObject {
     }
 
     func visible(_ entries: [Entry]) -> [Entry] {
-        let rows = query.isEmpty ? entries : entries.filter { hits.contains($0.id) }
+        var rows = query.isEmpty ? entries : entries.filter { hits.contains($0.id) }
+        if let path = creationDirectory, !path.isEmpty {
+            rows = rows.filter { $0.id.hasPrefix(path + "/") }
+        }
         if recentOnly {
             let lookup = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             return recentIDs.compactMap { lookup[$0] }
@@ -128,17 +145,73 @@ extension JournalEditor {
     }
 }
 
+enum NoteDirectory {
+    static func parent(of entry: Entry?) -> String {
+        entry.map { ($0.id as NSString).deletingLastPathComponent } ?? ""
+    }
+
+    private static func allowed(_ name: String, ignoring ignored: Set<String> = Set(NoteFolder.ignored)) -> Bool {
+        !name.isEmpty && !name.hasPrefix(".") && name.utf8.count <= 255 &&
+        name.rangeOfCharacter(from: CharacterSet(charactersIn: "/\\:").union(.controlCharacters)) == nil &&
+        !ignored.contains(name)
+    }
+
+    private static func visible(_ url: URL) -> Bool {
+        guard let info = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .isHiddenKey])
+        else { return false }
+        return info.isDirectory == true && info.isSymbolicLink != true && info.isPackage != true &&
+            info.isHidden != true && !Entry.isRecordingFolder(url)
+    }
+
+    static func resolve(_ path: String, in root: URL) throws -> URL {
+        var current = try NoteFolder.available(root)
+        guard !Entry.isRecordingFolder(current) else {
+            throw Failure(InterfaceLanguage.current("请选择有效的笔记文件夹。", "Select a valid notes folder."))
+        }
+        if !path.isEmpty {
+            for name in path.components(separatedBy: "/") {
+                guard allowed(name), visible(current.appending(path: name)) else {
+                    throw Failure(InterfaceLanguage.current("笔记文件夹不可用。", "Notes folder unavailable."))
+                }
+                current = current.appending(path: name)
+            }
+        }
+        return current
+    }
+
+    static func children(of path: String, in root: URL = Entry.root) throws -> [String] {
+        let parent = try resolve(path, in: root)
+        let contents = try Entry.files.contentsOfDirectory(at: parent, includingPropertiesForKeys:
+            [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .isHiddenKey], options: .skipsHiddenFiles)
+        let ignored = Set(NoteFolder.ignored)
+        return contents.filter { allowed($0.lastPathComponent, ignoring: ignored) && visible($0) }
+            .map(\.lastPathComponent).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    static func create(_ value: String, under path: String, in root: URL = Entry.root) throws -> String {
+        let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard allowed(name) else {
+            throw Failure(InterfaceLanguage.current("请输入有效的文件夹名称，避开隐藏或忽略的目录。",
+                                                    "Choose a valid name outside hidden or ignored folders."))
+        }
+        let parent = try resolve(path, in: root)
+        do {
+            try Entry.files.createDirectory(at: parent.appending(path: name), withIntermediateDirectories: false)
+        } catch CocoaError.fileWriteFileExists {
+            throw Failure(InterfaceLanguage.current("已存在同名项目，请换个名称。", "That name is taken. Choose another name."))
+        }
+        return path.isEmpty ? name : path + "/" + name
+    }
+}
+
 enum JournalOutput {
     /// Scratch creates a titled Markdown file in the selected note's parent.
     /// A recording's private directory must never become that parent.
-    static func createNote(beside entry: Entry?, in root: URL = Entry.root,
+    static func createNote(beside entry: Entry?, directory path: String? = nil, in root: URL = Entry.root,
                            template: String = NoteFolder.template, at date: Date = Date()) throws -> String {
         let library = try NoteFolder.available(root)
-        let parent = entry.map { ($0.id as NSString).deletingLastPathComponent } ?? ""
-        let directory = try NoteFolder.available(parent.isEmpty ? library : library.appending(path: parent))
-        guard directory.pathComponents.starts(with: library.pathComponents), !Entry.isRecordingFolder(directory) else {
-            throw Failure(InterfaceLanguage.current("请选择有效的笔记文件夹。", "Select a valid notes folder."))
-        }
+        let parent = path ?? NoteDirectory.parent(of: entry)
+        let directory = try NoteDirectory.resolve(parent, in: library)
         let fallback = InterfaceLanguage.current("未命名", "Untitled")
         let pattern = template.trimmingCharacters(in: .whitespacesAndNewlines)
         let counter = NoteFolder.nextCounter(in: library)
