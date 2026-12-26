@@ -391,3 +391,27 @@ final class ReadingTests: XCTestCase {
         XCTAssertTrue(ReadingPreferences(defaults: defaults).colors.isEmpty)
     }
 }
+
+extension ReadingTests {
+    func testScratchPresetAndOneTimeMigration() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(try JSONEncoder().encode(ReadingStyle(size: 16)), forKey: "readingAppearance")
+        let prefs = ReadingPreferences(defaults: defaults)
+        XCTAssertEqual(prefs.style.size, 15)
+        XCTAssertEqual(prefs.style.headingSize(1), 33.75)
+        XCTAssertEqual(prefs.style.paragraphGap, 13.125)
+        XCTAssertEqual(prefs.style.lineHeight, 1.6)
+        XCTAssertEqual(prefs.style.columnWidth, 720)
+        prefs.setSize(16)
+        XCTAssertEqual(ReadingPreferences(defaults: defaults).style.size, 16)
+        defaults.removePersistentDomain(forName: suite)
+        let custom = ReadingStyle(family: .serif, size: 16)
+        defaults.set(try JSONEncoder().encode(custom), forKey: "readingAppearance")
+        let saved = ReadingPreferences(defaults: defaults)
+        XCTAssertEqual(saved.style, custom)
+        saved.change("reset", value: "")
+        XCTAssertEqual(saved.style, ReadingStyle())
+    }
+}

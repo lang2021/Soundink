@@ -48,7 +48,7 @@ struct SidebarState: Encodable, Equatable {
 struct ScratchSidebar: NSViewRepresentable {
     var resource = Bundle.main.url(forResource: "Sidebar", withExtension: "html")
     var state: SidebarState
-    let perform: (SidebarState.Action, String) -> Void
+    let perform: (SidebarState.Action, String, SidebarMenuAnchor?) -> Void
     let fallback: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -102,10 +102,43 @@ struct ScratchSidebar: NSViewRepresentable {
         }
 
         override func receive(_ body: [String: Any]) {
-            if let (action, value) = last?.validate(body) { parent.perform(action, value) }
+            guard let (action, value) = last?.validate(body) else { return }
+            if action == .menu {
+                guard let web, let anchor = SidebarMenuAnchor(body, in: web) else { return }
+                parent.perform(action, value, anchor)
+            } else { parent.perform(action, value, nil) }
         }
 
         override func fallback() { parent.fallback() }
+    }
+}
+
+struct SidebarMenuAnchor {
+    let click: CGPoint
+    let windowFrame: CGRect
+
+    init(click: CGPoint, windowFrame: CGRect) {
+        self.click = click
+        self.windowFrame = windowFrame
+    }
+
+    @MainActor init?(_ body: [String: Any], in web: WKWebView) {
+        guard let x = body["x"] as? Double, let y = body["y"] as? Double,
+              (0...1).contains(x), (0...1).contains(y),
+              let window = web.window, let content = window.contentView else { return nil }
+        let point = CGPoint(x: web.bounds.minX + x * web.bounds.width,
+                            y: web.bounds.minY + (web.isFlipped ? y : 1 - y) * web.bounds.height)
+        click = window.convertPoint(toScreen: web.convert(point, to: nil))
+        windowFrame = window.convertToScreen(content.convert(content.bounds, to: nil))
+    }
+
+    // NSMenu expects the upper left corner in unflipped screen coordinates.
+    func origin(for size: CGSize) -> CGPoint {
+        let area = windowFrame.insetBy(dx: 8, dy: 8)
+        let x = click.x + 5 + size.width <= area.maxX ? click.x + 5 : click.x - size.width - 5
+        let y = click.y - 3 - size.height >= area.minY ? click.y - 3 : click.y + size.height + 3
+        return CGPoint(x: max(area.minX, min(x, area.maxX - size.width)),
+                       y: min(area.maxY, max(y, area.minY + size.height)))
     }
 }
 
@@ -113,24 +146,43 @@ struct ScratchSidebar: NSViewRepresentable {
 final class SidebarMenu: NSObject {
     private let pin: () -> Void
     private let copy: () -> Void
+    private let trash: () -> Void
 
-    init(pin: @escaping () -> Void, copy: @escaping () -> Void) {
+    init(pin: @escaping () -> Void, copy: @escaping () -> Void, trash: @escaping () -> Void) {
         self.pin = pin
         self.copy = copy
+        self.trash = trash
     }
 
-    func show(pinned: Bool, canCopy: Bool) {
+    func items(pinned: Bool, canCopy: Bool, canTrash: Bool) -> NSMenu {
         let ui = InterfaceLanguage.current
         let menu = NSMenu()
-        menu.addItem(withTitle: pinned ? ui("取消置顶", "Unpin") : ui("置顶", "Pin"), action: #selector(toggle), keyEquivalent: "").target = self
-        if canCopy {
-            menu.addItem(withTitle: ui("复制文件路径", "Copy file path"), action: #selector(copyFile), keyEquivalent: "").target = self
+        menu.autoenablesItems = false
+        func add(_ title: String, _ symbol: String, _ action: Selector) -> NSMenuItem {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            return item
         }
+        _ = add(pinned ? ui("取消置顶", "Unpin") : ui("置顶", "Pin"), pinned ? "pin.slash" : "pin", #selector(toggle))
+        if canCopy { _ = add(ui("复制文件路径", "Copy file path"), "doc.on.doc", #selector(copyFile)) }
+        menu.addItem(.separator())
+        let remove = add(ui("移到废纸篓…", "Move to Trash…"), "trash", #selector(moveToTrash))
+        remove.isEnabled = canTrash
+        if canTrash {
+            remove.attributedTitle = NSAttributedString(string: remove.title, attributes: [.foregroundColor: NSColor.systemRed])
+        }
+        return menu
+    }
+
+    func show(at anchor: SidebarMenuAnchor, pinned: Bool, canCopy: Bool, canTrash: Bool) {
+        let menu = items(pinned: pinned, canCopy: canCopy, canTrash: canTrash)
         _ = withExtendedLifetime(self) {
-            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+            menu.popUp(positioning: nil, at: anchor.origin(for: menu.size), in: nil)
         }
     }
 
     @objc private func toggle() { pin() }
     @objc private func copyFile() { copy() }
+    @objc private func moveToTrash() { trash() }
 }

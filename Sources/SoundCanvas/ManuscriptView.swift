@@ -6,7 +6,7 @@ final class ManuscriptTextView: NSTextView {
 
     // Scratch scrolls the entire editor pane and limits only the inner prose.
     // Use the actual clip width so a permanent system scrollbar also fits.
-    var columnWidth = ReadingStyle().maxWidth {
+    var columnWidth = ReadingStyle().columnWidth {
         didSet { if oldValue != columnWidth { updateColumn() } }
     }
 
@@ -17,8 +17,8 @@ final class ManuscriptTextView: NSTextView {
 
     private func updateColumn() {
         guard frame.width > 0 else { return }
-        let margin = min(frame.width / 2, max(32, (frame.width - columnWidth) / 2))
-        let inset = NSSize(width: margin, height: 28)
+        let margin = min(frame.width / 2, max(ReadingStyle.gutter, (frame.width - columnWidth) / 2))
+        let inset = NSSize(width: margin, height: 32)
         if textContainerInset != inset { textContainerInset = inset }
     }
 
@@ -126,7 +126,7 @@ struct ManuscriptView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let text = scroll.documentView as? ManuscriptTextView else { return }
-        text.columnWidth = reading.maxWidth
+        text.columnWidth = reading.columnWidth
         let coordinator = context.coordinator
         let highlight = selectionColor ?? NSColor.selectedTextBackgroundColor
         if text.selectedTextAttributes[.backgroundColor] as? NSColor != highlight {
@@ -271,21 +271,24 @@ struct ManuscriptView: NSViewRepresentable {
             // Markdown commonly separates paragraphs with an empty line.
             // Keep its character (and undo position) but shrink its visual height.
             let source = text.string as NSString
+            let gap = NSMutableParagraphStyle()
+            gap.minimumLineHeight = reading.paragraphGap
+            gap.maximumLineHeight = reading.paragraphGap
             var location = 0
             while location < source.length {
                 let range = source.paragraphRange(for: NSRange(location: location, length: 0))
                 if range.length == 1 && source.character(at: location) == 10 {
                     storage.addAttributes([.font: NSFont.systemFont(ofSize: size / 2),
-                                           .paragraphStyle: NSParagraphStyle.default], range: range)
+                                           .paragraphStyle: gap], range: range)
                 }
                 location = NSMaxRange(range)
             }
             var start = 0
             if storage.length > 0, editor.page?.showsHeading == true {
                 let heading = source.paragraphRange(for: NSRange(location: 0, length: 0))
-                let titleSize = size * (heading.length > 80 ? 21.0 : 30.0) / 16
+                let titleSize = reading.headingSize(1)
                 storage.addAttributes([.font: JournalFonts.base(reading, size: titleSize, heading: true),
-                                       .paragraphStyle: JournalFonts.paragraph(reading, heading: true)], range: heading)
+                                       .paragraphStyle: JournalFonts.paragraph(reading, level: 1)], range: heading)
                 JournalFonts.applyChinese(to: storage, range: heading, style: reading, size: titleSize, heading: true)
                 start = NSMaxRange(heading)
             }

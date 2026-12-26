@@ -160,6 +160,10 @@ extension FinishTests {
         XCTAssertTrue(recorder.canBrowse)
         XCTAssertEqual(recorder.elapsed, 1)
         let levels = recorder.levels
+        XCTAssertFalse(recorder.canTrash(recording))
+        XCTAssertTrue(recorder.canTrash(other))
+        recorder.requestRemoval(recording)
+        XCTAssertNil(recorder.removal)
         recorder.select(other.id)
         XCTAssertEqual(recorder.pageState, .idle)
         XCTAssertEqual(recorder.editor.page?.title, "旧日记")
@@ -248,6 +252,11 @@ extension FinishTests {
         buffer.floatChannelData![0].update(repeating: silence ? 0 : 0.15, count: 16000)
         recorder.beginRecording(entry, capture: capture, lock: try entry.lock(recording: true),
                                 engine: TestInput(), session: silence ? nil : TestSession(), appendingTo: note)
+        if let note {
+            recorder.togglePause()
+            XCTAssertFalse(recorder.canTrash(note.entry))
+            recorder.togglePause()
+        }
         capture.receive(buffer)
         recorder.finish()
         for _ in 0..<500 where recorder.state != .idle { try await Task.sleep(for: .milliseconds(20)) }

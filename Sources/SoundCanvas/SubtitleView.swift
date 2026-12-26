@@ -45,11 +45,11 @@ struct SubtitleView: View {
                         }
                         Color.clear.frame(height: max(22, viewport.size.height * 0.29)).id("live")
                     }
-                    .font(.system(size: min(maxWidth, viewport.size.width - 64) < 520 ? 21 : 24))
+                    .font(.system(size: min(maxWidth, viewport.size.width - 2 * ReadingStyle.gutter) < 520 ? 21 : 24))
                     .lineSpacing(8)
                     .textSelection(.enabled)
                     .frame(maxWidth: maxWidth, alignment: .leading)
-                    .padding(.horizontal, 32)
+                    .padding(.horizontal, ReadingStyle.gutter)
                     .frame(maxWidth: .infinity)
                 }
                 .onScrollGeometryChange(for: Bool.self, of: atBottom) { _, value in

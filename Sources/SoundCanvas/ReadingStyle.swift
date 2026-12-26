@@ -6,7 +6,9 @@ struct ReadingStyle: Codable, Equatable {
     enum Direction: String, Codable { case auto, ltr, rtl }
     var family: Family = .sans
     var chinese = ""
-    var size = 16
+    // Scratch 9a0cf13, ThemeContext.tsx (runtime settings override App.css).
+    static let gutter: CGFloat = 24
+    var size = 15
     var letterSpacing = 0.0
     var weight = 600
     var lineHeight = 1.6
@@ -24,7 +26,13 @@ struct ReadingStyle: Codable, Equatable {
         case .custom: CGFloat(customWidth)
         }
     }
+    var columnWidth: CGFloat { maxWidth - 2 * Self.gutter }
     var pointSize: CGFloat { CGFloat(size) }
+    var paragraphGap: CGFloat { pointSize * 0.875 }
+
+    func headingSize(_ level: Int) -> CGFloat {
+        pointSize * [2.25, 1.75, 1.5, 1.25, 1, 1][level - 1]
+    }
 }
 
 @MainActor
@@ -48,16 +56,30 @@ final class ReadingPreferences: ObservableObject {
         if let data = defaults.data(forKey: Self.appearance),
            let saved = try? JSONDecoder().decode(ReadingStyle.self, from: data) {
             style = saved
-            return
+        } else {
+            style = Self.legacy(defaults)
         }
+        // Upgrade only an untouched old preset, once. A later explicit 16 must stick.
+        let migrated = "scratchTypographyV091"
+        if !defaults.bool(forKey: migrated) {
+            if style == ReadingStyle(size: 16) {
+                style = ReadingStyle()
+                defaults.set(try? JSONEncoder().encode(style), forKey: Self.appearance)
+                defaults.set(style.size, forKey: Self.key)
+            }
+            defaults.set(true, forKey: migrated)
+        }
+    }
+
+    private static func legacy(_ defaults: UserDefaults) -> ReadingStyle {
         // Keep the old preferences intact for downgrades. Only import the visible setting.
         struct Previous: Decodable { let size: Int }
         let previous = defaults.data(forKey: "manuscriptTypography").flatMap {
             try? JSONDecoder().decode(Previous.self, from: $0)
         }
-        let size = defaults.object(forKey: Self.key) as? Int ?? previous?.size ?? 16
+        let size = defaults.object(forKey: Self.key) as? Int ?? previous?.size ?? ReadingStyle().size
         let spacing = defaults.double(forKey: Self.spacingKey)
-        style = ReadingStyle(size: min(24, max(12, size)), letterSpacing: Self.normalizedSpacing(spacing))
+        return ReadingStyle(size: min(24, max(12, size)), letterSpacing: Self.normalizedSpacing(spacing))
     }
 
     func change(_ key: String, value: String) {
@@ -171,22 +193,23 @@ enum JournalFonts {
         }
     }
 
-    static func paragraph(_ style: ReadingStyle, heading: Bool = false) -> NSParagraphStyle {
+    static func paragraph(_ style: ReadingStyle, level: Int? = nil) -> NSParagraphStyle {
         let paragraph = NSMutableParagraphStyle()
         switch style.direction {
         case .auto: paragraph.baseWritingDirection = .natural
         case .ltr: paragraph.baseWritingDirection = .leftToRight
         case .rtl: paragraph.baseWritingDirection = .rightToLeft
         }
-        if !heading {
-            let height = style.pointSize * style.lineHeight
-            paragraph.minimumLineHeight = height
-            // Without an upper bound AppKit collapses the tightest options to the same leading.
-            paragraph.maximumLineHeight = height
-            paragraph.paragraphSpacing = style.pointSize * 0.19
+        let height: CGFloat
+        if let level {
+            let size = style.headingSize(level)
+            height = size * (level == 1 ? 1.2 : 1.3)
+            paragraph.paragraphSpacing = size * (level <= 2 ? 0.35 : (level <= 4 ? 0.5 : 0.25))
         } else {
-            paragraph.paragraphSpacing = style.pointSize * 0.375
+            height = style.pointSize * style.lineHeight
         }
+        paragraph.minimumLineHeight = height
+        paragraph.maximumLineHeight = height
         return paragraph
     }
 }

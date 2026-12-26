@@ -3,7 +3,7 @@ import AppKit
 /// Keep source offsets intact for native editing, find, undo and Markdown export.
 @MainActor
 enum ManuscriptMarks {
-    private static let headings = try! NSRegularExpression(pattern: #"(?m)^(#{1,4}) [^\r\n]+"#)
+    private static let headings = try! NSRegularExpression(pattern: #"(?m)^(#{1,6}) [^\r\n]+"#)
     private static let inline = try! NSRegularExpression(
         pattern: #"(\*\*[^*\r\n]+\*\*|~~[^~\r\n]+~~|\x60[^\x60\r\n]+\x60|(?<![\p{L}\d])_[^_\r\n]+_(?![\p{L}\d]))"#)
 
@@ -13,9 +13,9 @@ enum ManuscriptMarks {
         let muted = ink.withAlphaComponent(0.45)
         for match in headings.matches(in: storage.string, range: range) {
             let marker = match.range(at: 1)
-            let size = style.pointSize * [1.875, 1.5, 1.25, 1][marker.length - 1]
+            let size = style.headingSize(marker.length)
             storage.addAttributes([.font: JournalFonts.base(style, size: size, heading: true),
-                                   .paragraphStyle: JournalFonts.paragraph(style, heading: true)], range: match.range)
+                                   .paragraphStyle: JournalFonts.paragraph(style, level: marker.length)], range: match.range)
             storage.addAttribute(.foregroundColor, value: muted, range: marker)
             JournalFonts.applyChinese(to: storage, range: match.range, style: style, size: size, heading: true)
         }

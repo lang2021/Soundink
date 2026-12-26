@@ -153,7 +153,18 @@ function Sidebar({ state }: { state: State }) {
             return (
               <div key={row.id} data-entry={i} data-current={selected} data-active={!!active} inert={state.locked}
                    onClick={() => { if (!state.locked) { focusRow(i); send("select", row.id); } }}
-                   onContextMenu={e => { e.preventDefault(); send("menu", row.id); }}>
+                   onContextMenu={e => {
+                     e.preventDefault();
+                     if (state.locked) return;
+                     // WebKit delivers the message asynchronously. Keep the original click,
+                     // including when interface zoom changes the native view's scale.
+                     const rect = e.currentTarget.getBoundingClientRect();
+                     const keyboard = e.clientX === 0 && e.clientY === 0;
+                     const x = keyboard ? rect.left + 20 : e.clientX;
+                     const y = keyboard ? rect.top + rect.height / 2 : e.clientY;
+                     post({ action: "menu", value: row.id, epoch: state.epoch,
+                            x: x / window.innerWidth, y: y / window.innerHeight });
+                   }}>
                 <CachedItem title={active || row.title} meta={row.time} subtitle={active ? "" : row.detail}
                             isSelected={selected} isPinned={row.pinned}/>
               </div>

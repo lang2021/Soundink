@@ -78,13 +78,13 @@ final class JournalToolsTests: XCTestCase {
         let scroll = try XCTUnwrap(text.enclosingScrollView)
         XCTAssertTrue(scroll.hasVerticalScroller)
         XCTAssertFalse(scroll.hasHorizontalScroller)
-        XCTAssertEqual(text.textContainerInset.width, 32)
+        XCTAssertEqual(text.textContainerInset.width, 24)
         window.setContentSize(.init(width: 1160, height: 260))
         host.layoutSubtreeIfNeeded()
         XCTAssertEqual(scroll.frame.width, 1160, accuracy: 1)
         let layout = try XCTUnwrap(text.layoutManager)
         let container = try XCTUnwrap(text.textContainer)
-        XCTAssertEqual(container.size.width, ReadingStyle().maxWidth, accuracy: 1)
+        XCTAssertEqual(container.size.width, 720, accuracy: 1)
         XCTAssertEqual(text.textContainerOrigin.x, (text.bounds.width - container.size.width) / 2, accuracy: 1)
         layout.ensureLayout(for: container)
         let margin = scroll.convert(NSPoint(x: 20, y: 80), to: nil)
@@ -476,5 +476,119 @@ final class JournalToolsTests: XCTestCase {
         let name = NoteFolder.name("{timestamp}-{counter}-{date}-{time}-{year}-{month}-{day}-{monthName}-{monthShort}-{weekday}-{weekdayShort}-{dayOrdinal}", at: date, counter: 4)
         XCTAssertTrue(name.hasPrefix("1700000000-4-2023-11-"))
         XCTAssertFalse(name.contains("{"))
+    }
+}
+
+extension JournalToolsTests {
+    @MainActor
+    func testPendingRecordingWithNoMarkdownCannotMoveWhileLocked() throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        let folder = Entry.root.appending(path: UUID().uuidString)
+        try Entry.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? Entry.files.removeItem(at: folder) }
+        let note = try Entry.create(at: Date(), in: folder)
+        try Data("pending".utf8).write(to: note.audio)
+        let recorder = Recorder(preloadModel: false)
+        let pending = try XCTUnwrap(recorder.entries.first { $0.id.hasSuffix(note.id) })
+        recorder.select(pending.id)
+        XCTAssertNil(pending.current)
+        recorder.requestRemoval(pending)
+        let lock = try pending.lock(recording: true)
+        recorder.confirmRemoval { _ in XCTFail("recording locked") }
+        XCTAssertTrue(Entry.files.fileExists(atPath: pending.audio.path))
+        XCTAssertFalse(recorder.message.isEmpty)
+        try lock.close()
+        recorder.requestRemoval(pending)
+        let moved = folder.appending(path: ".removed")
+        recorder.confirmRemoval { try Entry.files.moveItem(at: $0, to: moved) }
+        XCTAssertEqual(try Data(contentsOf: moved.appending(path: "audio.wav")), Data("pending".utf8))
+        XCTAssertNotEqual(recorder.selected?.id, pending.id)
+    }
+
+    @MainActor
+    func testTrashMovesOnlyConfirmedNoteAndCommitsListChangesAfterSuccess() throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        let folder = Entry.root.appending(path: UUID().uuidString)
+        try Entry.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? Entry.files.removeItem(at: folder) }
+        let note = try Entry.create(at: Date(), in: folder)
+        try Data("录音".utf8).write(to: note.audio)
+        try Data("笔记".utf8).write(to: note.original)
+        let extra = try Entry.createTake(at: Date(), for: note)
+        try Data("追加".utf8).write(to: extra.audio)
+        let file = folder.appending(path: "普通.md")
+        try Data("正文".utf8).write(to: file)
+        let recorder = Recorder(preloadModel: false)
+        let bundle = try XCTUnwrap(recorder.entries.first { $0.id.hasSuffix(note.id) })
+        let loose = try XCTUnwrap(recorder.entries.first { $0.original.path == file.path })
+        recorder.select(loose.id)
+        recorder.select(bundle.id)
+        recorder.library.recentOnly = true
+        recorder.library.toggle(bundle.id)
+        recorder.editor.edit()
+        recorder.editor.draft += "修改"
+        recorder.requestRemoval(bundle)
+        XCTAssertNotNil(recorder.removal)
+        XCTAssertFalse(recorder.editor.dirty)
+        recorder.cancelRemoval()
+        recorder.confirmRemoval { _ in XCTFail("cancelled") }
+        recorder.requestRemoval(bundle)
+        recorder.confirmRemoval { _ in throw Failure("受保护") }
+        XCTAssertEqual(recorder.message, "受保护")
+        XCTAssertTrue(recorder.library.pinned.contains(bundle.id))
+        XCTAssertEqual(recorder.library.recentIDs.first, bundle.id)
+        XCTAssertEqual(recorder.selected?.id, bundle.id)
+        let moved = folder.appending(path: ".moved")
+        recorder.requestRemoval(bundle)
+        recorder.confirmRemoval { url in
+            XCTAssertEqual(url.path, note.audio.deletingLastPathComponent().path)
+            try Entry.files.moveItem(at: url, to: moved)
+        }
+        XCTAssertEqual(recorder.selected?.id, loose.id, recorder.message)
+        XCTAssertFalse(recorder.library.recentIDs.contains(bundle.id))
+        XCTAssertFalse(recorder.library.pinned.contains(bundle.id))
+        XCTAssertFalse(recorder.entries.contains { $0.id == bundle.id })
+        XCTAssertEqual(try Data(contentsOf: moved.appending(path:"audio.wav")), Data("录音".utf8))
+        XCTAssertEqual(try Data(contentsOf: moved.appending(path:".soundcanvas-recordings/\(extra.id)/audio.wav")), Data("追加".utf8))
+        XCTAssertTrue(try Entry(moved).read().contains("修改"))
+        XCTAssertTrue(Entry.files.fileExists(atPath: file.path))
+    }
+
+    @MainActor
+    func testTrashRejectsReplacementsAndMovesOnlyLooseMarkdown() throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        let folder = Entry.root.appending(path: UUID().uuidString)
+        try Entry.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? Entry.files.removeItem(at: folder) }
+        let file = folder.appending(path: "普通.md")
+        let other = folder.appending(path: "旁边.md")
+        let audio = folder.appending(path: "audio.wav")
+        let old = folder.appending(path: ".old")
+        try Data("![audio](audio.wav)".utf8).write(to: file)
+        try Data("test".utf8).write(to: other)
+        try Data("保留".utf8).write(to: audio)
+        let recorder = Recorder(preloadModel: false)
+        let loose = try XCTUnwrap(recorder.entries.first { $0.original.path == file.path })
+        let sibling = try XCTUnwrap(recorder.entries.first { $0.original.path == other.path })
+        recorder.select(sibling.id)
+        recorder.requestRemoval(loose)
+        XCTAssertNotNil(recorder.removal)
+        try Entry.files.moveItem(at: file, to: old)
+        try Data("replacement".utf8).write(to: file)
+        recorder.confirmRemoval { _ in XCTFail("replacement") }
+        XCTAssertFalse(recorder.message.isEmpty)
+        try Entry.files.removeItem(at: file)
+        try Entry.files.createSymbolicLink(at: file, withDestinationURL: other)
+        XCTAssertThrowsError(try NoteRemoval(loose))
+        try Entry.files.removeItem(at: file)
+        try Entry.files.moveItem(at: old, to: file)
+        recorder.requestRemoval(loose)
+        recorder.confirmRemoval { url in
+            XCTAssertEqual(url.path, file.path)
+            try Entry.files.moveItem(at: url, to: old)
+        }
+        XCTAssertFalse(Entry.files.fileExists(atPath: file.path))
+        XCTAssertEqual(recorder.selected?.id, sibling.id)
+        XCTAssertEqual(try Data(contentsOf: audio), Data("保留".utf8))
     }
 }

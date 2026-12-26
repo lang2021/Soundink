@@ -150,3 +150,45 @@ struct RecordingPromptView: View {
         .onExitCommand { recorder.prompt = nil }
     }
 }
+
+struct RemovalPrompt: View {
+    @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
+    let recorder: Recorder
+    let removal: NoteRemoval
+    let ink: Ink
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(ink.dark ? 0.32 : 0.12).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 0) {
+                Label(ui("移到废纸篓？", "Move to Trash?"), systemImage: "trash")
+                    .font(.system(size: 17, weight: .semibold))
+                Text(removal.title).font(.system(size: 14, weight: .medium))
+                    .lineLimit(2).padding(.top, 16)
+                Text(removal.entry.id).font(.system(size: 12)).foregroundStyle(ink.secondary)
+                    .lineLimit(2).truncationMode(.middle).padding(.top, 4)
+                Text(removal.bundle
+                     ? ui("整个笔记文件夹将移到废纸篓，包括录音、文字稿和修改历史。", "The entire note folder will move to the Trash, including recordings, transcripts and edit history.")
+                     : ui("只移走这份 Markdown 文件，引用的图片和音频会保留。", "Only this Markdown file will move. Linked images and audio will stay in place."))
+                    .font(.system(size: 14)).lineSpacing(4)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 14)
+                HStack(spacing: 9) {
+                    Spacer()
+                    Button(ui("取消", "Cancel"), action: recorder.cancelRemoval)
+                        .buttonStyle(RecordingButtonStyle(ink: ink, primary: false))
+                        .keyboardShortcut(.cancelAction)
+                    Button(role: .destructive) { recorder.confirmRemoval() } label: {
+                        Text(ui("移到废纸篓", "Move to Trash"))
+                            .font(.system(size: 13, weight: .medium)).padding(.horizontal, 12).frame(height: 30)
+                            .foregroundStyle(.white).background(Color.red, in: RoundedRectangle(cornerRadius: 7))
+                    }.buttonStyle(.plain)
+                }.padding(.top, 24)
+            }
+            .padding(22).frame(width: 356)
+            .background(RoundedRectangle(cornerRadius: 16).fill(ink.paper)
+                .shadow(color: .black.opacity(0.14), radius: 20, y: 6))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(ink.line))
+            .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
+        }
+    }
+}
