@@ -22,14 +22,18 @@ struct SoundCanvas: App {
     @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     @StateObject private var recorder = Recorder()
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
-        Window("SoundCanvas", id: "diary") {
+        // Finder can launch the app without first constructing its normal window.
+        delegate.openWindow = openWindow
+        return Window("SoundCanvas", id: "diary") {
             DiaryView(recorder: recorder)
                 .frame(minWidth: 760, minHeight: 550)
                 .background(CloseGuard(recorder: recorder))
-                .onAppear { delegate.recorder = recorder }
+                .onAppear { delegate.attach(recorder) }
         }
+        .defaultLaunchBehavior(.presented)
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 930, height: 660)
         .commands {
@@ -77,10 +81,57 @@ struct SoundCanvas: App {
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    weak var recorder: Recorder?
+    private(set) weak var recorder: Recorder?
+    var openWindow: OpenWindowAction?
+    private var waiting: [URL] = []
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func attach(_ recorder: Recorder) {
+        self.recorder = recorder
+        if !waiting.isEmpty {
+            DispatchQueue.main.async { [weak self] in self?.presentFiles() }
+        }
+    }
+
+    // The default SwiftUI open-document route closes this single Window before
+    // forwarding the files. Receive Finder's event before that teardown instead.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(openDocuments(_:reply:)),
+                                                    forEventClass: kCoreEventClass, andEventID: kAEOpenDocuments)
+    }
+
+    @objc private func openDocuments(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        guard let list = event.paramDescriptor(forKeyword: keyDirectObject) else { return }
+        let urls = (0..<list.numberOfItems).compactMap { list.atIndex($0 + 1)?.fileURLValue }
+        application(NSApp, open: urls)
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        waiting.append(contentsOf: urls)
+        // Finish launch before asking SwiftUI to present its existing scene.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.openWindow?(id: "diary")
+            self.presentFiles()
+        }
+    }
+
+    private func presentFiles() {
+        guard let recorder, !waiting.isEmpty else { return }
+        if NSApp.isHidden { NSApp.unhide(nil) }
+        if let window = recorder.mainWindow ?? NSApp.mainWindow {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+            window.orderFrontRegardless()
+        }
+        NSApp.activate()
+        recorder.pendingURLs.append(contentsOf: waiting)
+        waiting.removeAll()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { waiting.isEmpty }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let recorder, recorder.quitPhase != .approved else { return .terminateNow }

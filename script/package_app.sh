@@ -23,6 +23,24 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleVersion</key><string>$build</string>
 <key>SoundCanvasRevision</key><string>$revision</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
+<key>CFBundleDocumentTypes</key>
+<array><dict>
+    <key>CFBundleTypeName</key><string>Markdown</string>
+    <key>CFBundleTypeRole</key><string>Editor</string>
+    <key>LSHandlerRank</key><string>Alternate</string>
+    <key>LSItemContentTypes</key><array><string>net.daringfireball.markdown</string></array>
+    <key>CFBundleTypeExtensions</key><array><string>md</string><string>markdown</string></array>
+</dict></array>
+<key>UTImportedTypeDeclarations</key>
+<array><dict>
+    <key>UTTypeIdentifier</key><string>net.daringfireball.markdown</string>
+    <key>UTTypeDescription</key><string>Markdown</string>
+    <key>UTTypeConformsTo</key><array><string>public.plain-text</string></array>
+    <key>UTTypeTagSpecification</key><dict>
+        <key>public.filename-extension</key><array><string>md</string><string>markdown</string></array>
+        <key>public.mime-type</key><string>text/markdown</string>
+    </dict>
+</dict></array>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>NSMicrophoneUsageDescription</key><string>录制语音日记并在本机转录。</string>
 </dict></plist>

@@ -20,6 +20,7 @@ struct CloseGuard: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window, window.delegate !== self else { return }
+            recorder.mainWindow = window
             original = window.delegate
             window.delegate = self
         }
@@ -113,15 +114,15 @@ struct RecordingPromptView: View {
                       systemImage: prompt == .destination ? "waveform" : "waveform.badge.exclamationmark")
                     .font(.system(size: 17, weight: .semibold))
                 if prompt == .destination {
-                    Text(recorder.editor.document == nil ? ui("当前没有可追加的笔记。", "There is no open note to append to.") : ui("追加会保留原文，并在笔记末尾加入这次转录。", "Append keeps the original text and adds the transcript at the end."))
+                    Text(!recorder.canAppend ? ui("当前没有可追加的笔记。", "There is no open note to append to.") : ui("追加会保留原文，并在笔记末尾加入这次转录。", "Append keeps the original text and adds the transcript at the end."))
                         .foregroundStyle(ink.secondary)
                     HStack {
                         Button(ui("取消", "Cancel")) { recorder.prompt = nil }
                             .keyboardShortcut(.cancelAction)
                         Spacer()
                         Button(ui("追加到当前笔记", "Append to current note")) { recorder.start(using: choice, append: true) }
-                            .disabled(recorder.editor.document == nil)
-                            .opacity(recorder.editor.document == nil ? 0.45 : 1)
+                            .disabled(!recorder.canAppend)
+                            .opacity(!recorder.canAppend ? 0.45 : 1)
                         Button(ui("新建笔记", "New note")) { recorder.start(using: choice, append: false) }
                             .buttonStyle(RecordingButtonStyle(ink: ink, primary: true))
                             .keyboardShortcut(.defaultAction)

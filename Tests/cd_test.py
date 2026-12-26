@@ -49,6 +49,16 @@ class DeploymentTests(unittest.TestCase):
         cd.run("ditto", self.fixture, self.mac.app)
         return cd.info(self.mac.app)
 
+    def test_finder_markdown_document_type(self):
+        data = cd.info(self.fixture)
+        uti = "net.daringfireball.markdown"
+        doc = next(d for d in data["CFBundleDocumentTypes"] if uti in d["LSItemContentTypes"])
+        self.assertEqual(doc["CFBundleTypeRole"], "Editor")
+        self.assertEqual(doc["LSHandlerRank"], "Alternate")
+        imported = next(d for d in data["UTImportedTypeDeclarations"] if d["UTTypeIdentifier"] == uti)
+        self.assertIn("public.plain-text", imported["UTTypeConformsTo"])
+        self.assertTrue({"md", "markdown"} <= set(imported["UTTypeTagSpecification"]["public.filename-extension"]))
+
     def test_install_upgrade_repeat_and_rollback(self):
         old = self.install_old()
         note = self.home / "example.md"

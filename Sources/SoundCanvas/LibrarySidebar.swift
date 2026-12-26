@@ -78,7 +78,8 @@ struct LibrarySidebar: View {
     @State private var failed = false
     @State private var cursor: String?
     @FocusState private var listFocused: Bool
-    let entries: [Entry]
+    let allEntries: [Entry]
+    private var entries: [Entry] { library.recentOnly ? allEntries : allEntries.filter { !$0.isExternal } }
     let selected: String?
     let active: String?
     let locked: Bool

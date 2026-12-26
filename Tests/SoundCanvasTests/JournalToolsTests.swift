@@ -516,6 +516,111 @@ final class JournalToolsTests: XCTestCase {
     }
 
     @MainActor
+    func testFinderOpensInRecentAndKeepsExternalNotesOutOfLibrary() throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        let folder = Entry.root.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let name = "今日 小记.MD"
+        let local = folder.appending(path: name)
+        let external = root.appending(path: name)
+        try Data("内部".utf8).write(to: local)
+        try Data("外部".utf8).write(to: external)
+        let app = Recorder(preloadModel: false)
+        let id = folder.lastPathComponent + "/" + name
+        let path = external.resolvingSymlinksInPath().path
+        defer { app.library.forget(id); app.library.forget(path) }
+        app.library.open()
+        app.library.query = "没有结果"
+        app.pendingURLs = [local]
+        XCTAssertTrue(app.openPendingMarkdown())
+        XCTAssertEqual(app.selected?.id, id)
+        XCTAssertTrue(app.library.recentOnly)
+        XCTAssertFalse(app.library.showing)
+        XCTAssertTrue(app.library.query.isEmpty)
+        XCTAssertTrue(app.canAppend)
+        app.editor.edit()
+        app.editor.draft = "内部已保存"
+        app.pendingURLs = [external, local, external]
+        XCTAssertTrue(app.openPendingMarkdown())
+        XCTAssertEqual(try String(contentsOf: local, encoding: .utf8), "内部已保存")
+        XCTAssertEqual(app.editor.displayedText, "外部")
+        XCTAssertFalse(app.canAppend)
+        XCTAssertEqual(app.library.visible(app.entries).prefix(2).map(\.id), [path, id])
+        XCTAssertEqual(NoteDirectory.parent(of: app.selected), "")
+        XCTAssertFalse(app.canTrash(try XCTUnwrap(app.selected)))
+        app.library.recentOnly = false
+        XCTAssertFalse(app.library.visible(app.entries).contains { $0.isExternal })
+        app.editor.edit()
+        app.editor.draft = "外部已保存"
+        XCTAssertTrue(app.saveEdits())
+        XCTAssertEqual(try String(contentsOf: external, encoding: .utf8), "外部已保存")
+        let reopened = Recorder(preloadModel: false)
+        XCTAssertTrue(reopened.library.recentOnly)
+        XCTAssertEqual(reopened.selected?.id, path)
+        XCTAssertEqual(reopened.editor.displayedText, "外部已保存")
+        XCTAssertEqual(reopened.entries.filter { $0.id == path }.count, 1)
+        XCTAssertEqual(try Entry.list().filter { $0.original.lastPathComponent == name }.map(\.id), [id])
+        try FileManager.default.removeItem(at: external)
+        reopened.checkForUpdates()
+        XCTAssertFalse(reopened.entries.contains { $0.id == path })
+    }
+
+    @MainActor
+    func testFinderDoesNotMakeRecordingOriginalWritable() throws {
+        let recording = try fixture("recording", "原始录音")
+        let file = try Entry.openedMarkdown(recording.original)
+        let editor = JournalEditor()
+        try editor.open(file)
+        XCTAssertTrue(editor.displayedText?.contains("原始录音") == true)
+        editor.edit()
+        XCTAssertFalse(editor.editing)
+        XCTAssertThrowsError(try file.revise("覆盖", basedOn: file.document().base))
+    }
+
+    @MainActor
+    func testFinderDefersUntilSafeAndRejectsUnreadableRequests() throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let first = root.appending(path: "first.md")
+        let second = root.appending(path: "second.markdown")
+        let bad = root.appending(path: "invalid.md")
+        try Data("第一篇".utf8).write(to: first)
+        try Data("第二篇".utf8).write(to: second)
+        try Data([0xff]).write(to: bad)
+        let app = Recorder(preloadModel: false)
+        defer { for url in [first, second] { app.library.forget(url.resolvingSymlinksInPath().path) } }
+        app.state = .recording
+        app.pendingURLs = [first]
+        XCTAssertFalse(app.openPendingMarkdown())
+        app.state = .paused
+        XCTAssertTrue(app.openPendingMarkdown())
+        app.state = .idle
+        app.editor.edit()
+        app.editor.draft = "保留草稿"
+        try Data("其他应用修改".utf8).write(to: first)
+        app.pendingURLs = [second]
+        XCTAssertFalse(app.openPendingMarkdown())
+        XCTAssertEqual(app.pendingURLs, [second])
+        XCTAssertEqual(app.editor.draft, "保留草稿")
+        XCTAssertNotNil(app.editor.saveError)
+        app.discardFailedEdits()
+        XCTAssertTrue(app.openPendingMarkdown())
+        XCTAssertEqual(app.editor.displayedText, "第二篇")
+        try Data("刷新".utf8).write(to: second)
+        app.pendingURLs = [second]
+        XCTAssertTrue(app.openPendingMarkdown())
+        XCTAssertEqual(app.editor.displayedText, "刷新")
+        let ids = app.library.recentIDs
+        app.pendingURLs = [bad, root, URL(string: "https://example.org/remote.md")!]
+        XCTAssertFalse(app.openPendingMarkdown())
+        XCTAssertEqual(app.library.recentIDs, ids)
+        XCTAssertEqual(app.editor.displayedText, "刷新")
+        XCTAssertTrue(app.pendingURLs.isEmpty)
+    }
+
+    @MainActor
     func testRecentOrderPersistsAndStaysWithinFolder() throws {
         let a = try fixture("A", "甲")
         let b = try fixture("B", "乙")

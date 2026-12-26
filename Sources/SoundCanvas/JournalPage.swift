@@ -216,12 +216,13 @@ final class JournalEditor: ObservableObject {
         guard let entry, entry.status != "audio" else { return }
         let doc = try entry.document()
         let content = raw ? try entry.read(raw: true) : doc.text
-        self.raw = raw
+        self.raw = raw || entry.isArchivedMarkdown
         document = doc
         let opened = JournalPage(markdown: content, started: entry.started, standalone: entry.status == "markdown")
         if !opened.references.isEmpty {
             attachments = opened.references.map { ref in
-                let url = ref.resolve(from: raw ? entry.original : doc.base.id, in: root)
+                let fileRoot = entry.isExternal ? entry.original.deletingLastPathComponent() : root
+                let url = ref.resolve(from: raw ? entry.original : doc.base.id, in: fileRoot)
                 return url.map(Attachment.available) ?? .unavailable
             }
         } else if entry.status != "markdown" {

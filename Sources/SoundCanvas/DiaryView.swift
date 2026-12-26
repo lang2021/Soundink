@@ -25,6 +25,19 @@ struct DiaryView: View {
     }
     @State private var naming: Naming?
 
+    private var canOpenFiles: Bool {
+        recorder.canBrowse && !modal && !discard && editor.saveError == nil
+    }
+
+    private func openPendingFiles() {
+        guard canOpenFiles, recorder.openPendingMarkdown() else { return }
+        sheet = nil
+        settingsOpen = false
+        hidden = false
+        focusBody = nil
+        selectNewTitle = false
+    }
+
     init(recorder: Recorder) {
         self.recorder = recorder
         reading = recorder.reading
@@ -91,7 +104,7 @@ struct DiaryView: View {
                                    },
                                    copyFolder: copyFolder, canTrashFolder: recorder.canTrashFolder,
                                    trashFolder: recorder.requestFolderRemoval,
-                                   entries: recorder.entries, selected: recorder.selected?.id,
+                                   allEntries: recorder.entries, selected: recorder.selected?.id,
                                    active: active ? status : nil, locked: !recorder.canBrowse,
                                    pausedID: recorder.state == .paused ? recorder.recordingEntry?.id : nil, ink: ink,
                                    settings: { perform(.settings) }, select: recorder.select,
@@ -211,6 +224,8 @@ struct DiaryView: View {
             copied = false
             if recorder.pageState == .paused { recorder.library.close() }
         }
+        .onChange(of: recorder.pendingURLs, initial: true) { openPendingFiles() }
+        .onChange(of: canOpenFiles) { openPendingFiles() }
         .onReceive(recorder.actions, perform: perform)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
             if idle && !discard { recorder.saveEdits() }
