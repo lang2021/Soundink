@@ -113,7 +113,7 @@ struct Entry: Identifiable, Encodable {
         return versions
     }
 
-    func revise(_ text: String, basedOn base: Revision, restoring: Bool = false) throws {
+    func revise(_ text: String, basedOn base: Revision, restoring: Bool = false, action: String = "编辑") throws {
         let lock = try lock()
         defer { try? lock.close() }
         let fresh = try Entry(original.deletingLastPathComponent())
@@ -125,7 +125,7 @@ struct Entry: Identifiable, Encodable {
         let format = DateFormatter()
         format.dateFormat = "yyyy-MM-dd_HH-mm-ss"
         let number = String(format: "%08d", versions.count)
-        let action = restoring ? "恢复" : "编辑"
+        let action = restoring ? "恢复" : action
         let filename = number + "_" + format.string(from: Date()) + "_" + action + ".md"
         try Data(text.utf8).write(to: history.appending(path: filename), options: .atomic)
     }
@@ -150,10 +150,37 @@ struct Entry: Identifiable, Encodable {
     static let model = ProcessInfo.processInfo.environment["SOUNDCANVAS_MODEL"]
         ?? home.appending(path: ".cache/whisper-cpp/ggml-large-v3-turbo.bin").path
 
+    // Return true only when the recording and the completed live transcript match.
+    func finalizeRecording(liveText: String?, liveFrames: Int?, recordedFrames: Int) throws -> Bool {
+        if let liveText, liveFrames == recordedFrames, try saveLive(liveText, frames: recordedFrames) {
+            return true
+        }
+        try transcribe()
+        return false
+    }
+
+    func saveLive(_ text: String, frames: Int) throws -> Bool {
+        guard text.hasWords, try AVAudioFile(forReading: audio).length == frames else { return false }
+        let lock = try lock()
+        defer { try? lock.close() }
+        try save(text, to: original)
+        return true
+    }
+
     func transcribe() throws {
         let lock = try lock()
         defer { try? lock.close() }
         guard !Self.files.fileExists(atPath: original.path) else { throw Failure("已有原稿") }
+        try save(decodeRecording(), to: original)
+    }
+
+    func retranscribe() throws {
+        guard let base = try revisions().last else { throw Failure("缺少原稿") }
+        let text = try decodeRecording()
+        try revise("# " + started + "\n\n" + text + "\n", basedOn: base, action: "重转录")
+    }
+
+    private func decodeRecording() throws -> String {
         let file = try AVAudioFile(forReading: audio)
         guard file.processingFormat.sampleRate == 16000, file.processingFormat.channelCount == 1,
               let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 16000) else {
@@ -173,7 +200,9 @@ struct Entry: Identifiable, Encodable {
             for window in try windows.append(samples, preview: false) { try decode(window) }
         }
         if let window = windows.flush() { try decode(window) }
-        try save(text.joined(separator: "\n"), to: original)
+        let body = text.joined(separator: "\n")
+        guard body.hasWords else { throw Failure("没有可保存的文字，请检查录音") }
+        return body
     }
 
     func proofread() throws {

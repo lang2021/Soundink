@@ -10,10 +10,15 @@ final class Recorder: ObservableObject {
     @Published var message = ""
     @Published var elapsed = 0
     @Published var levels = [CGFloat](repeating: 0, count: 160)
-    @Published var transcript = ""
+    @Published var captions = Captions()
+    @Published var quiet = false
+    @Published var lagging = false
+    @Published var interrupted = false
+    @Published var activeEngine = SubtitleEngine.whisper
+    private var meter = InputMeter()
     private var engine: AVAudioEngine?
     private var capture: AudioCapture?
-    private var live: LiveTranscriber?
+    private var live: CaptionSession?
     private var loading: Task<WhisperModel, Error>?
     private var recordingLock: FileHandle?
     private var timer: Timer?
@@ -28,6 +33,13 @@ final class Recorder: ObservableObject {
         loading = Task.detached(priority: .userInitiated) { try WhisperModel() }
     }
 
+    // Release the GPU context before ggml tears down its Metal device at exit.
+    func unloadModel() async {
+        let pending = loading
+        loading = nil
+        _ = await pending?.result
+    }
+
     func refresh(_ id: String? = nil) {
         do {
             entries = try Entry.list()
@@ -35,7 +47,7 @@ final class Recorder: ObservableObject {
         } catch { message = error.localizedDescription }
     }
 
-    func start() {
+    func start(using choice: SubtitleEngine) {
         guard state == .idle else { return }
         player?.stop()
         let started = Date()
@@ -48,6 +60,13 @@ final class Recorder: ObservableObject {
                 return
             }
             do {
+                activeEngine = choice
+                quiet = false
+                lagging = false
+                interrupted = false
+                captions = Captions()
+                meter = InputMeter()
+                await startLive()
                 let engine = AVAudioEngine()
                 let node = engine.inputNode
                 let format = node.outputFormat(forBus: 0)
@@ -68,8 +87,6 @@ final class Recorder: ObservableObject {
                 }
                 self.engine = engine
                 self.capture = capture
-                transcript = ""
-                startLive(capture)
                 recordingLock = lock
                 selected = entry
                 elapsed = 0
@@ -77,6 +94,8 @@ final class Recorder: ObservableObject {
                 state = .recording
                 startTimer()
             } catch {
+                live?.stop()
+                live = nil
                 state = .idle
                 message = error.localizedDescription
             }
@@ -89,43 +108,52 @@ final class Recorder: ObservableObject {
         }
     }
 
-    private func startLive(_ session: AudioCapture) {
-        if loading == nil { preload() }
-        Task {
+    private func startLive() async {
+        let sink = CaptionSink(update: { [weak self] in self?.captions = $0 }, failure: { [weak self] error in
+            self?.interrupted = true
+            self?.message = error.localizedDescription + "，录音仍会保存，结束后将重新转录。"
+        })
+        if activeEngine != .whisper {
             do {
-                guard let model = try await loading?.value, capture === session else { return }
-                try attach(model)
-                sample()
+                live = try await AppleCaptions(engine: activeEngine, sink: sink)
+                return
             } catch {
-                guard capture === session else { return }
-                message = error.localizedDescription
-                loading = nil
+                activeEngine = .whisper
+                message = error.localizedDescription + "，本次使用 Whisper。"
             }
         }
-    }
-
-    private func attach(_ model: WhisperModel) throws {
-        live = try LiveTranscriber(model: model, update: { [weak self] text in
-            self?.transcript = text
-        }, failure: { [weak self] error in
-            self?.message = error.localizedDescription
-        })
+        if loading == nil { preload() }
+        do {
+            if let model = try await loading?.value {
+                live = try LiveTranscriber(model: model, sink: sink)
+            }
+        } catch {
+            loading = nil
+            sink.failure(error)
+        }
     }
 
     private func sample() {
         guard let capture, state == .recording || state == .paused else { return }
-        guard live != nil || loading == nil else { return }
         do {
             let audio = try capture.drain()
             elapsed = audio.frames / 16_000
             guard !audio.samples.isEmpty else { return }
             live?.append(audio.samples)
             let peak = audio.samples.reduce(Float.zero) { max($0, abs($1)) }
+            let silent = meter.observe(peak: peak, frames: audio.samples.count)
+            if quiet != silent { quiet = silent }
+            let behind = live?.lagging == true
+            if lagging != behind { lagging = behind }
             let power = CGFloat(20 * log10(max(peak, 0.00001)))
             levels.removeFirst()
             levels.append(max(0, min(1, (power + 55) / 48)))
         } catch {
             closeCapture()
+            live?.stop()
+            live = nil
+            self.capture = nil
+            recordingLock = nil
             preload()
             state = .idle
             refresh()
@@ -143,7 +171,7 @@ final class Recorder: ObservableObject {
         } else if state == .paused {
             do {
                 try engine.start()
-                if live != nil { message = "" }
+                if !interrupted { message = "" }
                 state = .recording
             } catch { message = "继续录音失败，请结束并保存已有录音。" }
         }
@@ -155,29 +183,53 @@ final class Recorder: ObservableObject {
         engine?.inputNode.removeTap(onBus: 0)
         engine = nil
         capture?.close()
-        capture = nil
-        recordingLock = nil
-        live?.stop()
-        live = nil
-        loading = nil
     }
 
     func finish() {
-        guard let entry = selected, engine != nil else { return }
+        guard let entry = selected, let capture, engine != nil else { return }
         closeCapture()
-        refresh(entry.id)
-        process(entry, correction: false)
+        self.capture = nil
+        state = .transcribing
+        let session = live
+        live = nil
+        // Hold the audio lock until the manuscript is saved. A CLI client must
+        // not race the last caption by treating the recording as abandoned.
+        Task {
+            defer {
+                recordingLock = nil
+                refresh(entry.id)
+                state = .idle
+                if loading == nil { preload() }
+            }
+            do {
+                message = ""
+                let tail = try capture.drain()
+                session?.append(tail.samples)
+                let text = await session?.finish()
+                session?.stop()
+                let frames = session?.frames
+                if text == nil { loading = nil }
+                let reused = try await Task.detached(priority: .userInitiated) {
+                    try entry.finalizeRecording(liveText: text, liveFrames: frames, recordedFrames: tail.frames)
+                }.value
+                message = reused ? "" : "实时字幕不完整，已用 Whisper 重新转录。"
+            } catch {
+                session?.stop()
+                message = error.localizedDescription
+            }
+        }
     }
 
     func process(_ entry: Entry, correction: Bool) {
         message = ""
-        if !correction { loading = nil }
+        if !correction { loading = nil; captions = Captions() }
         state = correction ? .correcting : .transcribing
         Task {
             do {
                 try await Task.detached(priority: .userInitiated) {
                     if correction { try entry.proofread() }
-                    else { try entry.transcribe() }
+                    else if entry.status == "audio" { try entry.transcribe() }
+                    else { try entry.retranscribe() }
                 }.value
             } catch { message = error.localizedDescription }
             refresh(entry.id)

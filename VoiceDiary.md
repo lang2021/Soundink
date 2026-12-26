@@ -10,7 +10,13 @@
 - **实时字幕**要求说话时立刻看到文字，重点在延迟和字幕更新。原项目的字幕组件属于这个场景。
 - **语音输入法**把听到的文字直接填进当前应用，重点在光标和输入焦点。
 
-本版把实时字幕用在语音日记里。录音时先用 Silero 判断人声，按约 1.25 秒的间隔识别当前句子。连续两次识别一致的开头会显示在屏幕上，句末补齐余下内容。每句独立判断中文或英文，句内沿用首次判定。暂停时停止采集，继续时接在原文后面。结束后按人声片段重新识别，保存原稿。
+## 使用实时字幕
+
+录音前从右上角选择字幕引擎。默认「Whisper · 自动」按人声片段判断中英文，适合中英文混说。偏好更快反馈时，可选「Apple · 中文」或「Apple · 英文」。Apple 模式每次录音只指定一种主要语言，使用系统本地语音资源，资源不可用时自动使用 Whisper。选项会记住。
+
+点击开始，等状态显示「正在听」再说话。Whisper 每约 1.28 秒尝试更新一次，末尾浅色字是可能变化的草稿，连续两次一致的前缀变亮。Apple 模式收到最终结果时变亮。向上滚动时字幕继续更新，阅读位置留在原处。滚到底部或点「回到实时」重新跟随。暂停时停止采集，继续时接在原录音后面。
+
+停录先处理尾句，最多等 15 秒。Whisper 检查每个人声片段是否有文字。Apple 额外检查词的时间范围是否覆盖检测到的人声。两者都核对录音帧数。若不完整或超时，用 Whisper 重新处理整段录音。该检查无法判断每个词是否准确。手动重跑可点「历史」旁的「…」，用 Whisper 另存一版。内容相同时不会重复创建版本。
 
 ## 开发时可以直接使用的术语
 
@@ -55,13 +61,13 @@ CLI 的 read 默认读取最新编辑稿，其次是校对稿和原稿。--raw �
 
 当前 Homebrew 的 whisper.cpp 动态库要求 macOS 26 或更高版本。构建需要 Swift 5.10 或更高版本。运行 `./script/build_and_run.sh` 构建并打开项目内的应用，或用 `./script/build_and_run.sh --install` 安装到 ~/Applications 并在 ~/.local/bin 创建 soundcanvas 命令。
 
-实时和最终转录都使用 Homebrew 的 libwhisper 和 ggml 动态库。默认模型在 ~/.cache/whisper-cpp/ggml-large-v3-turbo.bin。构建脚本通过 script/prepare_vad.sh 下载并校验 Silero v6.2.0 人声检测模型，默认缓存到同一目录。SOUNDCANVAS_VAD 可指定该模型的位置。可用 SOUNDCANVAS_MODEL 指定模型路径，SOUNDCANVAS_DIR 指定日记目录，SOUNDCANVAS_CODEX 指定 Codex CLI 路径。校对需要已配置的 Codex CLI。
+Whisper 实时字幕和整段重转录使用 Homebrew 的 libwhisper 和 ggml 动态库。默认模型在 ~/.cache/whisper-cpp/ggml-large-v3-turbo.bin。构建脚本通过 script/prepare_vad.sh 下载并校验 Silero v6.2.0 人声检测模型，默认缓存到同一目录。SOUNDCANVAS_VAD 可指定该模型的位置。可用 SOUNDCANVAS_MODEL 指定模型路径，SOUNDCANVAS_DIR 指定日记目录，SOUNDCANVAS_CODEX 指定 Codex CLI 路径。校对需要已配置的 Codex CLI。
 
 ## 质量门禁
 
 执行 `./script/quality_gate.sh`。脚本通过 macOS 的 Samantha 和 Tingting 生成中英样本，加入四秒低电平尾音，在独立临时目录测试。需要本地模型、Python 3.9 或更高版本及上述系统语音。
 
-门禁检查首条字幕在五秒内显示、录音中至少三次更新、两次暂停续录、WAV 帧数一致、逐次字幕没有中英文反复切换及虚构推广语。另检查静音、前缀确认、录音锁、失败重试和原稿读取。任何检查失败都会返回非零状态。
+门禁检查Whisper 回放在 3.5 秒内显示首条临时字幕、录音中至少三次更新、两次暂停续录、WAV 帧数一致、逐次字幕没有中英文反复切换及虚构推广语。另检查静音、前缀确认、回看跟随、尾句收尾、缺帧回退、重转录历史、录音锁、失败重试和原稿读取。Apple 真实回放仅在系统支持并装有相应语音资源时执行，缺少资源时跳过，测试不会主动下载。任何检查失败都会返回非零状态。
 
 本地合并通过 `.githooks/pre-merge-commit` 运行同一脚本。新克隆可运行 `git config --local core.hooksPath .githooks` 启用。GitHub PR 工作流在 `.github/workflows/quality.yml` 中。测试录音只使用合成语音。
 

@@ -13,9 +13,12 @@ final class ReplayTests: XCTestCase {
         let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: source.processingFormat, frameCapacity: 1024))
         let model = try WhisperModel()
         var history: [String] = []
-        let live = try LiveTranscriber(model: model, update: { text in
+        var firstPreview = false
+        let live = try LiveTranscriber(model: model, sink: CaptionSink(update: { captions in
+            let text = captions.visible
+            if history.isEmpty { firstPreview = !captions.draft.isEmpty }
             if !text.isEmpty && text != history.last { history.append(text) }
-        }, failure: { XCTFail($0.localizedDescription) })
+        }, failure: { XCTFail($0.localizedDescription) }))
         let start = Date()
         var pauses = 0
         var firstUpdate: Double?
@@ -40,11 +43,15 @@ final class ReplayTests: XCTestCase {
             let wait = seconds + Double(pauses) * 0.2 - Date().timeIntervalSince(start)
             if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
         }
+        let settled = await live.finish()
+        XCTAssertEqual(settled, history.last)
+        XCTAssertEqual(live.frames, Int(source.length))
         live.stop()
         capture.close()
         XCTAssertEqual(pauses, 2)
         XCTAssertEqual(try AVAudioFile(forReading: destination).length, source.length)
-        XCTAssertLessThan(try XCTUnwrap(firstUpdate), 5.0)
+        XCTAssertTrue(firstPreview)
+        XCTAssertLessThan(try XCTUnwrap(firstUpdate), 3.5)
         XCTAssertGreaterThanOrEqual(history.count, 3)
         XCTAssertEqual(lastSpeech, history.last)
         let final = try XCTUnwrap(history.last)

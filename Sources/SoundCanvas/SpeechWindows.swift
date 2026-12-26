@@ -4,6 +4,8 @@ import WhisperBridge
 struct SpeechWindow {
     let samples: [Float]
     let final: Bool
+    let start: Int
+    var end: Int { start + samples.count }
 }
 
 final class SpeechWindows {
@@ -13,6 +15,7 @@ final class SpeechWindows {
     private let hangoverFrames = 30
     private let preRollFrames = 10
     private let paddingFrames = 7
+    private var processed = 0
     private var remainder: [Float] = []
     private var audio: [Float] = []
     private var voicedFrames = 0
@@ -35,6 +38,7 @@ final class SpeechWindows {
         let count = remainder.count / frameSize * frameSize
         try remainder.withUnsafeBufferPointer { buffer in
             for offset in stride(from: 0, to: count, by: frameSize) {
+                processed += frameSize
                 let frame = UnsafeBufferPointer(start: buffer.baseAddress! + offset, count: frameSize)
                 let score = sc_vad_score(vad, frame.baseAddress, Int32(frameSize))
                 guard score >= 0 else { throw Failure("人声检测失败") }
@@ -60,7 +64,7 @@ final class SpeechWindows {
                 if quietFrames >= hangoverFrames || audio.count >= 12 * 16000 {
                     if let window = finish() { windows.append(window) }
                 } else if preview && audio.count - lastUpdate >= 20_000 && quietFrames < 8 {
-                    windows.append(SpeechWindow(samples: audio, final: false))
+                    windows.append(SpeechWindow(samples: audio, final: false, start: processed - audio.count))
                     lastUpdate = audio.count
                 }
             }
@@ -79,10 +83,11 @@ final class SpeechWindows {
         }
         guard voicedFrames >= 3 else { return nil }
         let end = min(audio.count, lastVoice + frameSize * paddingFrames)
-        return SpeechWindow(samples: Array(audio.prefix(end)), final: true)
+        return SpeechWindow(samples: Array(audio.prefix(end)), final: true, start: processed - audio.count)
     }
 
     func flush() -> SpeechWindow? {
+        processed += remainder.count
         audio += remainder
         remainder = []
         return finish()
