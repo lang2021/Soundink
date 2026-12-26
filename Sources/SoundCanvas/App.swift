@@ -32,6 +32,10 @@ struct SoundCanvas: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 930, height: 660)
         .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("设置…") { recorder.actions.send(.settings) }
+                    .keyboardShortcut(",").disabled(recorder.state != .idle)
+            }
             CommandMenu("日记") {
                 Button("搜索全部日记") { recorder.actions.send(.library) }
                     .keyboardShortcut("f", modifiers: [.command, .shift])
@@ -39,15 +43,6 @@ struct SoundCanvas: App {
                     .keyboardShortcut("f")
                 Button("查找与替换") { recorder.actions.send(.replace) }
                     .keyboardShortcut("f", modifiers: [.option, .command])
-                Divider()
-                Group {
-                    Button("放大正文") { recorder.reading.change { $0.zoom += 5 } }
-                        .keyboardShortcut("=")
-                    Button("缩小正文") { recorder.reading.change { $0.zoom -= 5 } }
-                        .keyboardShortcut("-")
-                    Button("正文原始大小") { recorder.reading.change { $0.zoom = 100 } }
-                        .keyboardShortcut("0")
-                }.disabled(recorder.state != .idle)
                 Divider()
                 Button("复制纯文本") { recorder.actions.send(.plain) }
                     .keyboardShortcut("c", modifiers: [.command, .shift])

@@ -42,7 +42,7 @@ final class JournalToolsTests: XCTestCase {
         XCTAssertTrue(editor.draft.contains("**海风🌊**"))
         let draft = editor.snapshot
         let selection = text.selectedRange()
-        view.reading = ReadingStyle(family: .serif, size: 22, lineHeight: 2, width: .wide)
+        view.reading = ReadingStyle(family: .serif, size: 22, lineHeight: 2)
         host.rootView = view
         host.layoutSubtreeIfNeeded()
         XCTAssertTrue(text === find.textView)

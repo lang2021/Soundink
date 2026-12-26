@@ -9,7 +9,8 @@
 | src/components/icons/index.tsx | 原 PlusIcon、SearchIcon、XIcon、PinIcon、MinusIcon、ChevronDownIcon 与格式栏的 19 个图标。保留 [Lucide 与 Feather 许可](src/components/icons/LICENSE) |
 | src/lib/utils.ts、src/theme.css | 原 cn 函数和 App.css 的主题部分，省去未使用的排版插件 |
 | src/FormatBar.tsx | 复用 Editor.tsx 的 FormatBar 排序、分组与 ToolbarButton，表格行列在同一行设置。原生 MarkdownAction 处理编辑 |
-| src/Typography.tsx | 取 EditorSettingsSection 的选项，按侧栏宽度适配选择器和数值步进，直接预览正文 |
+| src/Typography.tsx | 复用 Input 和 ToolbarButton，将字号输入与步进放在格式栏末尾 |
+| src/SettingsPage.tsx | 适配上游 SettingsPage 的 256 px 导航、返回、固定页头、居中内容和分类快捷键。复用六个原图标与 Button、IconButton、Select，内容由 Swift 端现有设置驱动 |
 | src/main.tsx、src/sidebar.css | 本地组合、中文输入保护、焦点和状态交接 |
 
 执行 `./script/build_sidebar.sh` 构建独立资源。应用打包时将 HTML 和第三方许可放入 Contents/Resources。运行不需要 npm、Tauri、开发服务器或远程脚本。Sidebar.html 对脚本内容做哈希校验，阻止外部加载。所有标题、摘要通过 WebKit 的结构化参数传入，由 React 作为普通文本显示。

@@ -57,9 +57,6 @@ struct ToolButton: View {
 
 struct LibrarySidebar: View {
     @ObservedObject var library: LibrarySearch
-    @ObservedObject var reading: ReadingPreferences
-    @State private var expanded = false
-    @State private var settingsFailed = false
     let generation: Int
     let enter: (String) -> Void
     let copyPath: (Entry) -> Void
@@ -73,7 +70,7 @@ struct LibrarySidebar: View {
     let active: String?
     let locked: Bool
     let ink: Ink
-    @Binding var theme: PaperTheme
+    let settings: () -> Void
     let select: (String) -> Void
     let start: () -> Void
     let openDirectory: () -> Void
@@ -123,15 +120,6 @@ struct LibrarySidebar: View {
                 Text("侧栏加载失败，已切回原生版").font(.caption)
                     .foregroundStyle(ink.secondary).padding(6)
             }
-            if expanded && !locked {
-                ink.rule
-                if settingsFailed {
-                    NativeReadingControl(preferences: reading).padding(8)
-                } else {
-                    TypographyWeb(preferences: reading, dark: ink.dark, fallback: { settingsFailed = true })
-                        .frame(height: reading.style.width == .custom ? 335 : 302)
-                }
-            }
             ink.rule
             HStack(spacing: 6) {
                 Button(action: openDirectory) {
@@ -139,25 +127,7 @@ struct LibrarySidebar: View {
                 }
                 .help("在访达中打开日记文件夹")
                 Spacer(minLength: 0)
-                Button { expanded.toggle() } label: {
-                    Text("Aa").font(.system(size: 14, weight: .medium))
-                        .frame(width: 28, height: 28)
-                        .background(ink.text.opacity(expanded ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 5))
-                        .contentShape(Rectangle())
-                }
-                .help("正文排版").accessibilityLabel("正文排版").disabled(locked)
-                Menu {
-                    Toggle("使用 Scratch 侧栏", isOn: $scratch)
-                    Divider()
-                    Picker("外观", selection: $theme) {
-                        ForEach(PaperTheme.allCases, id: \.self) { Text($0.rawValue) }
-                    }
-                } label: {
-                    Image(systemName: "slider.horizontal.3").font(.system(size: 15))
-                        .frame(width: 28, height: 28)
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("外观").help("侧栏与外观 · " + theme.rawValue)
+                ToolButton("设置", "gearshape", action: settings).disabled(locked)
             }
             .buttonStyle(.plain).foregroundStyle(ink.secondary)
             .padding(.leading, 16).padding(.trailing, 10).frame(height: 43)
