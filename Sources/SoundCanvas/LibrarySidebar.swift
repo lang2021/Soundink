@@ -66,6 +66,7 @@ struct LibrarySidebar: View {
     let generation: Int
     let enter: (String) -> Void
     let copyPath: (Entry) -> Void
+    @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     @AppStorage("scratchSidebar") private var scratch = true
     @State private var previews: [String: JournalPreview] = [:]
     @State private var failed = false
@@ -123,17 +124,18 @@ struct LibrarySidebar: View {
                 nativePanel(visible)
             }
             if failed {
-                Text("侧栏加载失败，已切回原生版").font(.caption)
+                Text(ui("侧栏加载失败，已切回原生版", "Using the built-in sidebar")).font(.caption)
                     .foregroundStyle(ink.secondary).padding(6)
             }
-            ink.rule
-            HStack(spacing: 6) {
-                Spacer(minLength: 0)
-                ToolButton("设置", "gearshape", action: settings)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if !scratch {
+                ToolButton(ui("设置", "Settings"), "slider.horizontal.3", action: settings)
+                    .frame(width: 32, height: 32)
+                    .background(ink.sidebar, in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ink.line))
+                    .disabled(locked).opacity(locked ? 0.4 : 1).padding(12)
             }
-            .buttonStyle(.plain).foregroundStyle(ink.secondary)
-            .disabled(locked).opacity(locked ? 0.4 : 1)
-            .padding(.leading, 16).padding(.trailing, 10).frame(height: 43)
         }
         .foregroundStyle(ink.text)
         .background(ink.sidebar)
@@ -157,14 +159,14 @@ struct LibrarySidebar: View {
         let items = visible.map { entry in
             let preview = previews[entry.id]
             let paused = entry.id == pausedID
-            return SidebarState.Row(id: entry.id, title: paused ? "已暂停 · 可继续录音" : preview?.title ?? entry.started,
-                                    detail: paused ? "" : preview?.detail ?? "", time: entry.shortTime,
+            return SidebarState.Row(id: entry.id, title: paused ? ui("已暂停 · 可继续录音", "Paused · Resume recording") : preview?.title == entry.started ? ui.date(entry.started) : preview?.title ?? ui.date(entry.started),
+                                    detail: paused ? "" : preview?.detail ?? "", time: ui.date(entry.shortTime),
                                     pinned: library.pinned.contains(entry.id))
         }
         let state = SidebarState(rows: items, selected: selected, active: active, dark: ink.dark,
                                  locked: locked, showing: library.showing, query: library.query,
                                  searching: library.searching, focus: library.focus, listFocus: library.listFocus,
-                                 recent: library.recentOnly, pausedID: pausedID)
+                                 language: ui, recent: library.recentOnly, pausedID: pausedID)
         return ScratchSidebar(state: state, perform: handle) {
             failed = true
             scratch = false
@@ -187,6 +189,7 @@ struct LibrarySidebar: View {
     private func handle(_ action: SidebarState.Action, _ value: String) {
         guard !locked else { return }
         switch action {
+        case .settings: settings()
         case .mode: library.recentOnly.toggle()
         case .search:
             if library.showing { library.close() } else { library.open() }
@@ -210,29 +213,27 @@ struct LibrarySidebar: View {
         HStack(spacing: 6) {
             Button { library.recentOnly.toggle() } label: {
                 HStack(spacing: 4) {
-                    Text(library.recentOnly ? "最近打开" : "笔记").font(.system(size: 15, weight: .semibold))
+                    Text(library.recentOnly ? ui("最近打开", "Recent") : ui("笔记", "Notes")).font(.system(size: 15, weight: .semibold))
                     Image(systemName: "arrow.up.arrow.down").font(.system(size: 10))
                 }.fixedSize()
-            }.buttonStyle(.plain).disabled(locked).help(library.recentOnly ? "切换到笔记" : "切换到最近打开")
-            if !library.recentOnly {
-                Text("\(visible.count)").monospacedDigit().font(.system(size: 12, weight: .medium))
+            }.buttonStyle(.plain).disabled(locked).help(library.recentOnly ? ui("切换到笔记", "Show notes") : ui("切换到最近打开", "Show recent notes"))
+            Text("\(visible.count)").monospacedDigit().font(.system(size: 12, weight: .medium))
                     .foregroundStyle(ink.secondary).padding(.horizontal, 5).padding(.vertical, 2)
                     .background(ink.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 4))
-            }
             Spacer(minLength: 0)
-            ToolButton("搜索全部笔记 ⇧⌘F", "magnifyingglass") {
+            ToolButton(ui("搜索全部笔记 ⇧⌘F", "Search notes ⇧⌘F"), "magnifyingglass") {
                 if library.showing { library.close() } else { library.open() }
             }.disabled(locked).opacity(locked ? 0.4 : 1)
-            ToolButton("新建录音", "plus", action: start)
+            ToolButton(ui("新建录音", "New Recording"), "plus", action: start)
                 .disabled(locked || pausedID != nil).opacity(locked || pausedID != nil ? 0.4 : 1)
         }
         .padding(.leading, 16).padding(.trailing, 10).frame(height: 40)
         if library.showing {
             HStack(spacing: 4) {
-                QueryField(hint: "搜索日期、标题或正文", value: $library.query, focus: library.focus,
+                QueryField(hint: ui("搜索日期、标题或正文", "Search dates, titles or text"), value: $library.query, focus: library.focus,
                            submit: { _ in openResult(fromField: true) }, escape: escape,
                            move: { navigate($0, fromField: true) })
-                ToolButton("清空或退出搜索", "xmark.circle.fill", action: escape)
+                ToolButton(ui("清空或退出搜索", "Clear or close search"), "xmark.circle.fill", action: escape)
                     .foregroundStyle(ink.secondary)
             }
             .padding(.leading, 9).padding(.trailing, 2)
@@ -244,16 +245,16 @@ struct LibrarySidebar: View {
             ScrollView {
                 LazyVStack(spacing: 2) {
                     if visible.isEmpty && library.query.isEmpty && library.recentOnly {
-                        Text("还没有打开过笔记").foregroundStyle(ink.secondary).padding(.top, 24)
+                        Text(ui("还没有打开过笔记", "No recent notes")).foregroundStyle(ink.secondary).padding(.top, 24)
                     }
                     if visible.isEmpty && !library.query.isEmpty {
-                        Text(library.searching ? "正在搜索…" : "没有匹配的笔记")
+                        Text(library.searching ? ui("正在搜索…", "Searching…") : ui("没有匹配的笔记", "No matching notes"))
                             .font(.callout).foregroundStyle(ink.secondary).padding(.top, 24)
                     }
                     ForEach(visible) { entry in
                         let pinned = library.pinned.contains(entry.id)
                         LibraryRow(entry: entry, ink: ink, selected: selected == entry.id,
-                                   active: selected == entry.id ? active : (entry.id == pausedID ? "已暂停 · 可继续录音" : nil),
+                                   active: selected == entry.id ? active : (entry.id == pausedID ? ui("已暂停 · 可继续录音", "Paused · Resume recording") : nil),
                                    locked: locked, pinned: pinned, generation: generation,
                                    focused: listFocused && (cursor ?? selected) == entry.id) { id in
                             cursor = id
@@ -262,18 +263,18 @@ struct LibrarySidebar: View {
                         }
                         .contextMenu {
                             if !locked {
-                                Button(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash" : "pin") {
+                                Button(pinned ? ui("取消置顶", "Unpin") : ui("置顶", "Pin"), systemImage: pinned ? "pin.slash" : "pin") {
                                     library.toggle(entry.id)
                                 }
                                 if entry.current != nil {
-                                    Button("复制文件路径", systemImage: "doc.on.doc") { copyPath(entry) }
+                                    Button(ui("复制文件路径", "Copy file path"), systemImage: "doc.on.doc") { copyPath(entry) }
                                 }
                             }
                         }
                         .id(entry.id)
                     }
                 }
-                .padding(6)
+                .padding(6).padding(.bottom, 50)
             }
             .focusable(!locked).focused($listFocused).focusEffectDisabled()
             .onKeyPress(.upArrow) { navigate(-1); return .handled }
@@ -297,6 +298,7 @@ struct LibrarySidebar: View {
 }
 
 private struct LibraryRow: View {
+    @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     let entry: Entry
     let ink: Ink
     let selected: Bool
@@ -322,12 +324,12 @@ private struct LibraryRow: View {
                         Image(systemName: "waveform").foregroundStyle(ink.signal)
                         Text(active)
                     } else {
-                        Text(verbatim: preview?.title ?? entry.started)
+                        Text(verbatim: preview?.title == entry.started ? ui.date(entry.started) : preview?.title ?? ui.date(entry.started))
                     }
                 }
                 .font(.system(size: 14, weight: .medium)).foregroundStyle(ink.text)
                 HStack(spacing: 7) {
-                    Text(entry.shortTime).monospacedDigit().fixedSize()
+                    Text(ui.date(entry.shortTime)).monospacedDigit().fixedSize()
                     if active == nil {
                         Text(verbatim: preview?.detail ?? "").truncationMode(.tail)
                     }
@@ -354,6 +356,7 @@ private struct LibraryRow: View {
 }
 
 struct SidebarSplit: View {
+    @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     let ink: Ink
     let width: CGFloat
     let limit: CGFloat
@@ -378,6 +381,6 @@ struct SidebarSplit: View {
                 }
                 .onEnded { _ in initial = nil })
             .onTapGesture(count: 2) { storedWidth = 256 }
-            .help("拖动调整侧栏，双击恢复默认宽度")
+            .help(ui("拖动调整侧栏，双击恢复默认宽度", "Drag to resize. Double-click to reset."))
     }
 }

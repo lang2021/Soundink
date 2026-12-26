@@ -4,8 +4,8 @@ import Foundation
 /// when the visible heading is edited. Never rewrite a document just to view it.
 struct JournalPage {
     let original: String
-    let reference: AudioReference?
-    private let hidden: NSRange?
+    let references: [AudioReference]
+    private let hidden: [NSRange]
     let text: String
     let title: String
     let summary: String
@@ -16,10 +16,9 @@ struct JournalPage {
 
     init(markdown: String, started: String, standalone: Bool = false) {
         original = markdown
-        let link = AudioReference(markdown)
-        reference = link
-        hidden = link.map { NSRange($0.block, in: markdown) }
-        let markdown = link?.removing(from: markdown) ?? markdown
+        references = AudioReference.all(in: markdown)
+        hidden = references.map { NSRange($0.block, in: markdown) }
+        let markdown = AudioReference.removing(references, from: markdown)
         if standalone {
             // Loose Markdown can start with YAML or plain text. Do not synthesize a heading.
             metadata = ""
@@ -67,14 +66,16 @@ struct JournalPage {
         let split = title.utf16.count
         func map(_ index: Int) -> Int {
             var position = index
-            if !toSource, let hidden, position > hidden.location {
-                position -= min(position - hidden.location, hidden.length)
+            if !toSource {
+                for range in hidden where index > range.location {
+                    position -= min(index - range.location, range.length)
+                }
             }
             let offset = toSource ? position : max(0, position - prefix)
             let adjustment = insertedBreak && offset > split ? 1 : 0
             guard toSource else { return min(text.utf16.count, offset + adjustment) }
             var source = prefix + offset - adjustment
-            if let hidden, source >= hidden.location { source += hidden.length }
+            for range in hidden where source >= range.location { source += range.length }
             return min(original.utf16.count, source)
         }
         guard selection.location != NSNotFound else { return .init() }
@@ -85,25 +86,36 @@ struct JournalPage {
     func markdown(for edited: String) -> String {
         if edited == text { return original }
         let updated = formattedBody(edited)
-        guard let reference else { return updated }
-        let before = original[..<reference.block.lowerBound]
-        let after = original[reference.block.upperBound...]
-        let block = original[reference.block]
-        // Prefer an unchanged boundary. If both sides changed, keep the card
-        // at the top, outside any new lists or fenced code.
-        let index: String.Index
-        if updated.hasPrefix(before) {
-            index = updated.index(updated.startIndex, offsetBy: before.count)
-        } else if updated.hasSuffix(after) {
-            index = updated.index(updated.endIndex, offsetBy: -after.count)
-        } else {
-            index = updated.index(updated.startIndex, offsetBy: metadata.count)
+        guard !references.isEmpty else { return updated }
+        let stripped = AudioReference.removing(references, from: original)
+        let sharedStart = zip(stripped, updated).prefix { $0 == $1 }.count
+        let sharedEnd = zip(stripped.reversed(), updated.reversed()).prefix { $0 == $1 }.count
+        let length = stripped.count
+        let newLength = updated.count
+        var offset = 0
+        var cursor = original.startIndex
+        var last = 0
+        var output = ""
+        var next = updated.startIndex
+        for reference in references {
+            offset += original.distance(from: cursor, to: reference.block.lowerBound)
+            cursor = reference.block.upperBound
+            let block = original[reference.block]
+            // Keep unchanged boundaries. If both sides changed, keep the card
+            // outside the edited block and preserve the order of all links.
+            var anchor = metadata.count
+            if offset <= sharedStart { anchor = offset }
+            else if length - offset <= sharedEnd { anchor = newLength - (length - offset) }
+            anchor = max(last, anchor)
+            let index = updated.index(next, offsetBy: anchor - last)
+            output += updated[next..<index]
+            if !output.isEmpty && output.last?.isNewline != true { output += "\n" }
+            output += block
+            if index != updated.endIndex && block.last?.isNewline != true { output += "\n\n" }
+            next = index
+            last = anchor
         }
-        let left = updated[..<index]
-        let right = updated[index...]
-        let head = left.isEmpty || left.last?.isNewline == true ? "" : "\n"
-        let tail = right.isEmpty || block.last?.isNewline == true ? "" : "\n\n"
-        return String(left) + head + block + tail + right
+        return output + updated[next...]
     }
 
     private func formattedBody(_ edited: String) -> String {
@@ -165,7 +177,8 @@ final class JournalEditor: ObservableObject {
     @Published private(set) var document: DocumentSheet?
     @Published private(set) var page: JournalPage?
     enum Attachment: Equatable { case none, available(URL), unavailable }
-    private(set) var attachment = Attachment.none
+    private(set) var attachments: [Attachment] = []
+    var attachment: Attachment { attachments.first ?? .none }
     @Published private(set) var raw = false
     @Published private(set) var sourceMode = false
     @Published private(set) var editing = false
@@ -188,7 +201,7 @@ final class JournalEditor: ObservableObject {
         if raw || document?.entry.id != entry?.id { sourceMode = false }
         document = nil
         page = nil
-        attachment = .none
+        attachments = []
         self.raw = false
         guard let entry, entry.status != "audio" else { return }
         let doc = try entry.document()
@@ -196,15 +209,17 @@ final class JournalEditor: ObservableObject {
         self.raw = raw
         document = doc
         let opened = JournalPage(markdown: content, started: entry.started, standalone: entry.status == "markdown")
-        if let ref = opened.reference {
-            let url = ref.resolve(from: raw ? entry.original : doc.base.id, in: root)
-            attachment = url.map(Attachment.available) ?? .unavailable
+        if !opened.references.isEmpty {
+            attachments = opened.references.map { ref in
+                let url = ref.resolve(from: raw ? entry.original : doc.base.id, in: root)
+                return url.map(Attachment.available) ?? .unavailable
+            }
         } else if entry.status != "markdown" {
             // A pre-reference original still has a companion WAV. Never bring
             // the player back after an explicit link was deleted in source.
             let original = raw || doc.base.id == entry.original ? content : try entry.read(raw: true)
-            if AudioReference(original) == nil {
-                attachment = AudioReference.localFile(entry.audio, in: root).map(Attachment.available) ?? .unavailable
+            if entry.hasLegacyRecording(original) {
+                attachments = [AudioReference.localFile(entry.audio, in: root).map(Attachment.available) ?? .unavailable]
             }
         }
         page = opened

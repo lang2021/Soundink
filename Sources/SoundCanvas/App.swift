@@ -19,6 +19,7 @@ enum Launcher {
 }
 
 struct SoundCanvas: App {
+    @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     @StateObject private var recorder = Recorder()
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
@@ -33,41 +34,41 @@ struct SoundCanvas: App {
         .defaultSize(width: 930, height: 660)
         .commands {
             CommandGroup(replacing: .appSettings) {
-                Button("设置…") { recorder.actions.send(.settings) }
+                Button(ui("设置…", "Settings…")) { recorder.actions.send(.settings) }
                     .keyboardShortcut(",").disabled(!recorder.canBrowse)
             }
-            CommandMenu("笔记") {
-                Button("新建录音") { recorder.actions.send(.newRecording) }
+            CommandMenu(ui("笔记", "Notes")) {
+                Button(ui("新建录音", "New Recording")) { recorder.actions.send(.newRecording) }
                     .keyboardShortcut("n").disabled(recorder.state != .idle)
-                Button("切换最近打开") { recorder.actions.send(.recent) }
+                Button(ui("切换最近打开", "Toggle Recent")) { recorder.actions.send(.recent) }
                     .keyboardShortcut("o", modifiers: [.command, .shift]).disabled(!recorder.canBrowse)
-                Button("快捷键") { recorder.actions.send(.shortcuts) }
+                Button(ui("快捷键", "Shortcuts")) { recorder.actions.send(.shortcuts) }
                     .keyboardShortcut("/").disabled(!recorder.canBrowse)
-                Button("放大界面") { recorder.actions.send(.zoom(5)) }.keyboardShortcut("=")
-                Button("缩小界面") { recorder.actions.send(.zoom(-5)) }.keyboardShortcut("-")
-                Button("还原缩放") { recorder.actions.send(.zoom(0)) }.keyboardShortcut("0")
+                Button(ui("放大界面", "Zoom in")) { recorder.actions.send(.zoom(5)) }.keyboardShortcut("=")
+                Button(ui("缩小界面", "Zoom out")) { recorder.actions.send(.zoom(-5)) }.keyboardShortcut("-")
+                Button(ui("还原缩放", "Reset zoom")) { recorder.actions.send(.zoom(0)) }.keyboardShortcut("0")
                 Divider()
-                Button("搜索全部笔记") { recorder.actions.send(.library) }
+                Button(ui("搜索全部笔记", "Search notes")) { recorder.actions.send(.library) }
                     .keyboardShortcut("f", modifiers: [.command, .shift])
                     .disabled(!recorder.canBrowse)
                 Group {
-                    Button("重新载入") { recorder.actions.send(.reload) }.keyboardShortcut("r")
-                    Button("粗体") { recorder.actions.send(.format(.bold)) }.keyboardShortcut("b")
-                    Button("斜体") { recorder.actions.send(.format(.italic)) }.keyboardShortcut("i")
-                    Button("插入链接") { recorder.actions.send(.format(.link)) }.keyboardShortcut("k")
-                    Button("保存笔记") { recorder.actions.send(.save) }
+                    Button(ui("重新载入", "Reload")) { recorder.actions.send(.reload) }.keyboardShortcut("r")
+                    Button(ui("粗体", "Bold")) { recorder.actions.send(.format(.bold)) }.keyboardShortcut("b")
+                    Button(ui("斜体", "Italic")) { recorder.actions.send(.format(.italic)) }.keyboardShortcut("i")
+                    Button(ui("插入链接", "Insert link")) { recorder.actions.send(.format(.link)) }.keyboardShortcut("k")
+                    Button(ui("保存笔记", "Save Note")) { recorder.actions.send(.save) }
                         .keyboardShortcut("s")
                     Divider()
-                    Button("篇内查找") { recorder.actions.send(.find) }
+                    Button(ui("篇内查找", "Find in note")) { recorder.actions.send(.find) }
                         .keyboardShortcut("f")
-                    Button("查找与替换") { recorder.actions.send(.replace) }
+                    Button(ui("查找与替换", "Find and replace")) { recorder.actions.send(.replace) }
                         .keyboardShortcut("f", modifiers: [.option, .command])
                     Divider()
-                    Button("切换 Markdown 源码") { recorder.actions.send(.source) }
+                    Button(ui("切换 Markdown 源码", "Toggle Markdown source")) { recorder.actions.send(.source) }
                         .keyboardShortcut("m", modifiers: [.command, .shift])
-                    Button("复制纯文本") { recorder.actions.send(.plain) }
+                    Button(ui("复制纯文本", "Copy plain text")) { recorder.actions.send(.plain) }
                         .keyboardShortcut("c", modifiers: [.command, .shift])
-                    Button("导出 Markdown…") { recorder.actions.send(.export) }
+                    Button(ui("导出 Markdown…", "Export Markdown…")) { recorder.actions.send(.export) }
                 }.disabled(!recorder.canBrowse || recorder.pageState != .idle)
             }
         }

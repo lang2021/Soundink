@@ -104,7 +104,7 @@ enum JournalOutput {
     static func plain(_ markdown: String) -> String {
         let marker = try! NSRegularExpression(pattern: #"^\s*(?:>\s*)*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)?"#)
         var fenced = false
-        let text = AudioReference(markdown)?.removing(from: markdown) ?? markdown
+        let text = AudioReference.stripped(markdown)
         return text.components(separatedBy: "\n").compactMap { line -> String? in
             if line.hasPrefix("```") { fenced.toggle(); return nil }
             if fenced { return line }

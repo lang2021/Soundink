@@ -1,6 +1,28 @@
 import SwiftUI
 import WebKit
 
+enum InterfaceLanguage: String, Codable {
+    case zh, en
+    static var current: Self { Self(rawValue: UserDefaults.standard.string(forKey: "interfaceLanguage") ?? "") ?? .zh }
+
+    func date(_ value: String) -> String {
+        guard self == .en, value.contains("月") else { return value }
+        let parts = value.split(separator: " ")
+        guard let first = parts.first else { return value }
+        let numbers = first.split(whereSeparator: { !$0.isNumber })
+        guard numbers.count >= 2, let month = Int(numbers[numbers.count - 2]), (1...12).contains(month),
+              let day = numbers.last else { return value }
+        let name = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][month - 1]
+        let year = numbers.count == 3 ? ", " + numbers[0] : ""
+        let week = ["星期一":"Mon", "星期二":"Tue", "星期三":"Wed", "星期四":"Thu",
+                    "星期五":"Fri", "星期六":"Sat", "星期日":"Sun"]
+        let rest = parts.dropFirst().map { week[String($0)] ?? String($0) }.joined(separator: " ")
+        return name + " " + day + year + " " + rest
+    }
+
+    func callAsFunction(_ chinese: String, _ english: String) -> String { self == .en ? english : chinese }
+}
+
 struct SettingsState: Encodable, Equatable {
     let engine: String
     let engines = SubtitleEngine.allCases.map(\.rawValue)
@@ -21,7 +43,7 @@ struct SettingsState: Encodable, Equatable {
     var counter = NoteFolder.nextCounter(in: Entry.root)
     var ignored = NoteFolder.ignored
     var canSwitch = true
-    var providers: [String] = []
+    var language: InterfaceLanguage = .zh
     var cli = false
     var cliPath = ""
     var notice = ""
@@ -29,24 +51,8 @@ struct SettingsState: Encodable, Equatable {
 
 enum Integrations {
     static let urls = [
-        "claude": "https://code.claude.com/docs/en/quickstart",
-        "codex": "https://github.com/openai/codex",
-        "opencode": "https://opencode.ai",
-        "ollama": "https://ollama.com",
         "scratch": "https://github.com/erictli/scratch"
     ]
-    static var installed: [String] {
-        let search = (ProcessInfo.processInfo.environment["PATH"] ?? "").components(separatedBy: ":")
-        let dirs = [".local/bin", ".local/node/bin", ".opencode/bin", ".npm-global/bin", ".bun/bin"]
-            .map { Entry.home.appending(path: $0).path } + ["/opt/homebrew/bin", "/usr/local/bin"] + search
-        return ["claude", "codex", "opencode", "ollama"].filter { name in
-            if name == "codex", let path = ProcessInfo.processInfo.environment["SOUNDCANVAS_CODEX"] {
-                return Entry.files.isExecutableFile(atPath: path)
-            }
-            return dirs.contains { $0.hasPrefix("/") && Entry.files.isExecutableFile(atPath: $0 + "/" + name) }
-        }
-    }
-
     static let cliURL = Entry.home.appending(path: ".local/bin/soundcanvas")
     static var installedCLI: Bool {
         guard let executable = Bundle.main.executableURL else { return false }
@@ -73,7 +79,7 @@ struct SettingsPage: View {
     @AppStorage("scratchSidebar") private var scratch = true
     @State private var failed = false
     @State private var notice = ""
-    @State private var providers = Integrations.installed
+    @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     @State private var cli = Integrations.installedCLI
     @State private var template = NoteFolder.template
     @ObservedObject var recorder: Recorder
@@ -88,19 +94,19 @@ struct SettingsPage: View {
                                   style: reading.style, colors: reading.colors, fonts: JournalFonts.chineseFamilies,
                                   initialTab: initialTab, template: template,
                                   canSwitch: recorder.state == .idle && NoteFolder.override == nil,
-                                  providers: providers, cli: cli, cliPath: Integrations.cliURL.path, notice: notice)
+                                  language: ui, cli: cli, cliPath: Integrations.cliURL.path, notice: notice)
         ZStack(alignment: .top) {
             if failed {
                 VStack(alignment: .leading, spacing: 24) {
-                    Button("返回笔记", systemImage: "arrow.left", action: back)
-                    Text("设置").font(.title2)
-                    Picker("转录模型", selection: $choice) {
+                    Button(ui("返回笔记", "Back to notes"), systemImage: "arrow.left", action: back)
+                    Text(ui("设置", "Settings")).font(.title2)
+                    Picker(ui("转录模型", "Transcription model"), selection: $choice) {
                         ForEach(SubtitleEngine.allCases, id: \.self) { Text($0.rawValue) }
                     }
-                    Picker("主题", selection: $theme) {
+                    Picker(ui("主题", "Theme"), selection: $theme) {
                         ForEach(PaperTheme.allCases, id: \.self) { Text($0.rawValue) }
                     }
-                    Picker("声波样式", selection: $waveform) {
+                    Picker(ui("声波样式", "Waveform"), selection: $waveform) {
                         ForEach(WaveformStyle.allCases, id: \.self) { Text($0.rawValue) }
                     }
                     Stepper("正文字号  \(reading.style.size) pt",
@@ -108,9 +114,13 @@ struct SettingsPage: View {
                     Stepper("字间距  \(reading.style.letterSpacing.formatted()) pt",
                             value: Binding(get: { reading.style.letterSpacing }, set: reading.setLetterSpacing),
                             in: -1...4, step: 0.5)
-                    Toggle("使用 Scratch 侧栏", isOn: $scratch)
-                    Button("打开文件夹") { handle(.folder) }
-                    Button("更换文件夹") { handle(.chooseFolder) }.disabled(!state.canSwitch)
+                    Picker(ui("界面语言", "Language"), selection: $ui) {
+                        Text("简体中文").tag(InterfaceLanguage.zh)
+                        Text("English").tag(InterfaceLanguage.en)
+                    }
+                    Toggle(ui("使用侧栏", "Use sidebar"), isOn: $scratch)
+                    Button(ui("打开文件夹", "Open folder")) { handle(.folder) }
+                    Button(ui("更换文件夹", "Change folder")) { handle(.chooseFolder) }.disabled(!state.canSwitch)
                     Text(notice).font(.caption)
                 }.frame(maxWidth: 440).padding(.top, 56)
             } else {
@@ -123,7 +133,6 @@ struct SettingsPage: View {
         .background(ink.paper)
         .onExitCommand(perform: back)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            providers = Integrations.installed
             cli = Integrations.installedCLI
         }
     }
@@ -152,8 +161,8 @@ struct SettingsPage: View {
             panel.canChooseDirectories = true
             panel.canCreateDirectories = true
             panel.directoryURL = Entry.root
-            panel.prompt = "选择文件夹"
-            panel.message = "显示这里的笔记，并将新录音保存在这里。原有文件不会移动。"
+            panel.prompt = ui("选择文件夹", "Choose folder")
+            panel.message = ui("显示这里的笔记，并将新录音保存在这里。原有文件不会移动。", "Open notes here and save new recordings here. Existing files stay in place.")
             guard panel.runModal() == .OK, let url = panel.url else { return }
             switchTo(url, ignoring: NoteFolder.ignored)
         case .defaultFolder:
@@ -175,12 +184,12 @@ struct SettingsPage: View {
         case .color(let mode, let key, let value): reading.color(mode: mode, key: key, hex: value)
         case .link(let name):
             if let path = Integrations.urls[name], let url = URL(string: path) { NSWorkspace.shared.open(url) }
-        case .copyCLI: notice = JournalOutput.copy(Integrations.cliURL.path) ? "已复制命令路径" : "复制失败"
+        case .copyCLI: notice = JournalOutput.copy(Integrations.cliURL.path) ? ui("已复制命令路径", "Command path copied") : ui("复制失败", "Copy failed")
         case .toggleCLI:
             do {
                 try Integrations.setCLI(!cli)
                 cli = Integrations.installedCLI
-                notice = cli ? "命令行工具已安装" : "已移除命令行快捷方式"
+                notice = cli ? ui("命令行工具已安装", "Command line tool installed") : ui("已移除命令行快捷方式", "Command line shortcut removed")
             } catch { notice = error.localizedDescription }
         case .licenses:
             if let url = Bundle.main.url(forResource: "Sidebar-Licenses", withExtension: "txt") {
@@ -189,6 +198,7 @@ struct SettingsPage: View {
         case .engine(let value): choice = value
         case .theme(let value): theme = value
         case .waveform(let value): waveform = value
+        case .language(let value): ui = value
         case .scratch(let value): scratch = value
         case .size(let size): reading.setSize(size)
         case .letterSpacing(let spacing): reading.setLetterSpacing(spacing)
@@ -199,6 +209,7 @@ struct SettingsPage: View {
 struct SettingsWeb: NSViewRepresentable {
     enum Action: Equatable {
         case back, folder, engine(SubtitleEngine), theme(PaperTheme), scratch(Bool)
+        case language(InterfaceLanguage)
         case size(Int), letterSpacing(Double), waveform(WaveformStyle)
         case chooseFolder, defaultFolder, template(String), ignore(String, Bool), resetIgnored
         case reading(String, String), color(String, String, String)
@@ -213,7 +224,7 @@ struct SettingsWeb: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> WKWebView {
-        context.coordinator.makeView(resource: resource, name: "settings", label: "设置")
+        context.coordinator.makeView(resource: resource, name: "settings", label: state.language("设置", "Settings"))
     }
 
     func updateNSView(_ web: WKWebView, context: Context) {
@@ -250,6 +261,8 @@ struct SettingsWeb: NSViewRepresentable {
                 if let theme = PaperTheme(rawValue: value) { parent.perform(.theme(theme)) }
             case "waveform":
                 if let style = WaveformStyle(rawValue: value) { parent.perform(.waveform(style)) }
+            case "language":
+                if let language = InterfaceLanguage(rawValue: value) { parent.perform(.language(language)) }
             case "scratch":
                 if let scratch = body["value"] as? Bool { parent.perform(.scratch(scratch)) }
             case "size":

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The first standalone audio embed owns the pinned player. Keep source ranges
+/// Each standalone audio embed owns a card. Keep source ranges
 /// so a normal edit can put the original spelling and whitespace back verbatim.
 struct AudioReference {
     static let recording = "![录音](./audio.wav)"
@@ -10,7 +10,19 @@ struct AudioReference {
     private let path: String
 
     init?(_ markdown: String) {
-        guard markdown.contains("![") else { return nil }
+        guard let first = Self.all(in: markdown).first else { return nil }
+        self = first
+    }
+
+    private init(block: Range<String.Index>, destination: Range<String.Index>, path: String) {
+        self.block = block
+        self.destination = destination
+        self.path = path
+    }
+
+    static func all(in markdown: String) -> [AudioReference] {
+        guard markdown.contains("![") else { return [] }
+        var result: [AudioReference] = []
         var fence: Substring?
         var tail = markdown[...]
         while !tail.isEmpty {
@@ -36,12 +48,25 @@ struct AudioReference {
             if target.hasPrefix("<"), target.hasSuffix(">") { target = target.dropFirst().dropLast() }
             guard !target.contains("]("), let decoded = target.removingPercentEncoding,
                   !decoded.contains("\0"), Self.extensions.contains((decoded as NSString).pathExtension.lowercased()) else { continue }
-            path = String(target)
-            destination = target.startIndex..<target.endIndex
-            block = start..<tail.drop(while: \.isNewline).startIndex
-            return
+            result.append(Self(block: start..<tail.drop(while: \.isNewline).startIndex,
+                               destination: target.startIndex..<target.endIndex, path: String(target)))
         }
-        return nil
+        return result
+    }
+
+    static func stripped(_ text: String) -> String {
+        removing(all(in: text), from: text)
+    }
+
+    static func removing(_ links: [AudioReference], from text: String) -> String {
+        guard !links.isEmpty else { return text }
+        var result = ""
+        var cursor = text.startIndex
+        for link in links {
+            result += text[cursor..<link.block.lowerBound]
+            cursor = link.block.upperBound
+        }
+        return result + text[cursor...]
     }
 
     private func target(from file: URL) -> URL? {
@@ -70,30 +95,36 @@ struct AudioReference {
     // History files are real Markdown documents in a different directory.
     static func relocated(_ text: String, from source: URL, to file: URL) -> String {
         let folder = file.deletingLastPathComponent().standardizedFileURL
-        guard source.deletingLastPathComponent().standardizedFileURL.path != folder.path,
-              let link = AudioReference(text), !link.path.hasPrefix("/"), !link.path.contains("://"),
-              let url = link.target(from: source) else { return text }
+        guard source.deletingLastPathComponent().standardizedFileURL.path != folder.path else { return text }
+        var result = ""
+        var cursor = text.startIndex
+        for link in all(in: text) {
+            guard !link.path.hasPrefix("/"), !link.path.contains("://"),
+                  let url = link.target(from: source) else { continue }
+            result += text[cursor..<link.destination.lowerBound]
+            result += link.movedPath(from: source, to: folder, target: url)
+            cursor = link.destination.upperBound
+        }
+        return result + text[cursor...]
+    }
+
+    private func movedPath(from source: URL, to folder: URL, target url: URL) -> String {
         // Loose notes keep exact Markdown spelling across a backup and restore.
         let origin = source.deletingLastPathComponent().standardizedFileURL
         if folder.deletingLastPathComponent().lastPathComponent == ".soundcanvas-history",
            folder.deletingLastPathComponent().deletingLastPathComponent().path == origin.path {
-            return text.replacingCharacters(in: link.destination, with: "../../" + link.path)
+            return "../../" + path
         }
         if origin.deletingLastPathComponent().lastPathComponent == ".soundcanvas-history",
            origin.deletingLastPathComponent().deletingLastPathComponent().path == folder.path,
-           link.path.hasPrefix("../../") {
-            return text.replacingCharacters(in: link.destination, with: String(link.path.dropFirst(6)))
+           path.hasPrefix("../../") {
+            return String(path.dropFirst(6))
         }
         let base = folder.pathComponents
         let parts = url.standardizedFileURL.pathComponents
         let shared = zip(base, parts).prefix { $0 == $1 }.count
         let path = (Array(repeating: "..", count: base.count - shared) + parts.dropFirst(shared)).joined(separator: "/")
         let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "%()#?"))
-        guard let encoded = path.addingPercentEncoding(withAllowedCharacters: allowed) else { return text }
-        return text.replacingCharacters(in: link.destination, with: encoded)
-    }
-
-    func removing(from source: String) -> String {
-        String(source[..<block.lowerBound]) + source[block.upperBound...]
+        return path.addingPercentEncoding(withAllowedCharacters: allowed) ?? self.path
     }
 }

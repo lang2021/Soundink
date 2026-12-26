@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowLeftIcon,
@@ -50,7 +51,7 @@ export type SettingsState = {
   };
   colors: Record<string, string>;
   fonts: { name: string; label: string }[];
-  providers: string[];
+  language: string;
   cli: boolean;
   cliPath: string;
   notice: string;
@@ -58,6 +59,7 @@ export type SettingsState = {
 };
 
 export function SettingsPage({ state, post }: { state: SettingsState; post: (event: object) => void }) {
+  const t = useText();
   const [active, setActive] = useState(state.initialTab);
   const scroll = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -83,13 +85,13 @@ export function SettingsPage({ state, post }: { state: SettingsState; post: (eve
   const picker = (id: "engine" | "theme" | "waveform", options: string[], label: string) => (
     <Select
       className="w-40"
-      aria-label={label}
+      aria-label={t(label)}
       value={state[id]}
       id={id}
       onChange={(e) => post({ action: id, value: e.target.value })}
     >
       {options.map((option) => (
-        <option key={option}>{option}</option>
+        <option key={option} value={option}>{t(option)}</option>
       ))}
     </Select>
   );
@@ -99,10 +101,10 @@ export function SettingsPage({ state, post }: { state: SettingsState; post: (eve
         <aside className="settings-nav flex h-full w-64 shrink-0 select-none flex-col border-r border-border bg-bg-secondary">
           <div className="h-11 shrink-0" />
           <header className="flex shrink-0 items-center gap-1 border-b border-border px-3 pb-2">
-            <IconButton tabIndex={0} onClick={() => post({ action: "back" })} title="返回笔记">
+            <IconButton tabIndex={0} onClick={() => post({ action: "back" })} title={t("返回笔记")}>
               <ArrowLeftIcon className="size-4.5 stroke-[1.5]" />
             </IconButton>
-            <h1 className="text-base font-medium">设置</h1>
+            <h1 className="text-base font-medium">{t("设置")}</h1>
           </header>
           <nav className="flex flex-1 flex-col gap-1 p-2">
             {tabs.map(([label, Icon], i) => (
@@ -116,7 +118,7 @@ export function SettingsPage({ state, post }: { state: SettingsState; post: (eve
               >
                 <span className="flex items-center gap-2.5">
                   <Icon className="size-4.5 stroke-[1.5]" />
-                  {label}
+                  {t(label)}
                 </span>
                 <span aria-hidden className="text-xs text-text-muted">
                   ⌘ {i + 1}
@@ -146,11 +148,10 @@ export function SettingsPage({ state, post }: { state: SettingsState; post: (eve
             {active === 3 && <Shortcuts />}
             {active === 4 && (
               <section>
-                <h2>关于 SoundCanvas</h2>
-                <p className="hint">用声音记录想法。录音和实时转录在这台 Mac 上完成，笔记以 Markdown 保存。</p>
+                <h2>{t("关于")} SoundCanvas</h2>
+                <p className="hint">{t("用声音记录想法。录音和实时转录在这台 Mac 上完成，笔记以 Markdown 保存。")}</p>
                 <p className="hint">
-                  界面沿用 Scratch 的开源组件。语音识别使用 whisper.cpp 或 Apple 本地语音服务。只有主动运行 AI
-                  校对时才会把文字交给外部工具。
+                  {t("界面沿用 Scratch 的开源组件。语音识别使用 whisper.cpp 或 Apple 本地语音服务。只有主动运行 AI 校对时才会把文字交给外部工具。")}
                 </p>
                 <div className="flex items-center gap-2">
                   <Button
@@ -159,10 +160,10 @@ export function SettingsPage({ state, post }: { state: SettingsState; post: (eve
                     onClick={() => post({ action: "link", value: "scratch" })}
                   >
                     <GithubIcon />
-                    Scratch 源码
+                    {t("Scratch 源码")}
                   </Button>
                   <Button variant="ghost" onClick={() => post({ action: "licenses" })}>
-                    开源许可
+                    {t("开源许可")}
                   </Button>
                 </div>
               </section>
@@ -237,16 +238,17 @@ function ShortcutKeys({ keys }: { keys: string[] }) {
 }
 
 function Shortcuts() {
+  const t = useText();
   return (
     <>
       {shortcutGroups.map(([group, items], i) => (
         <section key={group}>
           {i > 0 && divider}
-          <h2 className={i > 0 ? "pt-8 mb-4" : "mb-4"}>{group}</h2>
+          <h2 className={i > 0 ? "pt-8 mb-4" : "mb-4"}>{t(group)}</h2>
           <div className="space-y-3">
             {items.map(([description, keys]) => (
               <div className="row" key={description}>
-                <span>{description}</span>
+                <span>{t(description)}</span>
                 <ShortcutKeys keys={keys.split(" ")} />
               </div>
             ))}

@@ -236,3 +236,97 @@ extension FinishTests {
         XCTAssertFalse(FileManager.default.fileExists(atPath: entry.original.path))
     }
 }
+
+extension FinishTests {
+    @MainActor
+    private func finishSample(_ entry: Entry, recorder: Recorder, to note: DocumentSheet? = nil,
+                              silence: Bool = false) async throws {
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1))
+        let capture = try AudioCapture(input: format, destination: entry.audio)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 16000))
+        buffer.frameLength = 16000
+        buffer.floatChannelData![0].update(repeating: silence ? 0 : 0.15, count: 16000)
+        recorder.beginRecording(entry, capture: capture, lock: try entry.lock(recording: true),
+                                engine: TestInput(), session: silence ? nil : TestSession(), appendingTo: note)
+        capture.receive(buffer)
+        recorder.finish()
+        for _ in 0..<500 where recorder.state != .idle { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(recorder.state, .idle)
+    }
+
+    @MainActor
+    func testMultipleTakesKeepOneNoteAndEditableHistory() async throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        let recorder = Recorder(preloadModel: false)
+        recorder.chooseRecordingDestination()
+        XCTAssertEqual(recorder.prompt, .destination)
+        XCTAssertNil(recorder.recordingEntry)
+        recorder.prompt = nil
+        let first = try Entry.create(at: Date())
+        defer { try? Entry.files.removeItem(at: first.audio.deletingLastPathComponent()) }
+        try await finishSample(first, recorder: recorder)
+        var expected = [JournalEditor.Attachment.available(first.audio)]
+        let raw = try XCTUnwrap(recorder.selected).read(raw: true)
+        for i in 1...2 {
+            let target = try XCTUnwrap(recorder.editor.document)
+            let next = try Entry.createTake(at: Date().addingTimeInterval(Double(i)), for: target.entry)
+            try await finishSample(next, recorder: recorder, to: target)
+            XCTAssertEqual(recorder.selected?.id, first.id)
+            XCTAssertFalse(recorder.entries.contains { $0.id == next.id })
+            expected.append(.available(next.audio))
+            XCTAssertEqual(recorder.editor.attachments, expected, recorder.message)
+        }
+        let page = try XCTUnwrap(recorder.editor.page)
+        XCTAssertFalse(page.text.contains("audio.wav"))
+        XCTAssertEqual(page.text.components(separatedBy: "第一段").count, 4)
+        let last = (page.original as NSString).range(of: "第二段", options: .backwards)
+        let visible = page.mappedSelection(last, toSource: false)
+        XCTAssertEqual((page.text as NSString).substring(with: visible), "第二段")
+        XCTAssertEqual(page.mappedSelection(visible, toSource: true), last)
+        recorder.editor.edit()
+        recorder.editor.draft += "补写"
+        XCTAssertTrue(recorder.saveEdits())
+        XCTAssertEqual(recorder.editor.attachments, expected)
+        let doc = try XCTUnwrap(recorder.editor.document)
+        XCTAssertEqual(try doc.entry.read(raw: true), raw)
+        let exported = Entry.root.appending(path: "副本.md")
+        let relocated = AudioReference.relocated(doc.text, from: doc.base.id, to: exported)
+        let urls = AudioReference.all(in: relocated).compactMap { $0.resolve(from: exported, in: Entry.root) }
+        XCTAssertEqual(urls.map(JournalEditor.Attachment.available), expected)
+        XCTAssertFalse(JournalOutput.plain(doc.text).contains("audio.wav"))
+        let revision = doc.versions[1]
+        try doc.entry.revise(revision.read(), basedOn: doc.base, restoring: true, source: revision.id)
+        recorder.refresh(first.id)
+        XCTAssertEqual(recorder.editor.attachments, Array(expected.prefix(2)))
+    }
+
+    @MainActor
+    func testSilentRecordingFallsBackToEditableNoteAndFailedAppendKeepsText() async throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        let recorder = Recorder(preloadModel: false)
+        let first = try Entry.create(at: Date())
+        defer { try? Entry.files.removeItem(at: first.audio.deletingLastPathComponent()) }
+        try await finishSample(first, recorder: recorder, silence: true)
+        XCTAssertEqual(recorder.prompt, .failedNew)
+        XCTAssertTrue(recorder.message.isEmpty)
+        XCTAssertEqual(recorder.editor.displayedText, "")
+        XCTAssertEqual(recorder.editor.attachments, [])
+        XCTAssertTrue(Entry.files.fileExists(atPath: first.audio.path))
+        recorder.prompt = nil
+        recorder.editor.edit()
+        recorder.editor.draft = "可以正常写字"
+        XCTAssertTrue(recorder.saveEdits())
+        let target = try XCTUnwrap(recorder.editor.document)
+        let next = try Entry.createTake(at: Date(), for: target.entry)
+        try await finishSample(next, recorder: recorder, to: target, silence: true)
+        XCTAssertEqual(recorder.prompt, .failedAppend)
+        XCTAssertEqual(recorder.editor.displayedText, "可以正常写字")
+        XCTAssertEqual(recorder.editor.attachments, [])
+        XCTAssertEqual(recorder.editor.document?.versions.count, target.versions.count)
+        XCTAssertTrue(Entry.files.fileExists(atPath: next.audio.path))
+        recorder.prompt = nil
+        let take = try Entry.createTake(at: Date(), for: target.entry)
+        try await finishSample(take, recorder: recorder, to: target)
+        XCTAssertEqual(recorder.editor.attachments, [.available(take.audio)])
+    }
+}

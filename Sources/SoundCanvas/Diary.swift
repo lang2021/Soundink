@@ -45,6 +45,21 @@ struct Entry: Identifiable, Encodable {
         return try Entry(directory)
     }
 
+    // Keep extra takes with the note, outside the list of standalone notes.
+    static func createTake(at date: Date, for note: Entry, in root: URL = Entry.root) throws -> Entry {
+        let library = try NoteFolder.available(root)
+        let parent = try NoteFolder.available(note.original.deletingLastPathComponent())
+        guard parent.pathComponents.starts(with: library.pathComponents) else {
+            throw Failure("笔记已移出当前文件夹，请重新选择。")
+        }
+        let folder = parent.appending(path: ".soundcanvas-recordings")
+        if !files.fileExists(atPath: folder.path) {
+            try files.createDirectory(at: folder, withIntermediateDirectories: false,
+                                      attributes: [.posixPermissions: 0o700])
+        }
+        return try create(at: date, in: folder, template: "")
+    }
+
     init(_ directory: URL, relativeID: String? = nil) throws {
         id = relativeID ?? directory.lastPathComponent
         started = try String(contentsOf: directory.appending(path: "started"), encoding: .utf8)
@@ -213,6 +228,34 @@ struct Entry: Identifiable, Encodable {
         return try String(contentsOf: current, encoding: .utf8)
     }
 
+    private var blank: String { "# " + started + "\n\n" }
+
+    func hasLegacyRecording(_ source: String) -> Bool {
+        status != "markdown" && source != blank && AudioReference(source) == nil
+    }
+
+    func saveBlankNote() throws {
+        let lock = try lock()
+        defer { try? lock.close() }
+        try Data(blank.utf8).write(to: original, options: .withoutOverwriting)
+    }
+
+    private func append(_ take: Entry, transcript: String, to note: DocumentSheet) throws {
+        var text = note.text
+        if status != "markdown", AudioReference(text) == nil, hasLegacyRecording(try read(raw: true)) {
+            let legacy = AudioReference.relocated(AudioReference.recording, from: original, to: note.base.id)
+            let at = text.hasPrefix(blank) ? text.index(text.startIndex, offsetBy: blank.count) : text.startIndex
+            text.insert(contentsOf: legacy + "\n\n", at: at)
+        }
+        let link = AudioReference.relocated(AudioReference.recording, from: take.original, to: note.base.id)
+        let gap = text.isEmpty || text.hasSuffix("\n\n") ? "" : (text.hasSuffix("\n") ? "\n" : "\n\n")
+        text += gap + link + "\n\n" + take.started + "\n\n" + transcript + "\n"
+        guard AudioReference.all(in: text).last?.resolve(from: note.base.id, in: Entry.root) == take.audio else {
+            throw Failure("无法插入录音，请检查 Markdown 代码块。")
+        }
+        try revise(text, basedOn: note.base, expected: note.text, action: "追加录音")
+    }
+
     private func document(_ body: String) -> String {
         let name = try? String(contentsOf: audio.deletingLastPathComponent().appending(path: "name"), encoding: .utf8)
         let title = name.map { "# " + $0 + "\n\n" } ?? ""
@@ -232,15 +275,33 @@ struct Entry: Identifiable, Encodable {
     static let model = ProcessInfo.processInfo.environment["SOUNDCANVAS_MODEL"]
         ?? home.appending(path: ".cache/whisper-cpp/ggml-large-v3-turbo.bin").path
 
-    // Return true only when the recording and the completed live transcript match.
+    struct TranscriptionFailed: Error {}
+
+    // Only recognition failures can fall back to a blank note. Never replace a
+    // conflicting revision or mask a disk error as an empty transcript.
     func finalizeRecording(liveText: String?, liveFrames: Int?, recordedFrames: Int,
+                           appendingTo note: DocumentSheet? = nil,
                            onRetry: @Sendable () async -> Void = {}) async throws -> Bool {
-        if let liveText, liveFrames == recordedFrames, try saveLive(liveText, frames: recordedFrames) {
-            return true
+        let transcript: String
+        let reused: Bool
+        if let liveText, liveText.hasWords, liveFrames == recordedFrames,
+           try AVAudioFile(forReading: audio).length == recordedFrames {
+            transcript = liveText
+            reused = true
+        } else {
+            await onRetry()
+            do { transcript = try decodeRecording() }
+            catch { throw TranscriptionFailed() }
+            reused = false
         }
-        await onRetry()
-        try transcribe()
-        return false
+        let lock = try lock()
+        defer { try? lock.close() }
+        if let note {
+            try note.entry.append(self, transcript: transcript, to: note)
+        } else {
+            try save(transcript, to: original)
+        }
+        return reused
     }
 
     func saveLive(_ text: String, frames: Int) throws -> Bool {
@@ -297,7 +358,7 @@ struct Entry: Identifiable, Encodable {
         guard !fresh.hasEdits else { throw Failure("已有手动编辑稿") }
         guard !Self.files.fileExists(atPath: corrected.path) else { throw Failure("已有校对稿") }
         let raw = try read(raw: true)
-        let source = AudioReference(raw)?.removing(from: raw) ?? raw
+        let source = AudioReference.stripped(raw)
         let named = Self.files.fileExists(atPath: audio.deletingLastPathComponent().appending(path: "name").path)
         let body = source.components(separatedBy: "\n\n").dropFirst(named ? 2 : 1).joined(separator: "\n\n")
         let prompt = """

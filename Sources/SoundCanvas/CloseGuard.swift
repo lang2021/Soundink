@@ -47,6 +47,7 @@ struct CloseGuard: NSViewRepresentable {
 
 /// In-window confirmation shares the journal palette and the recording controls.
 struct QuitRecordingPrompt: View {
+    @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     @ObservedObject var recorder: Recorder
     let entry: Entry
     let ink: Ink
@@ -59,27 +60,27 @@ struct QuitRecordingPrompt: View {
                     Image(systemName: "waveform")
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(ink.signal)
-                    Text("结束录音并退出？").font(.system(size: 17, weight: .semibold))
+                    Text(ui("结束录音并退出？", "Finish recording and quit?")).font(.system(size: 17, weight: .semibold))
                 }
                 HStack(spacing: 7) {
-                    Text(entry.shortTime)
+                    Text(ui.date(entry.shortTime))
                     Text("·")
-                    Text(recorder.state == .paused ? "已暂停" : "录音中")
+                    Text(recorder.state == .paused ? ui("已暂停", "Paused") : ui("录音中", "Recording"))
                     Text(RecordingPlayback.time(Double(recorder.elapsed), hours: recorder.elapsed >= 3600))
                         .monospacedDigit()
                 }
                 .font(.system(size: 12)).foregroundStyle(ink.secondary)
                 .padding(.top, 9)
-                Text("录音和文字稿会保存在这台 Mac 上。\n退出后，无法再接着录这一段。")
+                Text(ui("录音和文字稿会保存在这台 Mac 上。\n退出后，无法再接着录这一段。", "The recording and transcript will be saved on this Mac. You cannot resume after quitting."))
                     .font(.system(size: 14)).lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 16)
                 HStack(spacing: 9) {
                     Spacer()
-                    Button("取消", action: recorder.cancelQuit)
+                    Button(ui("取消", "Cancel"), action: recorder.cancelQuit)
                         .buttonStyle(RecordingButtonStyle(ink: ink, primary: false))
                         .keyboardShortcut(.cancelAction)
-                    Button("结束录音并退出", action: recorder.confirmQuit)
+                    Button(ui("结束录音并退出", "Finish and quit"), action: recorder.confirmQuit)
                         .buttonStyle(RecordingButtonStyle(ink: ink, primary: true))
                         .keyboardShortcut(.defaultAction)
                 }
@@ -94,5 +95,58 @@ struct QuitRecordingPrompt: View {
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
         }
+    }
+}
+
+struct RecordingPromptView: View {
+    @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
+    @ObservedObject var recorder: Recorder
+    let prompt: Recorder.RecordingPrompt
+    let choice: SubtitleEngine
+    let ink: Ink
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(ink.dark ? 0.32 : 0.12).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 16) {
+                Label(prompt == .destination ? ui("录音保存到哪里？", "Where should this recording go?") : ui("转录失败", "Transcription failed"),
+                      systemImage: prompt == .destination ? "waveform" : "waveform.badge.exclamationmark")
+                    .font(.system(size: 17, weight: .semibold))
+                if prompt == .destination {
+                    Text(recorder.editor.document == nil ? ui("当前没有可追加的笔记。", "There is no open note to append to.") : ui("追加会保留原文，并在笔记末尾加入这次转录。", "Append keeps the original text and adds the transcript at the end."))
+                        .foregroundStyle(ink.secondary)
+                    HStack {
+                        Button(ui("取消", "Cancel")) { recorder.prompt = nil }
+                            .keyboardShortcut(.cancelAction)
+                        Spacer()
+                        Button(ui("追加到当前笔记", "Append to current note")) { recorder.start(using: choice, append: true) }
+                            .disabled(recorder.editor.document == nil)
+                            .opacity(recorder.editor.document == nil ? 0.45 : 1)
+                        Button(ui("新建笔记", "New note")) { recorder.start(using: choice, append: false) }
+                            .buttonStyle(RecordingButtonStyle(ink: ink, primary: true))
+                            .keyboardShortcut(.defaultAction)
+                    }
+                } else {
+                    Text(prompt == .failedNew ? ui("已创建空白笔记，你可以直接输入文字。原录音已保存在本地。", "A blank note is ready for typing. Your audio was saved locally.") : ui("当前笔记没有改动，可以继续编辑。原录音已保存在本地。", "Your note is unchanged. You can keep editing it. Audio was saved locally."))
+                        .foregroundStyle(ink.secondary).fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Spacer()
+                        Button(ui("继续编辑", "Continue editing")) {
+                            recorder.prompt = nil
+                            recorder.editor.edit()
+                            recorder.find.textView?.window?.makeFirstResponder(recorder.find.textView)
+                        }
+                        .buttonStyle(RecordingButtonStyle(ink: ink, primary: true))
+                        .keyboardShortcut(.defaultAction)
+                    }
+                }
+            }
+            .buttonStyle(RecordingButtonStyle(ink: ink, primary: false))
+            .padding(22).frame(width: 440).background(ink.paper, in: RoundedRectangle(cornerRadius: 16))
+            .shadow(color: .black.opacity(0.1), radius: 16, y: 6)
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(ink.line))
+            .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
+        }
+        .onExitCommand { recorder.prompt = nil }
     }
 }

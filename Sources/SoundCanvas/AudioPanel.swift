@@ -2,15 +2,18 @@ import SwiftUI
 
 /// An audio attachment stays outside the Markdown scroll view for its whole lifetime.
 struct AudioPanel: View {
+    @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     @ObservedObject var recorder: Recorder
-    @ObservedObject private var playback: RecordingPlayback
+    @StateObject private var playback: RecordingPlayback
+    let number: Int?
     let audio: URL
     let status: String
     let ink: Ink
 
-    init(recorder: Recorder, audio: URL, status: String, ink: Ink) {
+    init(recorder: Recorder, audio: URL, status: String, ink: Ink, number: Int? = nil) {
         self.recorder = recorder
-        playback = recorder.playback
+        self.number = number
+        _playback = StateObject(wrappedValue: number == nil || number == 1 ? recorder.playback : RecordingPlayback())
         self.audio = audio
         self.status = status
         self.ink = ink
@@ -43,7 +46,10 @@ struct AudioPanel: View {
             if playback.audio == audio {
                 if playback.duration > 0 {
                     HStack(spacing: 14) {
-                        Button(action: playback.toggle) {
+                        if let number {
+                            Text(String(format: "%02d", number)).font(.caption.monospacedDigit()).foregroundStyle(ink.secondary)
+                        }
+                        Button(action: { recorder.togglePlayback(playback) }) {
                             Image(systemName: playback.playing ? "pause.fill" : "play.fill")
                                 .font(.system(size: 13, weight: .semibold))
                                 .offset(x: playback.playing ? 0 : 1)
@@ -52,8 +58,8 @@ struct AudioPanel: View {
                                 .background(ink.text, in: Circle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(playback.playing ? "暂停播放" : "播放录音")
-                        .help(playback.playing ? "暂停播放" : "播放录音")
+                        .accessibilityLabel(playback.playing ? ui("暂停播放", "Pause playback") : ui("播放录音", "Play recording"))
+                        .help(playback.playing ? ui("暂停播放", "Pause playback") : ui("播放录音", "Play recording"))
                         timeline
                         HStack(spacing: 5) {
                             Text(elapsed)
@@ -67,13 +73,18 @@ struct AudioPanel: View {
                     .padding(.top, 20).padding(.bottom, 8)
                 }
                 if playback.failed {
-                    Label("无法播放这段录音", systemImage: "speaker.slash")
+                    Label(ui("无法播放这段录音", "Unable to play this recording"), systemImage: "speaker.slash")
                         .foregroundStyle(ink.secondary).font(.callout).padding(.top, 12)
                 }
             }
         }
         .task(id: audio) { await playback.load(audio) }
-        .onDisappear { if playback.audio == audio { playback.stop() } }
+        .onDisappear {
+            guard playback.audio == audio else { return }
+            if playback === recorder.playback && recorder.editor.attachments.first == .available(audio) {
+                playback.pause()
+            } else { playback.stop() }
+        }
     }
 
     private var timeline: some View {
@@ -88,8 +99,8 @@ struct AudioPanel: View {
         }
         .frame(height: 38)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("播放进度")
-        .accessibilityValue("\(elapsed)，总时长 \(total)")
+        .accessibilityLabel(ui("播放进度", "Playback position"))
+        .accessibilityValue(elapsed + ui("，总时长 ", " of ") + total)
         .accessibilityAdjustableAction { direction in
             playback.seek(to: playback.position + (direction == .increment ? 5 : -5))
         }
@@ -115,11 +126,11 @@ struct AudioPanel: View {
                 Spacer(minLength: 4)
                 if !finishing {
                     Button(action: recorder.togglePause) {
-                        Label(paused ? "继续" : "暂停", systemImage: paused ? "play.fill" : "pause.fill")
+                        Label(paused ? ui("继续", "Resume") : ui("暂停", "Pause"), systemImage: paused ? "play.fill" : "pause.fill")
                     }
                     .buttonStyle(RecordingButtonStyle(ink: ink, primary: false))
                     Button(action: recorder.finish) {
-                        Label("结束录音", systemImage: "stop.fill")
+                        Label(ui("结束录音", "Finish"), systemImage: "stop.fill")
                     }
                     .buttonStyle(RecordingButtonStyle(ink: ink, primary: true))
                 }
