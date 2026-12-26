@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum DiaryAction {
-    case library, find, replace, plain, export, list
+    case library, find, replace, plain, export, list, settings
 }
 
 @MainActor

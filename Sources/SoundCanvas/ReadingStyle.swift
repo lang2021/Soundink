@@ -4,76 +4,38 @@ import AppKit
 struct ReadingStyle: Codable, Equatable {
     enum Family: String, Codable { case sans = "system-sans", serif, monospace }
     enum Direction: String, Codable { case auto, ltr, rtl }
-    enum Width: String, Codable, CaseIterable {
-        case narrow, normal, wide, full, custom
-
-        var preset: CGFloat? {
-            switch self {
-            case .narrow: return 540
-            case .normal: return 720
-            case .wide: return 960
-            case .full, .custom: return nil
-            }
-        }
-    }
-
     var family: Family = .sans
     var chinese = ""
     var size = 16
     var weight = 600
     var lineHeight = 1.6
     var direction: Direction = .auto
-    var width: Width = .normal
-    var customWidth = 720
-    var zoom = 100
-
-    var pointSize: CGFloat { CGFloat(size * zoom) / 100 }
-    var maxWidth: CGFloat { width.preset ?? (width == .custom ? CGFloat(customWidth) : .infinity) }
-
-    func validated() -> Self {
-        var result = self
-        result.size = min(24, max(12, size))
-        result.weight = [500, 600, 700, 800].contains(weight) ? weight : 600
-        if family == .monospace && result.weight == 500 { result.weight = 600 }
-        result.lineHeight = lineHeight.isFinite ? min(2.5, max(1, (lineHeight * 10).rounded() / 10)) : 1.6
-        result.customWidth = min(3840, max(480, customWidth))
-        result.zoom = min(150, max(70, zoom))
-        return result
-    }
-
-    mutating func resize(to value: CGFloat) {
-        let proposed = min(3840, max(480, value.rounded()))
-        if let preset = Width.allCases.first(where: { abs(($0.preset ?? .infinity) - proposed) <= 20 }) {
-            width = preset
-        } else {
-            width = .custom
-            customWidth = Int(proposed)
-        }
-    }
+    var pointSize: CGFloat { CGFloat(size) }
 }
 
 @MainActor
 final class ReadingPreferences: ObservableObject {
     private let defaults: UserDefaults
-    private static let key = "manuscriptTypography"
+    private static let key = "manuscriptFontSize"
     @Published private(set) var style: ReadingStyle
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let saved = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(ReadingStyle.self, from: $0) }
-        style = saved?.validated() ?? ReadingStyle()
+        // Keep the old preferences intact for downgrades. Only import the visible setting.
+        struct Previous: Decodable { let size: Int }
+        let previous = defaults.data(forKey: "manuscriptTypography").flatMap {
+            try? JSONDecoder().decode(Previous.self, from: $0)
+        }
+        let size = defaults.object(forKey: Self.key) as? Int ?? previous?.size ?? 16
+        style = ReadingStyle(size: min(24, max(12, size)))
     }
 
-    func change(_ edit: (inout ReadingStyle) -> Void) {
-        var draft = style
-        edit(&draft)
-        let new = draft.validated()
-        guard style != new else { return }
-        style = new
-        defaults.set(try? JSONEncoder().encode(new), forKey: Self.key)
+    func setSize(_ size: Int) {
+        let next = min(24, max(12, size))
+        guard next != style.size else { return }
+        style.size = next
+        defaults.set(next, forKey: Self.key)
     }
-
-    func reset() { change { $0 = ReadingStyle() } }
 }
 
 @MainActor

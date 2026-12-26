@@ -1,4 +1,5 @@
 import "./sidebar.css";
+import { SettingsPage, type SettingsState } from "./SettingsPage";
 import { Typography, type TypographyState } from "./Typography";
 import { memo, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { createRoot } from "react-dom/client";
@@ -26,8 +27,10 @@ declare global {
   interface Window {
     webkit: { messageHandlers: {
       sidebar: { postMessage: (message: object) => void };
+      settings?: { postMessage: (message: object) => void };
       typography?: { postMessage: (message: object) => void };
     } };
+    renderSettings: (state: SettingsState) => void;
     renderTypography: (state: TypographyState) => void;
     renderSidebar: (state: State, updateRows: boolean) => void;
   }
@@ -152,7 +155,11 @@ window.renderSidebar = (state, updateRows) => {
   root.render(<Sidebar state={{ ...state, rows }}/>);
 };
 const typography = window.webkit.messageHandlers.typography;
-if (typography) {
+const settings = window.webkit.messageHandlers.settings;
+if (settings) {
+  window.renderSettings = state => root.render(<SettingsPage state={state} post={event => settings.postMessage(event)}/>);
+  settings.postMessage({ action: "ready" });
+} else if (typography) {
   window.renderTypography = state => root.render(<Typography state={state} post={event => typography.postMessage(event)}/>);
   typography.postMessage({ action: "ready" });
 } else {

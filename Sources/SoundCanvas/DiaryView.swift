@@ -13,7 +13,8 @@ struct DiaryView: View {
     @State private var sheet: DocumentSheet?
     @State private var confirm = false
     @State private var copied = false
-    @State private var zoomNotice: Int?
+    @State private var settingsOpen = false
+    @State private var restoreFocus = false
     @State private var toolbarFailed = false
     @State private var focusBody: String?
 
@@ -35,10 +36,10 @@ struct DiaryView: View {
             let width = min(limit, max(194, storedWidth))
             HStack(spacing: 0) {
                 if !hidden {
-                    LibrarySidebar(library: recorder.library, reading: reading, generation: recorder.generation,
+                    LibrarySidebar(library: recorder.library, generation: recorder.generation,
                                    enter: enter, copyPath: copyPath, entries: recorder.entries, selected: recorder.selected?.id,
                                    active: active ? status : nil, locked: !idle, ink: ink,
-                                   theme: $theme, select: recorder.select, start: start,
+                                   settings: { perform(.settings) }, select: recorder.select, start: start,
                                    openDirectory: openDirectory)
                         .frame(width: width)
                 }
@@ -95,6 +96,16 @@ struct DiaryView: View {
                 }
             }
         }
+        .opacity(settingsOpen ? 0 : 1)
+        .allowsHitTesting(!settingsOpen)
+        .accessibilityHidden(settingsOpen)
+        .disabled(settingsOpen)
+        .overlay {
+            if settingsOpen {
+                SettingsPage(choice: $choice, theme: $theme, ink: ink, back: { perform(.settings) },
+                             openDirectory: openDirectory)
+            }
+        }
         .foregroundStyle(ink.text)
         .background(ink.paper)
         .ignoresSafeArea(.container, edges: .top)
@@ -112,6 +123,7 @@ struct DiaryView: View {
         }
         .onChange(of: idle) {
             if !idle {
+                settingsOpen = false
                 find.close(restore: false)
                 recorder.library.close()
             }
@@ -141,9 +153,9 @@ struct DiaryView: View {
                 .help(recorder.selected?.started ?? "语音日记")
                 .font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 2)
+            if hidden && idle { ToolButton("设置", "gearshape") { perform(.settings) } }
             if idle, let entry = recorder.selected {
                 ToolButton("开始录音", "mic", action: start)
-                engineMenu(compact: compact)
                 ink.line.frame(width: 1, height: 15).padding(.horizontal, 3)
                 ToolButton("播放 / 停止", "play.fill") { recorder.playback(entry) }
                 if entry.status == "audio" {
@@ -207,7 +219,6 @@ struct DiaryView: View {
                 }
                 Button("结束录音", systemImage: "stop.circle") { recorder.finish() }
                 Spacer()
-                Text(recorder.activeEngine.rawValue).foregroundStyle(ink.secondary)
             } else {
                 ProgressView().controlSize(.small)
                 if active {
@@ -225,23 +236,6 @@ struct DiaryView: View {
         catch { recorder.message = error.localizedDescription }
     }
 
-    private func engineMenu(compact: Bool) -> some View {
-        Menu {
-            Picker("实时字幕", selection: $choice) {
-                ForEach(SubtitleEngine.allCases, id: \.self) { Text($0.rawValue) }
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Text(compact && choice == .whisper ? "Whisper" : choice.rawValue)
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium))
-            }
-            .foregroundStyle(ink.secondary)
-        }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .accessibilityLabel("实时字幕引擎").accessibilityValue(choice.rawValue)
-        .help("实时字幕引擎 · 中英文混说建议使用 Whisper")
-    }
-
     @ViewBuilder private var content: some View {
         if active {
             SubtitleView(captions: recorder.captions, placeholder: placeholder)
@@ -256,24 +250,7 @@ struct DiaryView: View {
                         (find.textView as? ManuscriptTextView)?.requestFocus()
                         focusBody = nil
                     }
-                    .frame(maxWidth: reading.style.maxWidth)
-                    .overlay { WidthHandles(preferences: reading, ink: ink) }
-                    .overlay(alignment: .bottom) {
-                        if let zoomNotice {
-                            Text("\(zoomNotice)%").monospacedDigit()
-                                .padding(.horizontal, 12).padding(.vertical, 6)
-                                .background(.regularMaterial, in: Capsule())
-                                .padding(.bottom, 16).allowsHitTesting(false)
-                        }
-                    }
-                    .onChange(of: reading.style.zoom) {
-                        zoomNotice = reading.style.zoom
-                    }
-                    .task(id: zoomNotice) {
-                        guard zoomNotice != nil else { return }
-                        try? await Task.sleep(for: .seconds(1))
-                        if !Task.isCancelled { zoomNotice = nil }
-                    }
+                    .frame(maxWidth: 720)
                     .padding(.horizontal, 32)
             } else {
                 Label(entry.status == "audio" ? "录音已保存，等待转录" : "无法打开稿件",
@@ -288,7 +265,6 @@ struct DiaryView: View {
                 Button("开始第一篇录音", systemImage: "mic", action: start)
                     .buttonStyle(.plain).padding(.horizontal, 14).padding(.vertical, 9)
                     .foregroundStyle(ink.paper).background(ink.text, in: RoundedRectangle(cornerRadius: 7))
-                engineMenu(compact: false).foregroundStyle(ink.secondary)
             }
             .padding(.bottom, 68)
         }
@@ -333,7 +309,18 @@ struct DiaryView: View {
 
     private func perform(_ action: DiaryAction) {
         guard idle, sheet == nil, !confirm, NSApp.keyWindow?.sheetParent == nil else { return }
+        if settingsOpen && action != .settings { return }
         switch action {
+        case .settings:
+            if settingsOpen {
+                settingsOpen = false
+                if restoreFocus {
+                    DispatchQueue.main.async { (find.textView as? ManuscriptTextView)?.requestFocus() }
+                }
+            } else {
+                restoreFocus = editor.editing || (find.textView != nil && find.textView?.window?.firstResponder === find.textView)
+                settingsOpen = true
+            }
         case .library:
             hidden = false
             recorder.library.open()

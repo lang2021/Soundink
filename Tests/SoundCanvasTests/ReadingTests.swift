@@ -5,35 +5,19 @@ import XCTest
 
 @MainActor
 final class ReadingTests: XCTestCase {
-    func testPreferencesClampSnapPersistAndReset() async throws {
+    func testOnlySizeMigratesAndPersists() async throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
+        let legacy = Data(#"{"size":19,"zoom":70,"width":"wide","direction":"rtl","family":"serif"}"#.utf8)
+        defaults.set(legacy, forKey: "manuscriptTypography")
         let prefs = ReadingPreferences(defaults: defaults)
-        prefs.change {
-            $0.size = 38
-            $0.zoom = 1
-            $0.lineHeight = 2.94
-            $0.family = .monospace
-            $0.weight = 500
-            $0.resize(to: 531)
-        }
-        XCTAssertEqual(prefs.style.size, 24)
-        XCTAssertEqual(prefs.style.lineHeight, 2.5)
-        XCTAssertEqual(prefs.style.weight, 600)
-        XCTAssertEqual(prefs.style.zoom, 70)
-        XCTAssertEqual(prefs.style.maxWidth, 540)
-        prefs.change { $0.resize(to: 708) }
-        XCTAssertEqual(prefs.style.width, .normal)
-        prefs.change { $0.resize(to: 950) }
-        XCTAssertEqual(prefs.style.width, .wide)
-        prefs.change { $0.resize(to: 4500) }
-        XCTAssertEqual(prefs.style.maxWidth, 3840)
-        prefs.change { $0.resize(to: 360) }
-        XCTAssertEqual(prefs.style.maxWidth, 480)
-        XCTAssertEqual(ReadingPreferences(defaults: defaults).style, prefs.style)
-        prefs.reset()
-        XCTAssertEqual(ReadingPreferences(defaults: defaults).style, ReadingStyle())
+        XCTAssertEqual(prefs.style, ReadingStyle(size: 19))
+        prefs.setSize(10)
+        XCTAssertEqual(prefs.style.size, 12)
+        prefs.setSize(30)
+        XCTAssertEqual(ReadingPreferences(defaults: defaults).style, ReadingStyle(size: 24))
+        XCTAssertEqual(defaults.data(forKey: "manuscriptTypography"), legacy)
     }
 
     func testMixedFontsAndMissingFamily() async throws {
@@ -95,7 +79,8 @@ final class ReadingTests: XCTestCase {
         _ = NSApplication.shared
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 194, height: 335),
                               styleMask: .borderless, backing: .buffered, defer: false)
-        var view = TypographyWeb(resource: URL(fileURLWithPath: path), preferences: prefs, dark: true,
+        let view = TypographyWeb(resource: URL(fileURLWithPath: path), preferences: prefs, dark: true,
+                                 editor: JournalEditor(), find: PageSearch(), entry: "test",
                                  fallback: { XCTFail("WebKit fallback") })
         let host = NSHostingView(rootView: view)
         window.contentView = host
@@ -109,41 +94,79 @@ final class ReadingTests: XCTestCase {
             }
             XCTFail(condition)
         }
-        try await waitFor("document.querySelectorAll('.setting').length === 8")
-        _ = try await web.evaluateJavaScript("""
-            document.querySelector('[aria-label="增大字号"]').click();
-            document.querySelector('[aria-label="减小行距"]').click();
-            const width = document.querySelector('#width');
-            width.value='custom'; width.dispatchEvent(new Event('change', {bubbles:true}));
-            """)
-        try await waitFor("!!document.querySelector('#customWidth') && document.querySelector('#size').value === '17'")
+        try await waitFor("document.querySelectorAll('.format-group button').length === 19")
+        _ = try await web.evaluateJavaScript("document.querySelector('[aria-label=增大字号]').click()")
+        try await waitFor("document.querySelector('#size').value === '17'")
         XCTAssertEqual(prefs.style.size, 17)
-        XCTAssertEqual(prefs.style.lineHeight, 1.5)
-        XCTAssertEqual(prefs.style.width, .custom)
         _ = try await web.evaluateJavaScript("""
-            const field = document.querySelector('#customWidth');
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '650');
+            const field = document.querySelector('#size');
+            field.focus();
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '21');
             field.dispatchEvent(new Event('input', {bubbles:true}));
+            field.blur();
             """)
-        for _ in 0..<30 where prefs.style.customWidth != 650 { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(prefs.style.customWidth, 650)
-        _ = try await web.evaluateJavaScript("document.querySelector('header button').click()")
-        try await waitFor("!document.querySelector('#customWidth')")
-        XCTAssertEqual(prefs.style, ReadingStyle())
-        view.editor = JournalEditor()
-        view.entry = "test"
-        window.setContentSize(.init(width: 474, height: 36))
-        host.rootView = view
+        for _ in 0..<30 where prefs.style.size != 21 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(prefs.style.size, 21)
+        for width in [474, 561, 562, 674, 780, 1024] {
+            window.setContentSize(.init(width: width, height: 36))
+            host.layoutSubtreeIfNeeded()
+            try await waitFor("window.innerWidth === " + String(width))
+            let layout = try await web.evaluateJavaScript("""
+                (() => {
+                  const bar = document.querySelector('.format-bar');
+                  const buttons = [...bar.querySelectorAll('button')];
+                  return bar.scrollWidth <= bar.clientWidth && new Set(buttons.map(b => b.getBoundingClientRect().y)).size === 1 &&
+                    buttons[0].ariaLabel === '粗体' && buttons[18].ariaLabel === '插入表格' &&
+                    buttons.length === 21 && buttons[20].ariaLabel === '增大字号' &&
+                    !document.querySelector('select') && document.querySelectorAll('input').length === 1;
+                })()
+                """)
+            XCTAssertEqual(layout as? Bool, true, "width " + String(width))
+        }
+    }
+
+    func testSettingsNavigationAndEngineSelection() async throws {
+        _ = NSApplication.shared
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 760, height: 550),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        let state = SettingsState(engine: SubtitleEngine.whisper.rawValue, dark: true, theme: "深色", scratch: true)
+        var actions: [SettingsWeb.Action] = []
+        let settings = SettingsWeb(resource: URL(fileURLWithPath: path), state: state,
+                                   perform: { actions.append($0) }, fallback: { XCTFail("WebKit fallback") })
+        let host = NSHostingView(rootView: settings)
+        window.contentView = host
+        defer { window.contentView = nil }
         host.layoutSubtreeIfNeeded()
-        try await waitFor("document.querySelectorAll('.format-bar button').length === 19")
-        let layout = try await web.evaluateJavaScript("""
+        let web = try XCTUnwrap(webView(in: host))
+        for _ in 0..<100 {
+            if try await web.evaluateJavaScript("!!document.querySelector('#engine')") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        let initial = try await web.evaluateJavaScript("""
             (() => {
-              const bar = document.querySelector('.format-bar');
-              const buttons = [...bar.querySelectorAll('button')];
-              return bar.scrollWidth <= bar.clientWidth && new Set(buttons.map(b => b.getBoundingClientRect().y)).size === 1 &&
-                buttons[0].ariaLabel === '粗体' && buttons[18].ariaLabel === '插入表格';
+                const engine = document.querySelector('#engine');
+                const initial = engine.value;
+                engine.value = engine.options[2].value;
+                engine.dispatchEvent(new Event('change', {bubbles:true}));
+                window.webkit.messageHandlers.settings.postMessage({ action:'engine', value:'unrecognized' });
+                document.querySelectorAll('nav button')[2].click();
+                return initial;
             })()
             """)
-        XCTAssertEqual(layout as? Bool, true)
+        XCTAssertEqual(initial as? String, SubtitleEngine.whisper.rawValue)
+        for _ in 0..<30 {
+            if try await web.evaluateJavaScript("!!document.querySelector('#theme')") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let appearance = try await web.evaluateJavaScript("""
+            document.querySelector('#theme') !== null &&
+            document.querySelectorAll('input[type=checkbox]').length === 1 &&
+            document.documentElement.classList.contains('dark') && !document.querySelector('#size')
+            """)
+        XCTAssertEqual(appearance as? Bool, true)
+        _ = try await web.evaluateJavaScript("document.querySelector('header button').click()")
+        for _ in 0..<30 where actions.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(actions, [.engine(.english), .back])
     }
 }
