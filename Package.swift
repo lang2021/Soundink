@@ -10,6 +10,7 @@ let package = Package(
             cSettings: [.unsafeFlags(["-I/opt/homebrew/include"])],
             linkerSettings: [.unsafeFlags(["-L/opt/homebrew/lib"]), .linkedLibrary("whisper"), .linkedLibrary("ggml")]
         ),
-        .executableTarget(name: "SoundCanvas", dependencies: ["WhisperBridge"])
+        .executableTarget(name: "SoundCanvas", dependencies: ["WhisperBridge"]),
+        .testTarget(name: "SoundCanvasTests", dependencies: ["SoundCanvas"])
     ]
 )

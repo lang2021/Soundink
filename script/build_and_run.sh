@@ -6,6 +6,7 @@ if [[ ${1:-} == --install ]]; then
     app="$HOME/Applications/SoundCanvas.app"
     mkdir -p "$HOME/.local/bin"
 fi
+./script/prepare_vad.sh
 swift build
 mkdir -p "$app/Contents/MacOS"
 cp "$(swift build --show-bin-path)/SoundCanvas" "$app/Contents/MacOS/SoundCanvas"
@@ -16,8 +17,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleExecutable</key><string>SoundCanvas</string>
 <key>CFBundleIdentifier</key><string>local.soundcanvas.diary</string>
 <key>CFBundleName</key><string>SoundCanvas</string>
-<key>CFBundleShortVersionString</key><string>0.2.0</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>0.2.1</string>
+<key>CFBundleVersion</key><string>3</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>NSMicrophoneUsageDescription</key><string>录制语音日记并在本机转录。</string>

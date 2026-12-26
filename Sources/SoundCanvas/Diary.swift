@@ -1,4 +1,5 @@
 import Foundation
+import AVFoundation
 
 struct Failure: LocalizedError {
     let message: String
@@ -90,17 +91,26 @@ struct Entry: Identifiable, Encodable {
         let lock = try lock()
         defer { try? lock.close() }
         guard !Self.files.fileExists(atPath: original.path) else { throw Failure("已有原稿") }
-        let model = Self.model
-        guard Self.files.isReadableFile(atPath: model) else { throw Failure("找不到本地模型 " + model) }
-        try withScratch { scratch in
-            let prefix = scratch.appending(path: "result")
-            try run("/opt/homebrew/bin/whisper-cli", [
-                "-m", model, "-f", audio.path, "-l", "zh", "-otxt", "-of", prefix.path,
-                "--prompt", "今天我想记录一下我的工作和生活。"
-            ], in: scratch)
-            let text = try String(contentsOf: prefix.appendingPathExtension("txt"), encoding: .utf8)
-            try save(text, to: original)
+        let file = try AVAudioFile(forReading: audio)
+        guard file.processingFormat.sampleRate == 16000, file.processingFormat.channelCount == 1,
+              let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 16000) else {
+            throw Failure("录音需要 16 kHz 单声道格式")
         }
+        let windows = try SpeechWindows()
+        let model = try WhisperModel()
+        var text: [String] = []
+        func decode(_ window: SpeechWindow) throws {
+            let result = try model.decode(window.samples, language: "auto")
+            if !result.text.isEmpty { text.append(result.text) }
+        }
+        while file.framePosition < file.length {
+            try file.read(into: buffer)
+            guard buffer.frameLength > 0 else { break }
+            let samples = Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
+            for window in try windows.append(samples, preview: false) { try decode(window) }
+        }
+        if let window = windows.flush() { try decode(window) }
+        try save(text.joined(separator: "\n"), to: original)
     }
 
     func proofread() throws {

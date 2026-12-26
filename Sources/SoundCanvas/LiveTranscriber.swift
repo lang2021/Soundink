@@ -1,6 +1,11 @@
 import Foundation
 import WhisperBridge
 
+struct Hypothesis {
+    let text: String
+    let language: String
+}
+
 final class WhisperModel {
     private let context: OpaquePointer
 
@@ -14,19 +19,40 @@ final class WhisperModel {
 
     deinit { sc_free(context) }
 
-    struct Segment {
-        let text: String
-        let end: Int
-    }
-
-    func decode(_ samples: [Float]) throws -> [Segment] {
-        let count = sc_decode(context, samples, Int32(samples.count))
-        guard count >= 0 else { throw Failure("实时识别失败") }
-        return (0..<count).map { index in
-            let text = String(cString: sc_text(context, index))
-            return Segment(text: text.trimmingCharacters(in: .whitespacesAndNewlines),
-                           end: Int(sc_end_sample(context, index)))
+    func decode(_ samples: [Float], language: String) throws -> Hypothesis {
+        let count = sc_decode(context, samples, Int32(samples.count), language)
+        guard count >= 0, let detected = sc_language(context) else { throw Failure("实时识别失败") }
+        let code = String(cString: detected)
+        if language == "auto" && code != "en" && code != "zh" {
+            return try decode(samples, language: "zh")
         }
+        let text = (0..<count).map { String(cString: sc_text(context, $0)) }.joined()
+        return Hypothesis(text: text.trimmingCharacters(in: .whitespacesAndNewlines),
+                          language: code)
+    }
+}
+
+// Only publish a shared prefix. Never replace a displayed prefix with a conflicting draft.
+struct Transcript {
+    private(set) var language = "auto"
+    private var previous = ""
+    private var confirmed = ""
+    private var complete: [String] = []
+
+    mutating func accept(_ result: Hypothesis, final: Bool) -> String {
+        let text = result.text
+        if !text.isEmpty && language == "auto" { language = result.language }
+        if final {
+            if !text.isEmpty { complete.append(text) }
+            confirmed = ""
+            previous = ""
+            language = "auto"
+        } else {
+            let prefix = String(zip(previous, text).prefix { $0 == $1 }.map { $0.0 })
+            if prefix.hasPrefix(confirmed) { confirmed = prefix }
+            previous = text
+        }
+        return (complete + [confirmed]).filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }
 
@@ -35,75 +61,68 @@ final class LiveTranscriber {
     private let model: WhisperModel
     private let update: (String) -> Void
     private let failure: (Error) -> Void
-    private var pending: [Float] = []
-    private var stable = ""
-    private var newSamples = 0
+    private let windows: SpeechWindows
+    private var transcript = Transcript()
+    private var jobs: [SpeechWindow] = []
+    private var lastPublished = ""
     private var working = false
     private var stopped = false
-    private let rate = 16_000
 
-    init(model: WhisperModel, update: @escaping (String) -> Void, failure: @escaping (Error) -> Void) {
+    init(model: WhisperModel, update: @escaping (String) -> Void, failure: @escaping (Error) -> Void) throws {
         self.model = model
         self.update = update
         self.failure = failure
+        windows = try SpeechWindows()
     }
 
     func append(_ samples: [Float]) {
         guard !stopped else { return }
-        pending.append(contentsOf: samples)
-        newSamples += samples.count
+        do {
+            for window in try windows.append(samples) { enqueue(window) }
+        } catch {
+            stop()
+            failure(error)
+        }
+    }
+
+    func pause() {
+        if let window = windows.flush() { enqueue(window) }
+    }
+
+    func stop() {
+        stopped = true
+        jobs.removeAll()
+    }
+
+    private func enqueue(_ window: SpeechWindow) {
+        if jobs.last?.final == false { jobs.removeLast() }
+        jobs.append(window)
         schedule()
     }
 
-    func stop() { stopped = true }
-
     private func schedule() {
-        guard !working, !stopped, newSamples >= rate * 5 / 4 else { return }
-        let window = Array(pending.prefix(rate * 12))
-        newSamples = 0
-        if window.allSatisfy({ abs($0) < 0.001 }) {
-            pending.removeFirst(window.count)
-            return
-        }
+        guard !working, !stopped, !jobs.isEmpty else { return }
+        let window = jobs.removeFirst()
+        let language = transcript.language
         working = true
         Task {
             do {
-                let segments = try await Task.detached(priority: .userInitiated) { [model] in
-                    try model.decode(window)
+                let result = try await Task.detached(priority: .userInitiated) { [model] in
+                    try model.decode(window.samples, language: language)
                 }.value
                 guard !stopped else { return }
-                apply(segments, length: window.count)
+                let text = transcript.accept(result, final: window.final)
+                if text != lastPublished {
+                    lastPublished = text
+                    update(text)
+                }
                 working = false
-                if pending.count >= rate * 12 { newSamples = pending.count }
                 schedule()
             } catch {
-                stopped = true
+                guard !stopped else { return }
+                stop()
                 failure(error)
             }
         }
-    }
-
-    private func apply(_ segments: [WhisperModel.Segment], length: Int) {
-        var consumed = 0
-        var committed = 0
-        if length >= rate * 7 {
-            for segment in segments {
-                guard segment.end <= length - rate * 2 else { break }
-                consumed = max(consumed, segment.end)
-                committed += 1
-            }
-        }
-        // A long uninterrupted sentence may have no earlier timestamp boundary.
-        if length == rate * 12 && consumed == 0 {
-            consumed = length
-            committed = segments.count
-        }
-        let text = segments.map(\.text)
-        if consumed > 0 {
-            pending.removeFirst(consumed)
-            let prefix = text.prefix(committed).joined()
-            if !prefix.isEmpty { stable += prefix + "\n" }
-        }
-        update(stable + text.dropFirst(committed).joined())
     }
 }

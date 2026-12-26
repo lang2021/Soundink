@@ -1,0 +1,4 @@
+#!/bin/bash
+set -euo pipefail
+git diff --cached --check
+exec ./script/quality_gate.sh

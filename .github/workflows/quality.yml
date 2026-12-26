@@ -1,0 +1,22 @@
+name: SoundCanvas
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install whisper.cpp
+        run: brew install whisper-cpp
+      - name: Prepare the tested Whisper model
+        run: |
+          mkdir -p ~/.cache/whisper-cpp
+          model="$HOME/.cache/whisper-cpp/ggml-large-v3-turbo.bin"
+          curl -fsSL --retry 3 https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin -o "$model"
+          echo "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69  $model" | shasum -a 256 -c -
+      - name: Run the same quality gate as local merges
+        run: ./script/quality_gate.sh
