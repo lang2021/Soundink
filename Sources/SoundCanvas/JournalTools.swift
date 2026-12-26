@@ -15,6 +15,7 @@ extension Recorder {
             if !library.browsing { library.directory = nil }
             library.close()
             checkForUpdates()
+            library.reveal(id)
             select(id)
             guard selected?.id == id, editor.document?.id == id else {
                 throw Failure(InterfaceLanguage.current("笔记已创建，但无法打开。", "The new note could not be opened."))
@@ -28,6 +29,13 @@ extension Recorder {
     }
 }
 
+struct LibraryItem: Identifiable {
+    let id: String
+    let depth: Int
+    var entry: Entry?
+    var expanded: Bool?
+}
+
 @MainActor
 final class LibrarySearch: ObservableObject {
     @Published var showing = false
@@ -39,8 +47,10 @@ final class LibrarySearch: ObservableObject {
     @Published private(set) var pinned: Set<String>
     private let defaults: UserDefaults
     @Published var recentOnly = false
-    // nil keeps the original all-notes view. An explicit folder takes precedence
-    // over the last opened document when creating another note or folder.
+    @Published var folders: [String] = []
+    @Published private(set) var collapsed: Set<String>
+    private var collapsedKey: String { "collapsed:" + folder }
+    // An explicitly chosen folder takes precedence over the selected note for creation.
     @Published var directory: String?
     var browsing: Bool { !recentOnly && query.isEmpty }
     var creationDirectory: String? { browsing ? directory : nil }
@@ -49,6 +59,47 @@ final class LibrarySearch: ObservableObject {
         close()
         recentOnly = false
         directory = path
+        if !path.isEmpty, !folders.contains(path) { folders.append(path) }
+        expand(path)
+    }
+
+    func toggleFolder(_ path: String) {
+        if collapsed.remove(path) != nil {
+            directory = path
+        } else {
+            collapsed.insert(path)
+            directory = (path as NSString).deletingLastPathComponent
+        }
+        defaults.set(Array(collapsed), forKey: collapsedKey)
+    }
+
+    func reveal(_ id: String) {
+        expand((id as NSString).deletingLastPathComponent)
+    }
+
+    private func expand(_ folder: String) {
+        var path = folder
+        var updated = collapsed
+        while !path.isEmpty {
+            updated.remove(path)
+            path = (path as NSString).deletingLastPathComponent
+        }
+        if updated != collapsed {
+            collapsed = updated
+            defaults.set(Array(updated), forKey: collapsedKey)
+        }
+    }
+
+    func moved(_ old: String, to id: String) {
+        if pinned.remove(old) != nil {
+            pinned.insert(id)
+            defaults.set(Array(pinned), forKey: key)
+        }
+        recentIDs = recentIDs.filter { $0 != id }.map { $0 == old ? id : $0 }
+        defaults.set(recentIDs, forKey: recentKey)
+        if hits.remove(old) != nil { hits.insert(id) }
+        directory = (id as NSString).deletingLastPathComponent
+        reveal(id)
     }
 
     @Published private(set) var recentIDs: [String]
@@ -61,11 +112,14 @@ final class LibrarySearch: ObservableObject {
         recentOnly = false
         directory = nil
         folder = url.standardizedFileURL.path
+        folders = []
+        collapsed = Set(defaults.stringArray(forKey: collapsedKey) ?? [])
         pinned = Set(defaults.stringArray(forKey: key) ?? [])
         recentIDs = defaults.stringArray(forKey: recentKey) ?? []
     }
 
     func opened(_ id: String) {
+        directory = nil
         guard recentIDs.first != id else { return }
         recentIDs = [id] + recentIDs.filter { $0 != id }
         defaults.set(recentIDs, forKey: recentKey)
@@ -73,6 +127,7 @@ final class LibrarySearch: ObservableObject {
 
     init(defaults: UserDefaults = .standard, root: URL = Entry.root) {
         self.defaults = defaults
+        collapsed = Set(defaults.stringArray(forKey: "collapsed:" + root.standardizedFileURL.path) ?? [])
         recentIDs = defaults.stringArray(forKey: "recent:" + root.standardizedFileURL.path) ?? []
         folder = root.standardizedFileURL.path
         pinned = Set(defaults.stringArray(forKey: "pinned:" + root.standardizedFileURL.path) ?? [])
@@ -101,15 +156,42 @@ final class LibrarySearch: ObservableObject {
     }
 
     func visible(_ entries: [Entry]) -> [Entry] {
-        var rows = query.isEmpty ? entries : entries.filter { hits.contains($0.id) }
-        if let path = creationDirectory, !path.isEmpty {
-            rows = rows.filter { $0.id.hasPrefix(path + "/") }
-        }
+        outline(entries).compactMap(\.entry)
+    }
+
+    func outline(_ entries: [Entry]) -> [LibraryItem] {
+        var notes = query.isEmpty ? entries : entries.filter { hits.contains($0.id) }
         if recentOnly {
-            let lookup = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            return recentIDs.compactMap { lookup[$0] }
+            let lookup = Dictionary(notes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            notes = recentIDs.compactMap { lookup[$0] }
+        } else {
+            notes = notes.filter { pinned.contains($0.id) } + notes.filter { !pinned.contains($0.id) }
         }
-        return rows.filter { pinned.contains($0.id) } + rows.filter { !pinned.contains($0.id) }
+        guard browsing else { return notes.map { LibraryItem(id: $0.id, depth: 0, entry: $0) } }
+
+        let grouped = Dictionary(grouping: notes) { NoteDirectory.parent(of: $0) }
+        var paths = Set(folders)
+        for id in grouped.keys {
+            var path = id
+            while !path.isEmpty {
+                paths.insert(path)
+                path = (path as NSString).deletingLastPathComponent
+            }
+        }
+        let children = Dictionary(grouping: paths) { ($0 as NSString).deletingLastPathComponent }
+        var result = [LibraryItem]()
+        func append(_ parent: String, depth: Int) {
+            for path in (children[parent] ?? []).sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) {
+                let expanded = !collapsed.contains(path)
+                result.append(LibraryItem(id: path, depth: depth, expanded: expanded))
+                if expanded { append(path, depth: depth + 1) }
+            }
+            for note in grouped[parent] ?? [] {
+                result.append(LibraryItem(id: note.id, depth: depth, entry: note))
+            }
+        }
+        append("", depth: 0)
+        return result
     }
 
     nonisolated static func matches(_ query: String, in entries: [Entry]) async -> Set<String> {
@@ -177,15 +259,6 @@ enum NoteDirectory {
             }
         }
         return current
-    }
-
-    static func children(of path: String, in root: URL = Entry.root) throws -> [String] {
-        let parent = try resolve(path, in: root)
-        let contents = try Entry.files.contentsOfDirectory(at: parent, includingPropertiesForKeys:
-            [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .isHiddenKey], options: .skipsHiddenFiles)
-        let ignored = Set(NoteFolder.ignored)
-        return contents.filter { allowed($0.lastPathComponent, ignoring: ignored) && visible($0) }
-            .map(\.lastPathComponent).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
     static func create(_ value: String, under path: String, in root: URL = Entry.root) throws -> String {
@@ -299,8 +372,8 @@ enum JournalOutput {
     }
 }
 
-/// Hold a file identity across the confirmation. Never follow references in Markdown.
-struct NoteRemoval {
+/// Validate the file identity before moving a note or confirming removal.
+struct NoteTarget {
     let entry: Entry
     let title: String
     let target: URL

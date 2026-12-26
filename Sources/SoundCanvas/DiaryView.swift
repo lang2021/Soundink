@@ -86,7 +86,8 @@ struct DiaryView: View {
                                    active: active ? status : nil, locked: !recorder.canBrowse,
                                    pausedID: recorder.state == .paused ? recorder.recordingEntry?.id : nil, ink: ink,
                                    settings: { perform(.settings) }, select: recorder.select,
-                                   newNote: { perform(.newNote) }, newFolder: { perform(.newFolder) })
+                                   newNote: { perform(.newNote) }, newFolder: { perform(.newFolder) },
+                                   move: recorder.moveNote)
                         .frame(width: width)
                 }
                 VStack(spacing: 0) {

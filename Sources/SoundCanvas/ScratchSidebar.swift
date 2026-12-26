@@ -9,6 +9,9 @@ struct SidebarState: Encodable, Equatable {
         let detail: String
         let time: String
         let pinned: Bool
+        var depth = 0
+        var expanded: Bool?
+        var movable = true
     }
 
     var rows: [Row]
@@ -23,22 +26,27 @@ struct SidebarState: Encodable, Equatable {
     let listFocus: Int
     var language: InterfaceLanguage = .zh
     var recent = false
-    var folders: [String] = []
+    var count: Int?
     var directory = ""
     var epoch = 0
 
-    enum Action: String { case settings, newFolder, folder, mode, newNote, search, query, escape, select, enter, menu }
+    enum Action: String { case settings, newFolder, folder, move, mode, newNote, search, query, escape, select, enter, menu }
 
     func validate(_ body: [String: Any]) -> (Action, String)? {
         guard !locked, let raw = body["action"] as? String, let action = Action(rawValue: raw),
               body["epoch"] as? Int == epoch, let value = body["value"] as? String else { return nil }
         switch action {
         case .menu, .select, .enter:
-            guard !searching, rows.contains(where: { $0.id == value }) else { return nil }
+            guard !searching, rows.contains(where: { $0.id == value && $0.expanded == nil }) else { return nil }
         case .query:
             guard showing else { return nil }
         case .folder:
-            guard value.isEmpty ? !directory.isEmpty : folders.contains(value) else { return nil }
+            guard !recent, query.isEmpty, rows.contains(where: { $0.id == value && $0.expanded != nil }) else { return nil }
+        case .move:
+            guard !recent, query.isEmpty, !searching, let target = body["target"] as? String,
+                  rows.contains(where: { $0.id == value && $0.expanded == nil && $0.movable }),
+                  target.isEmpty || rows.contains(where: { $0.id == target && $0.expanded != nil }),
+                  (value as NSString).deletingLastPathComponent != target else { return nil }
         case .settings, .newFolder, .mode, .newNote, .search, .escape:
             guard value.isEmpty else { return nil }
         }
@@ -51,6 +59,7 @@ struct ScratchSidebar: NSViewRepresentable {
     var state: SidebarState
     let perform: (SidebarState.Action, String, SidebarMenuAnchor?) -> Void
     let fallback: () -> Void
+    var move: (String, String) -> Void = { _, _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -105,7 +114,9 @@ struct ScratchSidebar: NSViewRepresentable {
 
         override func receive(_ body: [String: Any]) {
             guard let (action, value) = last?.validate(body) else { return }
-            if action == .menu {
+            if action == .move, let target = body["target"] as? String {
+                parent.move(value, target)
+            } else if action == .menu {
                 guard let web, let anchor = SidebarMenuAnchor(body, in: web) else { return }
                 parent.perform(action, value, anchor)
             } else { parent.perform(action, value, nil) }

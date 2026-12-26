@@ -17,7 +17,7 @@ const english: Record<string, string> = {
   "搜索日期、标题或正文": "Search dates, titles or text",
   "新建笔记或文件夹": "New Note or Folder",
   "新建文件夹": "New Folder",
-  "返回上级文件夹": "Go up one folder",
+  "移到根目录": "Move to root",
   "新建笔记": "New Note",
   "新建录音": "New Recording",
   "清空或退出搜索": "Clear or close search",

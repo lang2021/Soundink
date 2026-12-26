@@ -26,9 +26,18 @@ final class SidebarTests: XCTestCase {
         XCTAssertNil(sample().validate(["action": "shortcuts", "value": "", "epoch": 0]))
         XCTAssertNil(sample(locked: true).validate(["action": "newFolder", "value": "", "epoch": 0]))
         var folders = sample(showing: false)
-        folders.folders = ["散步"]
+        folders.rows.append(.init(id: "散步", title: "散步", detail: "", time: "", pinned: false, expanded: false))
         XCTAssertEqual(folders.validate(["action": "folder", "value": "散步", "epoch": 0])?.0, .folder)
         XCTAssertNil(folders.validate(["action": "folder", "value": "../", "epoch": 0]))
+        let move: [String: Any] = ["action": "move", "value": "id-1", "target": "散步", "epoch": 0]
+        XCTAssertEqual(folders.validate(move)?.0, .move)
+        XCTAssertNil(folders.validate(["action": "move", "value": "散步", "target": "", "epoch": 0]))
+        XCTAssertNil(folders.validate(["action": "move", "value": "id-1", "target": "../", "epoch": 0]))
+        folders.rows[0].movable = false
+        XCTAssertNil(folders.validate(move))
+        folders.rows[0].movable = true
+        folders.recent = true
+        XCTAssertNil(folders.validate(move))
         XCTAssertNil(sample().validate(["action": "start", "value": "", "epoch": 0]))
         XCTAssertNil(sample(locked: true).validate(["action": "newNote", "value": "", "epoch": 0]))
         XCTAssertEqual(sample(paused: true).validate(["action": "newNote", "value": "", "epoch": 0])?.0, .newNote)
@@ -41,6 +50,48 @@ final class SidebarTests: XCTestCase {
             if let web = webView(in: child) { return web }
         }
         return nil
+    }
+
+    func testDragIntoCollapsedFolderWithPointer() async throws {
+        _ = NSApplication.shared
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
+        var state = sample(showing: false)
+        state.rows.insert(.init(id: "散步", title: "散步", detail: "", time: "", pinned: false, expanded: false), at: 0)
+        state.count = 3
+        var moves = [String]()
+        let sidebar = ScratchSidebar(resource: URL(fileURLWithPath: path), state: state,
+                                     perform: { _, _, _ in XCTFail("Drag triggered a click") },
+                                     fallback: { XCTFail("WebKit fallback") },
+                                     move: { moves.append($1 + "/" + $0) })
+        let host = NSHostingView(rootView: sidebar)
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 212, height: 440),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let web = try XCTUnwrap(webView(in: host))
+        for _ in 0..<100 {
+            if try await web.evaluateJavaScript("!!document.querySelector('[data-note]')") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        let count = try await web.evaluateJavaScript("""
+            window.fire = (e,type,y) => e.dispatchEvent(new PointerEvent(type, {
+              bubbles:true, button:0, isPrimary:true, pointerType:'mouse', clientX:60, clientY:y
+            }));
+            window.note = document.querySelector('[data-note]');
+            window.startY = note.getBoundingClientRect().top + 12;
+            window.endY = document.querySelector('[aria-expanded=false][role=button]').getBoundingClientRect().top + 12;
+            fire(note,'pointerdown',startY);
+            fire(document,'pointermove',startY-10);
+            document.querySelector('[data-count]').textContent
+            """)
+        XCTAssertEqual(count as? String, "3")
+        try await Task.sleep(for: .milliseconds(100))
+        _ = try await web.evaluateJavaScript("fire(document,'pointermove',endY)")
+        try await Task.sleep(for: .milliseconds(100))
+        _ = try await web.evaluateJavaScript("fire(document,'pointerup',endY)")
+        for _ in 0..<30 where moves.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(moves, ["散步/id-1"])
     }
 
     func testScrollableNotesKeepHeaderFixed() async throws {

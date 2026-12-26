@@ -93,16 +93,27 @@ struct AudioReference {
     }
 
     // History files are real Markdown documents in a different directory.
-    static func relocated(_ text: String, from source: URL, to file: URL) -> String {
+    static func relocated(_ text: String, from source: URL, to file: URL,
+                          movingBundle: URL? = nil) -> String {
         let folder = file.deletingLastPathComponent().standardizedFileURL
         guard source.deletingLastPathComponent().standardizedFileURL.path != folder.path else { return text }
         var result = ""
         var cursor = text.startIndex
         for link in all(in: text) {
-            guard !link.path.hasPrefix("/"), !link.path.contains("://"),
-                  let url = link.target(from: source) else { continue }
+            guard let url = link.target(from: source) else { continue }
+            let absolute = link.path.hasPrefix("/") || link.path.contains("://")
+            let parts = url.standardizedFileURL.pathComponents
+            let replacement: String
+            if let movingBundle, parts.starts(with: movingBundle.pathComponents) {
+                // Internal relative links travel with the bundle. Convert absolute ones to relative.
+                guard absolute else { continue }
+                replacement = link.movedPath(from: source, to: source.deletingLastPathComponent(), target: url)
+            } else {
+                guard !absolute else { continue }
+                replacement = link.movedPath(from: source, to: folder, target: url)
+            }
             result += text[cursor..<link.destination.lowerBound]
-            result += link.movedPath(from: source, to: folder, target: url)
+            result += replacement
             cursor = link.destination.upperBound
         }
         return result + text[cursor...]

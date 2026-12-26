@@ -62,7 +62,7 @@ final class Recorder: ObservableObject {
     private var appendTarget: DocumentSheet?
     enum RecordingPrompt { case destination, failedNew, failedAppend }
     @Published var prompt: RecordingPrompt?
-    @Published private(set) var removal: NoteRemoval?
+    @Published private(set) var removal: NoteTarget?
     private weak var activePlayer: RecordingPlayback?
 
     func togglePlayback(_ player: RecordingPlayback) {
@@ -103,7 +103,9 @@ final class Recorder: ObservableObject {
 
     private func libraryEntries() throws -> [Entry] {
         // Entry.list intentionally excludes the locked WAV from other processes.
-        var items = try Entry.list()
+        var folders = [String]()
+        var items = try Entry.list(onFolder: { folders.append($0) })
+        if library.folders != folders { library.folders = folders }
         if let recordingEntry, !items.contains(where: { $0.id == recordingEntry.id }) {
             items.insert(recordingEntry, at: 0)
         }
@@ -126,7 +128,8 @@ final class Recorder: ObservableObject {
         guard !Entry.isRecordingFolder(url) else {
             throw Failure("请选择这条录音所在的上级文件夹。")
         }
-        let fresh = try Entry.list(in: url, ignoring: ignored)
+        var folders = [String]()
+        let fresh = try Entry.list(in: url, ignoring: ignored, onFolder: { folders.append($0) })
         let same = url.path == Entry.root.standardizedFileURL.path
         let previous = same ? selected?.id : nil
         let next = fresh.first { $0.id == previous }
@@ -134,6 +137,7 @@ final class Recorder: ObservableObject {
         NoteFolder.defaults.set(url.path, forKey: "notesLocation")
         NoteFolder.defaults.set(ignored, forKey: "ignoredFolders")
         if !same { library.useFolder(url) }
+        library.folders = folders
         message = ""
         entries = fresh
         selected = next ?? fresh.first { $0.id == library.recentIDs.first } ?? fresh.first
@@ -201,10 +205,31 @@ final class Recorder: ObservableObject {
         canBrowse && prompt == nil && entry.id != recordingEntry?.id && entry.id != appendTarget?.id
     }
 
+    func moveNote(_ id: String, to folder: String) {
+        guard removal == nil, library.browsing, folder.isEmpty || library.folders.contains(folder),
+              let entry = entries.first(where: { $0.id == id }), canTrash(entry),
+              NoteDirectory.parent(of: entry) != folder, saveEdits() else { return }
+        do {
+            let movingSelection = selected?.id == id
+            let moved = try NoteTarget(entry).move(to: folder)
+            library.moved(id, to: moved)
+            message = ""
+            entries = try libraryEntries()
+            if movingSelection {
+                stopPlayback()
+                selected = entries.first { $0.id == moved }
+            }
+            generation += 1
+        } catch {
+            message = error.localizedDescription
+            checkForUpdates()
+        }
+    }
+
     func requestRemoval(_ entry: Entry) {
         guard removal == nil, canTrash(entry), saveEdits(),
               let fresh = entries.first(where: { $0.id == entry.id && $0.original.path == entry.original.path }) else { return }
-        do { removal = try NoteRemoval(fresh) }
+        do { removal = try NoteTarget(fresh) }
         catch { message = error.localizedDescription }
     }
 
@@ -236,6 +261,7 @@ final class Recorder: ObservableObject {
 
     func select(_ id: String) {
         guard canBrowse else { return }
+        if !library.browsing { library.reveal(id) }
         if selected?.id == id { library.opened(id); return }
         guard saveEdits(),
               let target = entries.first(where: { $0.id == id }) else { return }

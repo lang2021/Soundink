@@ -1,3 +1,4 @@
+import { type Modifier, DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Language, useText } from "./language";
 import "./sidebar.css";
@@ -7,13 +8,13 @@ import { Typography, type TypographyState } from "./Typography";
 import { memo, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { IconButton, Input, ListItem, ToolbarButton, TooltipProvider } from "./components/ui";
-import { PlusIcon, SearchIcon, XIcon, FolderIcon, ArrowLeftIcon, AddNoteIcon, FolderPlusIcon, SettingsIcon } from "./components/icons";
+import { PlusIcon, SearchIcon, XIcon, ChevronDownIcon, ChevronRightIcon, AddNoteIcon, FolderPlusIcon, SettingsIcon } from "./components/icons";
 import { mod, shift, shortcut } from "./lib/platform";
 
-type Row = { id: string; title: string; time: string; detail: string; pinned: boolean };
+type Row = { id: string; title: string; time: string; detail: string; pinned: boolean; depth: number; expanded?: boolean; movable: boolean };
 type State = {
   rows: Row[];
-  folders: string[];
+  count?: number;
   directory: string;
   language: string;
   selected?: string;
@@ -48,8 +49,54 @@ declare global {
 const CachedItem = memo(ListItem);
 const post = (message: object) => window.webkit.messageHandlers.sidebar.postMessage(message);
 
+// Keep the destination label readable regardless of where the note was grabbed.
+const belowPointer: Modifier = ({ transform, activatorEvent, activeNodeRect }) => {
+  if (!(activatorEvent instanceof MouseEvent) || !activeNodeRect) return transform;
+  const y = activatorEvent.clientY + transform.y;
+  return { ...transform, y: y - activeNodeRect.top + (y > window.innerHeight - 72 ? -66 : 26) };
+};
+
+function DragNote({ row, disabled, children }: { row: Row; disabled: boolean; children: React.ReactNode }) {
+  const { setNodeRef, listeners, isDragging } = useDraggable({ id: row.id, disabled: disabled || !row.movable });
+  return <div ref={setNodeRef} {...listeners} data-note={row.id}
+              style={{ marginLeft: Math.min(row.depth, 7) * 12, opacity: isDragging ? 0.4 : 1 }}>{children}</div>;
+}
+
+function FolderRow({ row, index, chosen, disabled, toggle }: {
+  row: Row; index: number; chosen: boolean; disabled: boolean; toggle: () => void;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: row.id, disabled, data: { path: row.id } });
+  const Arrow = row.expanded ? ChevronDownIcon : ChevronRightIcon;
+  return (
+    <div data-entry={index} data-folder={row.id}>
+      <button ref={setNodeRef} type="button" role="button" aria-expanded={row.expanded}
+              disabled={disabled} onClick={toggle} title={row.id}
+              style={{ paddingLeft: Math.min(row.depth, 7) * 12 + 8, paddingRight: 8 }}
+              className={"flex w-full items-center gap-1.5 py-1.5 cursor-pointer rounded-md select-none transition-colors text-sm text-text-muted " +
+                (isOver ? "bg-accent/10 ring-1 ring-accent" : chosen ? "bg-bg-muted" : "hover:bg-bg-muted")}>
+        <Arrow className="size-4 shrink-0 stroke-[1.6]" />
+        <span className="truncate">{row.title}</span>
+      </button>
+    </div>
+  );
+}
+
+function Heading({ nested, children }: { nested: boolean; children: React.ReactNode }) {
+  const t = useText();
+  const { setNodeRef, isOver } = useDroppable({ id: "/", disabled: !nested, data: { path: "" } });
+  return (
+    <header ref={setNodeRef} className="sidebar-heading relative flex h-10 shrink-0 items-center gap-1.5 pl-4 pr-2.5">
+      {children}
+      {nested && <div className={"absolute inset-1 flex items-center justify-center rounded-md bg-bg text-sm " +
+        (isOver ? "ring-1 ring-accent text-accent" : "text-text-muted")}>{t("移到根目录")}</div>}
+    </header>
+  );
+}
+
 function Sidebar({ state }: { state: State }) {
   const t = useText();
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  const [drag, setDrag] = useState<{ row: Row; epoch: number } | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
@@ -82,7 +129,7 @@ function Sidebar({ state }: { state: State }) {
   }, [state.showing, state.focus]);
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0;
-  }, [state.directory]);
+  }, [state.recent]);
   const lastFocus = useRef(state.listFocus);
   useLayoutEffect(() => {
     if (state.listFocus !== lastFocus.current) focusRow(selectedIndex);
@@ -93,7 +140,7 @@ function Sidebar({ state }: { state: State }) {
   }, [state.selected, state.showing, state.locked]);
 
   function navigate(e: KeyboardEvent<HTMLElement>) {
-    if (state.locked || composing.current || e.nativeEvent.isComposing ||
+    if (drag || state.locked || composing.current || e.nativeEvent.isComposing ||
         e.nativeEvent.keyCode === 229 || e.metaKey || e.altKey || e.ctrlKey) return;
     const input = e.target === field.current;
     const current = (e.target as HTMLElement).closest<HTMLElement>("[data-entry]");
@@ -108,7 +155,8 @@ function Sidebar({ state }: { state: State }) {
     if (!state.rows.length || state.searching || (field.current && field.current.value !== state.query)) return;
     const index = current ? Number(current.dataset.entry) : -1;
     if (e.key === "Enter") {
-      send("enter", state.rows[Math.max(index, 0)].id);
+      const row = state.rows[Math.max(index, 0)];
+      send(row.expanded == null ? "enter" : "folder", row.id);
       return;
     }
     const delta = e.key === "ArrowDown" ? 1 : -1;
@@ -118,8 +166,21 @@ function Sidebar({ state }: { state: State }) {
 
   return (
     <TooltipProvider>
+      <DndContext sensors={sensors} collisionDetection={pointerWithin}
+        onDragStart={({ active }) => {
+          const row = state.rows.find(row => row.id === active.id);
+          if (row) setDrag({ row, epoch: state.epoch });
+        }}
+        onDragCancel={() => setDrag(null)}
+        onDragEnd={({ over }) => {
+          const target = over?.data.current?.path;
+          if (drag && !state.locked && drag.epoch === state.epoch && typeof target === "string") {
+            post({ action: "move", value: drag.row.id, target, epoch: drag.epoch });
+          }
+          setDrag(null);
+        }}>
       <main className="relative flex h-full flex-col" onKeyDown={navigate} onContextMenu={e => e.preventDefault()}>
-        <header className="sidebar-heading flex h-10 shrink-0 items-center gap-1.5 pl-4 pr-2.5">
+        <Heading nested={!!drag?.row.depth}>
           <button type="button" className="flex shrink-0 items-center gap-1 rounded-md text-[15px] font-semibold hover:text-text-muted"
                   aria-label={state.recent ? t("切换到笔记") : t("切换到最近打开")} title={state.recent ? t("切换到笔记") : t("切换到最近打开")}
                   disabled={state.locked} onClick={() => send("mode")}>
@@ -129,7 +190,7 @@ function Sidebar({ state }: { state: State }) {
             </svg>
           </button>
           <span data-count className="rounded bg-bg-muted px-1.5 text-2xs font-medium text-text-muted tabular-nums">
-            {state.rows.length}
+            {state.count ?? state.rows.length}
           </span>
           <div className="grow"/>
           <ToolbarButton title={t("搜索全部笔记") + " " + shortcut(shift, mod, "F")} isActive={state.showing}
@@ -163,7 +224,7 @@ function Sidebar({ state }: { state: State }) {
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
-        </header>
+        </Heading>
         {state.showing && (
           <div className="relative mx-2.5 mb-2">
             <Input ref={field} aria-label={t("搜索日期、标题或正文")} placeholder={t("搜索日期、标题或正文")}
@@ -176,14 +237,6 @@ function Sidebar({ state }: { state: State }) {
                         onClick={() => send("escape")} tabIndex={0}><XIcon className="size-3.5"/></IconButton>
           </div>
         )}
-        {state.directory && (
-          <button type="button" disabled={state.locked} onClick={() => send("folder")}
-                  aria-label={t("返回上级文件夹")} title={state.directory}
-                  className="flex shrink-0 items-center gap-2 px-4 py-1.5 text-xs text-text-muted hover:text-text">
-            <ArrowLeftIcon className="size-4 shrink-0 stroke-[1.5]" />
-            <span className="truncate">{state.directory}</span>
-          </button>
-        )}
         <div ref={list} aria-label={t("笔记列表")} tabIndex={state.locked ? -1 : 0} aria-disabled={state.locked}
              className="entries min-h-0 flex-1 space-y-0.5 overflow-x-hidden overflow-y-auto border-t border-border p-1.5 outline-none">
           {!state.rows.length && !state.query && state.recent &&
@@ -191,18 +244,16 @@ function Sidebar({ state }: { state: State }) {
           {!state.rows.length && state.query && <p className="mt-6 text-center text-xs text-text-muted">
             {state.searching ? t("正在搜索…") : t("没有匹配的笔记")}
           </p>}
-          {state.folders.map(name => (
-            <button key={name} type="button" disabled={state.locked} onClick={() => send("folder", name)}
-                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-bg-muted disabled:opacity-40">
-              <FolderIcon className="size-4 shrink-0 text-text-muted stroke-[1.5]" />
-              <span className="truncate">{name}</span>
-            </button>
-          ))}
           {state.rows.map((row, i) => {
+            if (row.expanded != null) {
+              return <FolderRow key={row.id} row={row} index={i} chosen={state.directory === row.id}
+                                disabled={state.locked} toggle={() => send("folder", row.id)}/>;
+            }
             const selected = state.selected === row.id;
             const active = selected && state.active;
             return (
-              <div key={row.id} data-entry={i} data-current={selected} data-active={!!active} inert={state.locked}
+              <DragNote key={row.id} row={row} disabled={state.locked || state.recent || !!state.query}>
+              <div data-entry={i} data-current={selected} data-active={!!active} inert={state.locked}
                    onClick={() => { if (!state.locked) { focusRow(i); send("select", row.id); } }}
                    onContextMenu={e => {
                      e.preventDefault();
@@ -219,6 +270,7 @@ function Sidebar({ state }: { state: State }) {
                 <CachedItem title={active || row.title} meta={row.time} subtitle={active ? "" : row.detail}
                             isSelected={selected} isPinned={row.pinned}/>
               </div>
+              </DragNote>
             );
           })}
         </div>
@@ -231,6 +283,12 @@ function Sidebar({ state }: { state: State }) {
           </div>
         </footer>
       </main>
+      <DragOverlay modifiers={[belowPointer]} dropAnimation={null} style={{ pointerEvents: "none" }}>
+        {drag && <div className="w-fit max-w-full truncate rounded-md border border-border bg-bg px-3 py-1.5 text-sm text-text shadow-md">
+          {drag.row.title}
+        </div>}
+      </DragOverlay>
+      </DndContext>
     </TooltipProvider>
   );
 }
