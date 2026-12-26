@@ -5,7 +5,12 @@ struct ReadingPosition {
     private(set) var atBottom = true
 
     mutating func scrollBegan() { following = false }
-    mutating func moved(toBottom: Bool) { atBottom = toBottom }
+    mutating func moved(toBottom: Bool) {
+        // A new caption can arrive during elastic scrolling, before .idle.
+        // Resume as soon as a reader coming from above reaches the end.
+        if !atBottom && toBottom { following = true }
+        atBottom = toBottom
+    }
     mutating func scrollEnded(atBottom: Bool) {
         self.atBottom = atBottom
         following = atBottom
@@ -49,9 +54,9 @@ struct SubtitleView: View {
                     reading.moved(toBottom: value)
                 }
                 .onScrollPhaseChange { old, phase, context in
-                    if phase == .interacting || phase == .decelerating || phase == .tracking {
+                    if phase == .interacting || phase == .tracking {
                         reading.scrollBegan()
-                    } else if phase == .idle && old != .animating {
+                    } else if phase == .idle && old != .idle && old != .animating {
                         reading.scrollEnded(atBottom: atBottom(context.geometry))
                     }
                 }

@@ -6,7 +6,14 @@ final class Recorder: ObservableObject {
     enum State { case idle, requesting, recording, paused, transcribing, correcting }
     @Published var state = State.idle
     @Published var entries: [Entry] = []
-    @Published var selected: Entry?
+    let editor = JournalEditor()
+    @Published private(set) var retranscribing = false
+    @Published var selected: Entry? {
+        didSet {
+            do { try editor.open(selected) }
+            catch { message = error.localizedDescription }
+        }
+    }
     @Published var message = ""
     @Published var elapsed = 0
     @Published var levels = [CGFloat](repeating: 0, count: 160)
@@ -47,8 +54,39 @@ final class Recorder: ObservableObject {
         } catch { message = error.localizedDescription }
     }
 
+    @discardableResult
+    func saveEdits() -> Bool {
+        guard editor.editing else { return true }
+        do {
+            let changed = editor.dirty
+            try editor.save()
+            message = ""
+            if changed { refresh(selected?.id) }
+            return true
+        } catch {
+            message = error.localizedDescription
+            return false
+        }
+    }
+
+    func select(_ id: String) {
+        guard state == .idle, id != selected?.id, saveEdits(),
+              let target = entries.first(where: { $0.id == id }) else { return }
+        player?.stop()
+        message = ""
+        selected = target
+    }
+
+    func readyToClose() -> Bool {
+        guard state == .idle else {
+            message = "请先结束录音或等待处理完成。"
+            return false
+        }
+        return saveEdits()
+    }
+
     func start(using choice: SubtitleEngine) {
-        guard state == .idle else { return }
+        guard state == .idle, saveEdits() else { return }
         player?.stop()
         let started = Date()
         state = .requesting
@@ -88,6 +126,7 @@ final class Recorder: ObservableObject {
                 self.engine = engine
                 self.capture = capture
                 recordingLock = lock
+                entries.insert(entry, at: 0)
                 selected = entry
                 elapsed = 0
                 levels = Array(repeating: 0, count: 160)
@@ -197,6 +236,7 @@ final class Recorder: ObservableObject {
         Task {
             defer {
                 recordingLock = nil
+                retranscribing = false
                 refresh(entry.id)
                 state = .idle
                 if loading == nil { preload() }
@@ -208,21 +248,26 @@ final class Recorder: ObservableObject {
                 let text = await session?.finish()
                 session?.stop()
                 let frames = session?.frames
-                if text == nil { loading = nil }
-                let reused = try await Task.detached(priority: .userInitiated) {
-                    try entry.finalizeRecording(liveText: text, liveFrames: frames, recordedFrames: tail.frames)
-                }.value
+                let reused = try await entry.finalizeRecording(liveText: text, liveFrames: frames,
+                                                               recordedFrames: tail.frames) { @MainActor [self] in
+                    retranscribing = true
+                    loading = nil
+                }
                 message = reused ? "" : "实时字幕不完整，已用 Whisper 重新转录。"
             } catch {
                 session?.stop()
-                message = error.localizedDescription
+                message = "录音已保留，文字未保存。" + error.localizedDescription
             }
         }
     }
 
     func process(_ entry: Entry, correction: Bool) {
         message = ""
-        if !correction { loading = nil; captions = Captions() }
+        if !correction {
+            loading = nil
+            captions = Captions()
+            retranscribing = true
+        }
         state = correction ? .correcting : .transcribing
         Task {
             do {
@@ -232,6 +277,7 @@ final class Recorder: ObservableObject {
                     else { try entry.retranscribe() }
                 }.value
             } catch { message = error.localizedDescription }
+            retranscribing = false
             refresh(entry.id)
             state = .idle
             if loading == nil { preload() }

@@ -66,6 +66,9 @@ extension TranscriptTests {
         reading.scrollEnded(atBottom: false)
         reading.moved(toBottom: false)
         XCTAssertFalse(reading.following)
+        reading.scrollBegan()
+        reading.moved(toBottom: true)
+        XCTAssertTrue(reading.following, "Follow even when a new line arrives before the gesture ends")
         reading.scrollEnded(atBottom: true)
         XCTAssertTrue(reading.following)
     }

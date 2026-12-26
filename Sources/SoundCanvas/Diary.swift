@@ -151,10 +151,12 @@ struct Entry: Identifiable, Encodable {
         ?? home.appending(path: ".cache/whisper-cpp/ggml-large-v3-turbo.bin").path
 
     // Return true only when the recording and the completed live transcript match.
-    func finalizeRecording(liveText: String?, liveFrames: Int?, recordedFrames: Int) throws -> Bool {
+    func finalizeRecording(liveText: String?, liveFrames: Int?, recordedFrames: Int,
+                           onRetry: @Sendable () async -> Void = {}) async throws -> Bool {
         if let liveText, liveFrames == recordedFrames, try saveLive(liveText, frames: recordedFrames) {
             return true
         }
+        await onRetry()
         try transcribe()
         return false
     }
