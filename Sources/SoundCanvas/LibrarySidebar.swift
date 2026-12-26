@@ -206,8 +206,12 @@ struct LibrarySidebar: View {
         case .select: select(value)
         case .menu:
             guard let anchor, let entry = entries.first(where: { $0.id == value }) else { return }
-            SidebarMenu(pin: { library.toggle(value) }, copy: { copyPath(entry) }, trash: { trash(entry) })
-                .show(at: anchor, pinned: library.pinned.contains(value), canCopy: entry.current != nil, canTrash: canTrash(entry))
+            // NSMenuItem.target is weak. Retain its owner until tracking ends in release builds.
+            let owner = SidebarMenu(pin: { library.toggle(value) }, copy: { copyPath(entry) }, trash: { trash(entry) })
+            withExtendedLifetime(owner) {
+                owner.show(at: anchor, pinned: library.pinned.contains(value),
+                           canCopy: entry.current != nil, canTrash: canTrash(entry))
+            }
         }
     }
 

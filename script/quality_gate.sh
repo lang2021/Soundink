@@ -9,7 +9,7 @@ echo "SoundCanvas checks: $checks"
 has() { [[ " $checks " == *" $1 "* ]]; }
 
 if has gate; then
-    for file in .githooks/pre-merge-commit script/*.sh; do bash -n "$file"; done
+    for file in SoundCanvas.command .githooks/pre-merge-commit .githooks/post-merge script/*.sh; do bash -n "$file"; done
     ruby -ryaml -e 'YAML.parse_file(ARGV.fetch(0))' .github/workflows/quality.yml
     python3 -B Tests/quality_plan_test.py
 fi
@@ -59,5 +59,8 @@ if has bundle; then
         done
     done
     echo "Signed app and ten icon representations verified"
+    if has cd; then
+        SOUNDCANVAS_TEST_APP="$app" python3 -B Tests/cd_test.py
+    fi
 fi
 if has cli; then python3 Tests/cli.py "$(swift build --show-bin-path)/SoundCanvas"; fi

@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+[[ $1 == 0 && "$(git branch --show-current)" == main ]] || exit 0
+[[ "$(git config --local --bool soundcanvas.autodeploy || true)" == true ]] || exit 0
+python3 -B script/cd.py auto || {
+    echo "合并已完成，本机发布失败。请检查上方输出后运行 make deploy。" >&2
+    exit 1
+}

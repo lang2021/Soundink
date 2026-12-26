@@ -1,6 +1,6 @@
 # SoundCanvas
 
-[macOS 语音日记](VoiceDiary.md) · [桌面版构建和启动](script/build_and_run.sh)
+[macOS 语音日记](VoiceDiary.md) · [本机打包、部署与回退](docs/Local-CD.md) · [桌面版构建和启动](script/build_and_run.sh)
 
 以下为原网页版说明。
 

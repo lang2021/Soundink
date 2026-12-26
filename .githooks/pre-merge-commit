@@ -1,3 +1,14 @@
 #!/bin/bash
 set -euo pipefail
-exec ./script/quality_gate.sh --staged
+tree="$(git write-tree)"
+./script/quality_gate.sh --staged
+# A deployment may reuse only this checked tree on its original first parent.
+if git diff --quiet && [[ "$tree" == "$(git write-tree)" ]]; then
+    mkdir -p .build
+    {
+        printf '%s %s\n' "$(git rev-parse HEAD)" "$tree"
+        if [[ -f Sidebar/dist/Sidebar.html && -f Sidebar/dist/Sidebar-Licenses.txt ]]; then
+            git hash-object Sidebar/dist/Sidebar.html Sidebar/dist/Sidebar-Licenses.txt
+        fi
+    } > .build/cd-checked
+fi

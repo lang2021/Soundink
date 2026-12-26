@@ -15,19 +15,22 @@ AUDIO = {"AppleCaptions", "AudioCapture", "Captions", "LiveTranscriber", "Speech
          "FinishTests", "ReplayTests"}
 GATE = {"script/quality_gate.sh", "script/quality_plan.py", "Tests/quality_plan_test.py",
         ".github/workflows/quality.yml", ".githooks/pre-merge-commit"}
-FULL = {"full", "gate", "bundle", "ui", "journal", "audio", "cli", "transcript"}
+CD = {"SoundCanvas.command", "script/cd.py", "script/build_and_run.sh", "script/package_app.sh", "Tests/cd_test.py", "Makefile", ".githooks/post-merge"}
+FULL = {"cd", "full", "gate", "bundle", "ui", "journal", "audio", "cli", "transcript"}
 
 
 def groups_for(name):
     path = Path(name)
     if name.startswith("docs/") or path.suffix == ".md" or name in {"LICENSE", "Sidebar/LICENSE"}:
         return set()
+    if name in CD:
+        return {"cd", "gate", "bundle", "ui"}
     if name in GATE:
         return {"gate"}
     if name.startswith(("src/", "public/")) or name in {
             "package.json", "package-lock.json", "index.html", "vite.config.js"}:
         return {"website"}
-    if name in {"Assets/AppIcon.icns", "Assets/AppIcon.svg", "script/build_and_run.sh", "script/package_app.sh"}:
+    if name in {"Assets/AppIcon.icns", "Assets/AppIcon.svg"}:
         return {"bundle", "ui"}
     if name.startswith("Sidebar/") or name == "script/build_sidebar.sh":
         return {"ui"}

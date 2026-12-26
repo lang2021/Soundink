@@ -3,6 +3,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 app="${1:?Expected output .app path}"
 executable="${2:?Expected built SoundCanvas executable}"
+version="$(plutil -extract version raw Sidebar/package.json)"
+build="$(plutil -extract macBuild raw Sidebar/package.json)"
+revision="${3:-development}"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[1-9][0-9]*$ ]]
+[[ "$revision" == development || "$revision" =~ ^[0-9a-f]{40}$ ]]
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Assets/AppIcon.icns Sidebar/dist/Sidebar.html Sidebar/dist/Sidebar-Licenses.txt "$app/Contents/Resources/"
 cp "$executable" "$app/Contents/MacOS/SoundCanvas"
@@ -14,8 +19,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleIdentifier</key><string>local.soundcanvas.diary</string>
 <key>CFBundleName</key><string>SoundCanvas</string>
 <key>CFBundleIconFile</key><string>AppIcon.icns</string>
-<key>CFBundleShortVersionString</key><string>0.9.4</string>
-<key>CFBundleVersion</key><string>28</string>
+<key>CFBundleShortVersionString</key><string>$version</string>
+<key>CFBundleVersion</key><string>$build</string>
+<key>SoundCanvasRevision</key><string>$revision</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>NSMicrophoneUsageDescription</key><string>录制语音日记并在本机转录。</string>
