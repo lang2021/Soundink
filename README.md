@@ -1,3 +1,9 @@
+# SoundCanvas
+
+[macOS 语音日记](VoiceDiary.md) · [桌面版构建和启动](script/build_and_run.sh)
+
+以下为原网页版说明。
+
 # SoundCanvas 项目文档
 
 > 实时音频可视化 Web 应用 | 更新日期：2026-03-19
