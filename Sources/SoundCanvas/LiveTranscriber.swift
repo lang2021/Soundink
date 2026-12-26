@@ -27,8 +27,16 @@ final class WhisperModel {
             return try decode(samples, language: "zh")
         }
         let text = (0..<count).map { String(cString: sc_text(context, $0)) }.joined()
-        return Hypothesis(text: text.trimmingCharacters(in: .whitespacesAndNewlines),
-                          language: code)
+        let result = Hypothesis(text: text.trimmingCharacters(in: .whitespacesAndNewlines), language: code)
+        // A short Mandarin question can be misclassified as English and translated.
+        // Check a weak English onset against a Mandarin decode before publishing.
+        if language == "auto" && code == "en" && sc_first_token_confidence(context) < 0.6 {
+            let alternative = try decode(samples, language: "zh")
+            if alternative.text.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }) {
+                return alternative
+            }
+        }
+        return result
     }
 }
 

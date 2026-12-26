@@ -66,3 +66,13 @@ const char *sc_text(struct whisper_context *context, int segment) {
 const char *sc_language(struct whisper_context *context) {
     return whisper_lang_str(whisper_full_lang_id(context));
 }
+
+float sc_first_token_confidence(struct whisper_context *context) {
+    if (whisper_full_n_segments(context) == 0) return 0;
+    for (int i = 0; i < whisper_full_n_tokens(context, 0); ++i) {
+        if (whisper_full_get_token_id(context, 0, i) < whisper_token_eot(context)) {
+            return whisper_full_get_token_p(context, 0, i);
+        }
+    }
+    return 0;
+}
