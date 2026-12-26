@@ -82,7 +82,8 @@ struct LibrarySidebar: View {
     let ink: Ink
     let settings: () -> Void
     let select: (String) -> Void
-    let start: () -> Void
+    let newNote: () -> Void
+    let shortcuts: () -> Void
 
     private var rows: [Entry] { library.visible(entries) }
 
@@ -130,13 +131,19 @@ struct LibrarySidebar: View {
                     .foregroundStyle(ink.secondary).padding(6)
             }
             if !scratch {
-                ToolButton(ui("设置", "Settings"), "slider.horizontal.3", action: settings)
-                    .frame(width: 32, height: 32)
-                    .background(ink.sidebar, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ink.line))
-                    .disabled(locked).opacity(locked ? 0.4 : 1)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding(.top, 8).padding(.trailing, 12).padding(.bottom, 12)
+                ink.rule
+                HStack(spacing: 1) {
+                    Button(action: shortcuts) {
+                        Image(systemName: "keyboard").frame(width: 28, height: 28)
+                    }.accessibilityLabel(ui("快捷键", "Shortcuts"))
+                    Button(action: settings) {
+                        Image(systemName: "slider.horizontal.3").frame(width: 28, height: 28)
+                    }.accessibilityLabel(ui("设置", "Settings"))
+                }
+                .buttonStyle(.plain).font(.system(size: 15))
+                .foregroundStyle(ink.secondary).disabled(locked).opacity(locked ? 0.4 : 1)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.trailing, 12).padding(.top, 8).padding(.bottom, 10)
             }
         }
         .foregroundStyle(ink.text)
@@ -168,7 +175,7 @@ struct LibrarySidebar: View {
         let state = SidebarState(rows: items, selected: selected, active: active, dark: ink.dark,
                                  locked: locked, showing: library.showing, query: library.query,
                                  searching: library.searching, focus: library.focus, listFocus: library.listFocus,
-                                 language: ui, recent: library.recentOnly, pausedID: pausedID)
+                                 language: ui, recent: library.recentOnly)
         return ScratchSidebar(state: state, perform: handle) {
             failed = true
             scratch = false
@@ -201,7 +208,8 @@ struct LibrarySidebar: View {
             guard library.showing, library.query != value else { return }
             library.searching = !value.isEmpty
             library.query = value
-        case .start: start()
+        case .newNote: newNote()
+        case .shortcuts: shortcuts()
         case .enter: enter(value)
         case .select: select(value)
         case .menu:
@@ -230,8 +238,8 @@ struct LibrarySidebar: View {
             ToolButton(ui("搜索全部笔记 ⇧⌘F", "Search notes ⇧⌘F"), "magnifyingglass") {
                 if library.showing { library.close() } else { library.open() }
             }.disabled(locked).opacity(locked ? 0.4 : 1)
-            ToolButton(ui("新建录音", "New Recording"), "plus", action: start)
-                .disabled(locked || pausedID != nil).opacity(locked || pausedID != nil ? 0.4 : 1)
+            ToolButton(ui("新建笔记 ⌘N", "New Note ⌘N"), "plus", action: newNote)
+                .disabled(locked).opacity(locked ? 0.4 : 1)
         }
         .padding(.leading, 16).padding(.trailing, 10).frame(height: 40)
         if library.showing {

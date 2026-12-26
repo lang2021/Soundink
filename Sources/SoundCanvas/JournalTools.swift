@@ -2,8 +2,29 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum DiaryAction: Equatable {
-    case shortcuts, newRecording, recent, reload, format(MarkdownAction), zoom(Int)
+    case shortcuts, newNote, newRecording, recent, reload, format(MarkdownAction), zoom(Int)
     case library, find, replace, plain, export, list, settings, save, pin, source
+}
+
+extension Recorder {
+    /// The sidebar plus creates a standalone note, even when a recording is paused.
+    func newNote() -> String? {
+        guard canBrowse, prompt == nil, removal == nil, saveEdits() else { return nil }
+        do {
+            let id = try JournalOutput.createNote(beside: selected)
+            library.close()
+            checkForUpdates()
+            select(id)
+            guard selected?.id == id, editor.document?.id == id else {
+                throw Failure(InterfaceLanguage.current("笔记已创建，但无法打开。", "The new note could not be opened."))
+            }
+            editor.edit()
+            return id
+        } catch {
+            message = error.localizedDescription
+            return nil
+        }
+    }
 }
 
 @MainActor
@@ -108,6 +129,48 @@ extension JournalEditor {
 }
 
 enum JournalOutput {
+    /// Scratch creates a titled Markdown file in the selected note's parent.
+    /// A recording's private directory must never become that parent.
+    static func createNote(beside entry: Entry?, in root: URL = Entry.root,
+                           template: String = NoteFolder.template, at date: Date = Date()) throws -> String {
+        let library = try NoteFolder.available(root)
+        let parent = entry.map { ($0.id as NSString).deletingLastPathComponent } ?? ""
+        let directory = try NoteFolder.available(parent.isEmpty ? library : library.appending(path: parent))
+        guard directory.pathComponents.starts(with: library.pathComponents), !Entry.isRecordingFolder(directory) else {
+            throw Failure(InterfaceLanguage.current("请选择有效的笔记文件夹。", "Select a valid notes folder."))
+        }
+        let fallback = InterfaceLanguage.current("未命名", "Untitled")
+        let pattern = template.trimmingCharacters(in: .whitespacesAndNewlines)
+        let counter = NoteFolder.nextCounter(in: library)
+        var suffix = 0
+        var previous: String?
+        while true {
+            let expanded = NoteFolder.name(pattern, at: date, counter: counter + suffix)
+            let sanitized = expanded.components(separatedBy: CharacterSet.controlCharacters.union(
+                CharacterSet(charactersIn: "/\\:"))).joined(separator: "-")
+                .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
+            var title = ""
+            for character in sanitized {
+                guard title.utf8.count + character.utf8.count <= 180 else { break }
+                title.append(character)
+            }
+            if title.isEmpty { title = fallback }
+            // A long title may have truncated the counter, so always make progress.
+            let base = title
+            if previous == base { title += "-\(suffix)" }
+            previous = base
+            let filename = title + ".md"
+            let file = directory.appending(path: filename)
+            do {
+                try Data("# \(title)\n\n".utf8).write(to: file, options: .withoutOverwriting)
+                if !pattern.isEmpty { NoteFolder.incrementCounter(in: library) }
+                return parent.isEmpty ? filename : parent + "/" + filename
+            } catch CocoaError.fileWriteFileExists {
+                suffix += 1
+            }
+        }
+    }
+
     static func plain(_ markdown: String) -> String {
         let marker = try! NSRegularExpression(pattern: #"^\s*(?:>\s*)*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)?"#)
         var fenced = false

@@ -562,6 +562,63 @@ final class JournalToolsTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: plain, encoding: .utf8), "之后")
     }
 
+    func testSidebarNewNoteCreatesUniqueSiblingOutsideRecording() throws {
+        let folder = root.appending(path: "计划")
+        try Entry.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = try Entry.create(at: Date(), in: folder, template: "").saveBlankNote()
+        let recording = try XCTUnwrap(Entry.list(in: root).first)
+        let key = "counter:" + root.standardizedFileURL.path
+        defer { NoteFolder.defaults.removeObject(forKey: key) }
+        let first = try JournalOutput.createNote(beside: recording, in: root, template: "新笔记")
+        XCTAssertEqual(first, "计划/新笔记.md")
+        let note = try XCTUnwrap(Entry.list(in: root).first { $0.id == first })
+        XCTAssertEqual(try note.read(), "# 新笔记\n\n")
+        try Data("保留原文".utf8).write(to: note.original)
+        XCTAssertEqual(try JournalOutput.createNote(beside: note, in: root, template: "新笔记"), "计划/新笔记-1.md")
+        XCTAssertEqual(try note.read(), "保留原文")
+        let safe = try JournalOutput.createNote(beside: nil, in: root, template: "../复盘-{counter}")
+        XCTAssertFalse(safe.contains("/"))
+        XCTAssertTrue(safe.hasSuffix("复盘-3.md"))
+        XCTAssertEqual(try Entry.list(in: root).filter { $0.status == "markdown" }.count, 3)
+    }
+
+    @MainActor
+    func testSidebarNewNoteSavesDraftClearsSearchAndPreservesPause() throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        let folder = Entry.root.appending(path: UUID().uuidString)
+        try Entry.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? Entry.files.removeItem(at: folder) }
+        let active = folder.appending(path: "原稿.md")
+        try Data("之前".utf8).write(to: active)
+        let recorder = Recorder(preloadModel: false)
+        recorder.select(folder.lastPathComponent + "/原稿.md")
+        recorder.library.open()
+        recorder.library.query = "之前"
+        recorder.editor.edit()
+        recorder.editor.draft = "之后"
+        recorder.state = .paused
+        let id = try XCTUnwrap(recorder.newNote())
+        XCTAssertEqual(try String(contentsOf: active, encoding: .utf8), "之后")
+        XCTAssertEqual(recorder.state, .paused)
+        XCTAssertNil(recorder.prompt)
+        XCTAssertEqual(recorder.library.recentIDs.first, id)
+        XCTAssertFalse(recorder.library.showing)
+        XCTAssertTrue(recorder.library.query.isEmpty)
+        XCTAssertTrue(recorder.editor.editing)
+        XCTAssertEqual(recorder.selected?.status, "markdown")
+        XCTAssertTrue(recorder.editor.attachments.isEmpty)
+        recorder.editor.draft = "# 清单\n\n步行"
+        XCTAssertTrue(recorder.saveEdits())
+        XCTAssertEqual(JournalPreview(try XCTUnwrap(recorder.selected)).title, "清单")
+        recorder.editor.edit()
+        recorder.editor.draft += "修改"
+        try Data("外部修改".utf8).write(to: try XCTUnwrap(recorder.selected).original)
+        XCTAssertNil(recorder.newNote())
+        XCTAssertEqual(recorder.selected?.id, id)
+        XCTAssertTrue(recorder.editor.dirty)
+        XCTAssertEqual(try Entry.list(in: folder).count, 2)
+    }
+
     func testTemplateSupportsScratchTags() {
         let date = Date(timeIntervalSince1970: 1700000000)
         let name = NoteFolder.name("{timestamp}-{counter}-{date}-{time}-{year}-{month}-{day}-{monthName}-{monthShort}-{weekday}-{weekdayShort}-{dayOrdinal}", at: date, counter: 4)

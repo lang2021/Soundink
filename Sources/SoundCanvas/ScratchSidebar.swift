@@ -23,10 +23,9 @@ struct SidebarState: Encodable, Equatable {
     let listFocus: Int
     var language: InterfaceLanguage = .zh
     var recent = false
-    var pausedID: String?
     var epoch = 0
 
-    enum Action: String { case settings, mode, start, search, query, escape, select, enter, menu }
+    enum Action: String { case settings, shortcuts, mode, newNote, search, query, escape, select, enter, menu }
 
     func validate(_ body: [String: Any]) -> (Action, String)? {
         guard !locked, let raw = body["action"] as? String, let action = Action(rawValue: raw),
@@ -36,9 +35,7 @@ struct SidebarState: Encodable, Equatable {
             guard !searching, rows.contains(where: { $0.id == value }) else { return nil }
         case .query:
             guard showing else { return nil }
-        case .start:
-            guard pausedID == nil, value.isEmpty else { return nil }
-        case .settings, .mode, .search, .escape:
+        case .settings, .shortcuts, .mode, .newNote, .search, .escape:
             guard value.isEmpty else { return nil }
         }
         return (action, value)

@@ -6,7 +6,7 @@ import { Typography, type TypographyState } from "./Typography";
 import { memo, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { IconButton, Input, ListItem, ToolbarButton, TooltipProvider } from "./components/ui";
-import { PlusIcon, SearchIcon, XIcon, SettingsIcon } from "./components/icons";
+import { PlusIcon, SearchIcon, XIcon, KeyboardIcon, SettingsIcon } from "./components/icons";
 import { mod, shift, shortcut } from "./lib/platform";
 
 type Row = { id: string; title: string; time: string; detail: string; pinned: boolean };
@@ -18,7 +18,6 @@ type State = {
   recent: boolean;
   dark: boolean;
   locked: boolean;
-  pausedID?: string;
   showing: boolean;
   query: string;
   searching: boolean;
@@ -26,7 +25,7 @@ type State = {
   listFocus: number;
   epoch: number;
 };
-type Action = "settings" | "mode" | "start" | "search" | "query" | "escape" | "select" | "enter" | "menu";
+type Action = "settings" | "mode" | "newNote" | "shortcuts" | "search" | "query" | "escape" | "select" | "enter" | "menu";
 
 declare global {
   interface Window {
@@ -124,8 +123,9 @@ function Sidebar({ state }: { state: State }) {
                          disabled={state.locked} tabIndex={0} onClick={() => send("search")}>
             <SearchIcon className="size-4.5 stroke-[1.65]"/>
           </ToolbarButton>
-          <IconButton title={t("新建录音")} disabled={state.locked || !!state.pausedID} tabIndex={0} onClick={() => send("start")}>
-            <PlusIcon/>
+          <IconButton variant="ghost" title={t("新建笔记") + " (" + shortcut(mod, "N") + ")"} aria-label={t("新建笔记")}
+                      disabled={state.locked} tabIndex={0} onClick={() => send("newNote")}>
+            <PlusIcon className="w-5.25 h-5.25 stroke-[1.4]" />
           </IconButton>
         </header>
         {state.showing && (
@@ -171,12 +171,19 @@ function Sidebar({ state }: { state: State }) {
             );
           })}
         </div>
-        <footer className="flex shrink-0 justify-end px-3 pt-2 pb-3">
-          <IconButton tabIndex={0} disabled={state.locked} onClick={() => send("settings")}
-                      title={t("设置 (⌘,)")} aria-label={t("设置")}
-                      className="rounded-lg bg-bg-secondary border border-border hover:bg-bg-muted backdrop-blur-sm w-8 h-8">
-            <SettingsIcon className="w-4.5 h-4.5 stroke-[1.5]" />
-          </IconButton>
+        <footer className="shrink-0 border-t border-border">
+          <div className="pl-4 pr-3 pt-2 pb-2.5 flex items-center justify-end">
+            <div className="flex items-center gap-px">
+              <IconButton tabIndex={0} disabled={state.locked} onClick={() => send("shortcuts")}
+                          aria-label={t("快捷键")}>
+                <KeyboardIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+              </IconButton>
+              <IconButton tabIndex={0} disabled={state.locked} onClick={() => send("settings")}
+                          aria-label={t("设置")}>
+                <SettingsIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+              </IconButton>
+            </div>
+          </div>
         </footer>
       </main>
     </TooltipProvider>

@@ -18,6 +18,7 @@ struct DiaryView: View {
     @State private var settingsTab = 0
     @State private var toolbarFailed = false
     @State private var focusBody: String?
+    @State private var selectNewTitle = false
 
     init(recorder: Recorder) {
         self.recorder = recorder
@@ -83,7 +84,8 @@ struct DiaryView: View {
                                    entries: recorder.entries, selected: recorder.selected?.id,
                                    active: active ? status : nil, locked: !recorder.canBrowse,
                                    pausedID: recorder.state == .paused ? recorder.recordingEntry?.id : nil, ink: ink,
-                                   settings: { perform(.settings) }, select: recorder.select, start: start)
+                                   settings: { perform(.settings) }, select: recorder.select,
+                                   newNote: { perform(.newNote) }, shortcuts: { perform(.shortcuts) })
                         .frame(width: width)
                 }
                 VStack(spacing: 0) {
@@ -289,7 +291,14 @@ struct DiaryView: View {
                     .task(id: focusBody) {
                         guard !Task.isCancelled, focusBody == entry.id,
                               recorder.selected?.id == entry.id else { return }
-                        (find.textView as? ManuscriptTextView)?.requestFocus()
+                        if let text = find.textView as? ManuscriptTextView {
+                            text.requestFocus()
+                            if selectNewTitle, text.string.hasPrefix("# ") {
+                                let title = text.string.dropFirst(2).prefix(while: { !$0.isNewline })
+                                text.setSelectedRange(NSRange(location: 2, length: title.utf16.count))
+                            }
+                        }
+                        selectNewTitle = false
                         focusBody = nil
                     }
             } else {
@@ -331,6 +340,7 @@ struct DiaryView: View {
         recorder.select(id)
         if recorder.selected?.id == id, editor.page != nil {
             editor.edit()
+            selectNewTitle = false
             focusBody = id
         }
     }
@@ -343,13 +353,18 @@ struct DiaryView: View {
             return
         }
         if settingsOpen && action != .settings && action != .shortcuts { return }
-        if !idle && ![DiaryAction.library, .settings, .shortcuts, .recent, .list].contains(action) { return }
+        if !idle && ![DiaryAction.library, .settings, .shortcuts, .recent, .list, .newNote].contains(action) { return }
         switch action {
         case .zoom: break
         case .shortcuts:
             guard recorder.saveEdits() else { return }
             settingsTab = 3
             settingsOpen = true
+        case .newNote:
+            if let id = recorder.newNote() {
+                selectNewTitle = true
+                focusBody = id
+            }
         case .newRecording:
             if recorder.state == .idle { start() }
         case .recent:

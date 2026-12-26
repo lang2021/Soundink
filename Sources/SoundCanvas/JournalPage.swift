@@ -150,12 +150,18 @@ struct JournalPreview {
         let standalone = entry.status == "markdown"
         let page = JournalPage(markdown: String(decoding: data, as: UTF8.self), started: entry.started,
                                standalone: standalone)
+        var body = standalone ? page.text : page.summary
         if standalone {
-            title = url.deletingPathExtension().lastPathComponent
+            let filename = url.deletingPathExtension().lastPathComponent
+            let first = body.prefix(while: { !$0.isNewline })
+            let heading = first.hasPrefix("# ") ? String(first.dropFirst(2)) : ""
+            // Let an edited title replace the placeholder without renaming files or breaking links.
+            let placeholder = filename.range(of: #"^(未命名|Untitled)(-\d+)?$"#, options: .regularExpression) != nil
+            title = placeholder && !heading.isEmpty ? String(heading.prefix(100)) : filename
+            if heading == title { body = String(body.dropFirst(first.count)) }
         } else {
             title = page.title.isEmpty ? entry.started : String(page.title.prefix(page.showsHeading ? 100 : 24))
         }
-        let body = standalone ? page.text : page.summary
         let preview = JournalOutput.plain(String(body.prefix(320)))
         detail = String(preview.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(100))
     }
