@@ -62,7 +62,7 @@ final class Recorder: ObservableObject {
     private var appendTarget: DocumentSheet?
     enum RecordingPrompt { case destination, failedNew, failedAppend }
     @Published var prompt: RecordingPrompt?
-    @Published private(set) var removal: NoteTarget?
+    @Published private(set) var removal: RemovalTarget?
     private weak var activePlayer: RecordingPlayback?
 
     func togglePlayback(_ player: RecordingPlayback) {
@@ -229,7 +229,22 @@ final class Recorder: ObservableObject {
     func requestRemoval(_ entry: Entry) {
         guard removal == nil, canTrash(entry), saveEdits(),
               let fresh = entries.first(where: { $0.id == entry.id && $0.original.path == entry.original.path }) else { return }
-        do { removal = try NoteTarget(fresh) }
+        do { removal = .note(try NoteTarget(fresh)) }
+        catch { message = error.localizedDescription }
+    }
+
+    func canTrashFolder(_ path: String) -> Bool {
+        guard canBrowse, prompt == nil, library.browsing, !path.isEmpty, library.folders.contains(path) else { return false }
+        let parent = Entry.root.appending(path: path).standardizedFileURL.pathComponents
+        // Appended takes can have a private ID unrelated to their parent folder.
+        return ![recordingEntry, appendTarget?.entry].compactMap { $0 }.contains {
+            $0.original.standardizedFileURL.pathComponents.starts(with: parent)
+        }
+    }
+
+    func requestFolderRemoval(_ path: String) {
+        guard removal == nil, canTrashFolder(path), saveEdits() else { return }
+        do { removal = .folder(try FolderTarget(path)) }
         catch { message = error.localizedDescription }
     }
 
@@ -240,16 +255,22 @@ final class Recorder: ObservableObject {
     }) {
         guard let removal else { return }
         defer { cancelRemoval() }
-        let entry = removal.entry
-        guard canTrash(entry), !editor.dirty else { return }
-        let rows = library.visible(entries)
-        let index = rows.firstIndex { $0.id == entry.id }
+        guard !editor.dirty else { return }
+        let index = library.visible(entries).firstIndex(where: removal.contains)
         do {
-            try removal.perform(using: move)
+            switch removal {
+            case .note(let note):
+                guard canTrash(note.entry) else { return }
+                try note.perform(using: move)
+                library.forget(note.entry.id)
+            case .folder(let folder):
+                guard canTrashFolder(folder.id) else { return }
+                try folder.perform(using: move)
+                library.forgetFolder(folder.id)
+            }
             message = ""
-            library.forget(entry.id)
-            entries.removeAll { $0.id == entry.id }
-            if selected?.id == entry.id {
+            entries.removeAll(where: removal.contains)
+            if let current = selected, removal.contains(current) {
                 stopPlayback()
                 let remaining = library.visible(entries)
                 selected = remaining.isEmpty ? entries.first : remaining[min(index ?? 0, remaining.count - 1)]

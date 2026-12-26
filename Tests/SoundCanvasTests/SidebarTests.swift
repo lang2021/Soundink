@@ -33,7 +33,12 @@ final class SidebarTests: XCTestCase {
         XCTAssertEqual(folders.validate(move)?.0, .move)
         XCTAssertNil(folders.validate(["action": "move", "value": "散步", "target": "", "epoch": 0]))
         XCTAssertNil(folders.validate(["action": "move", "value": "id-1", "target": "../", "epoch": 0]))
+        let folderMenu: [String: Any] = ["action": "folderMenu", "value": "散步", "epoch": 0]
+        XCTAssertEqual(folders.validate(folderMenu)?.0, .folderMenu)
+        XCTAssertNil(folders.validate(["action": "folderMenu", "value": "id-1", "epoch": 0]))
+        XCTAssertNil(folders.validate(["action": "menu", "value": "散步", "epoch": 0]))
         folders.foldersEnabled = false
+        XCTAssertNil(folders.validate(folderMenu))
         XCTAssertNil(folders.validate(move))
         XCTAssertNil(folders.validate(["action": "folder", "value": "散步", "epoch": 0]))
         XCTAssertNil(folders.validate(["action": "newFolder", "value": "", "epoch": 0]))
@@ -65,8 +70,12 @@ final class SidebarTests: XCTestCase {
         state.rows.insert(.init(id: "散步", title: "散步", detail: "", time: "", pinned: false, expanded: false), at: 0)
         state.count = 3
         var moves = [String]()
+        var folderMenu: String?
         let sidebar = ScratchSidebar(resource: URL(fileURLWithPath: path), state: state,
-                                     perform: { _, _, _ in XCTFail("Drag triggered a click") },
+                                     perform: { action, value, anchor in
+                                         guard action == .folderMenu, anchor != nil else { return XCTFail("Unexpected click") }
+                                         folderMenu = value
+                                     },
                                      fallback: { XCTFail("WebKit fallback") },
                                      move: { moves.append($1 + "/" + $0) })
         let host = NSHostingView(rootView: sidebar)
@@ -80,6 +89,12 @@ final class SidebarTests: XCTestCase {
             if try await web.evaluateJavaScript("!!document.querySelector('[data-note]')") as? Bool == true { break }
             try await Task.sleep(for: .milliseconds(30))
         }
+        _ = try await web.evaluateJavaScript("""
+            document.querySelector('[data-folder] span').dispatchEvent(
+                new MouseEvent('contextmenu', {bubbles:true, button:2, clientX:64, clientY:54}))
+            """)
+        for _ in 0..<30 where folderMenu == nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(folderMenu, "散步")
         let count = try await web.evaluateJavaScript("""
             window.fire = (e,type,y) => e.dispatchEvent(new PointerEvent(type, {
               bubbles:true, button:0, isPrimary:true, pointerType:'mouse', clientX:60, clientY:y
@@ -337,7 +352,17 @@ extension SidebarTests {
         let bottom = SidebarMenuAnchor(click: CGPoint(x: -120, y: 132), windowFrame: frame)
         XCTAssertEqual(bottom.origin(for: size), CGPoint(x: -305, y: 247))
         var requests = 0
-        let menu = SidebarMenu(pin: {}, copy: {}, trash: { requests += 1 })
+        var pins = 0
+        var copies = 0
+        let menu = SidebarMenu(pin: { pins += 1 }, copy: { copies += 1 }, trash: { requests += 1 })
+        let folder = menu.items(pinned: true, canCopy: true, canTrash: false, folder: true)
+        XCTAssertEqual(folder.items[0].title, InterfaceLanguage.current("取消置顶", "Unpin"))
+        XCTAssertEqual(folder.items[1].title, InterfaceLanguage.current("复制文件夹路径", "Copy folder path"))
+        XCTAssertFalse(folder.items[3].isEnabled)
+        folder.performActionForItem(at: 0)
+        folder.performActionForItem(at: 1)
+        XCTAssertEqual(pins, 1)
+        XCTAssertEqual(copies, 1)
         let items = menu.items(pinned: false, canCopy: true, canTrash: true)
         XCTAssertEqual(items.items.count, 4)
         XCTAssertTrue(items.items[2].isSeparatorItem)

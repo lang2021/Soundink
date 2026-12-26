@@ -31,7 +31,7 @@ struct SidebarState: Encodable, Equatable {
     var directory = ""
     var epoch = 0
 
-    enum Action: String { case settings, newFolder, folder, move, mode, newNote, search, query, escape, select, enter, menu }
+    enum Action: String { case settings, newFolder, folder, move, mode, newNote, search, query, escape, select, enter, menu, folderMenu }
 
     func validate(_ body: [String: Any]) -> (Action, String)? {
         guard !locked, let raw = body["action"] as? String, let action = Action(rawValue: raw),
@@ -41,7 +41,7 @@ struct SidebarState: Encodable, Equatable {
             guard !searching, rows.contains(where: { $0.id == value && $0.expanded == nil }) else { return nil }
         case .query:
             guard showing else { return nil }
-        case .folder:
+        case .folder, .folderMenu:
             guard foldersEnabled, !recent, query.isEmpty, rows.contains(where: { $0.id == value && $0.expanded != nil }) else { return nil }
         case .move:
             guard foldersEnabled, !recent, query.isEmpty, !searching, let target = body["target"] as? String,
@@ -120,7 +120,7 @@ struct ScratchSidebar: NSViewRepresentable {
             guard let (action, value) = last?.validate(body) else { return }
             if action == .move, let target = body["target"] as? String {
                 parent.move(value, target)
-            } else if action == .menu {
+            } else if action == .menu || action == .folderMenu {
                 guard let web, let anchor = SidebarMenuAnchor(body, in: web) else { return }
                 parent.perform(action, value, anchor)
             } else { parent.perform(action, value, nil) }
@@ -171,7 +171,7 @@ final class SidebarMenu: NSObject {
         self.trash = trash
     }
 
-    func items(pinned: Bool, canCopy: Bool, canTrash: Bool) -> NSMenu {
+    func items(pinned: Bool, canCopy: Bool, canTrash: Bool, folder: Bool = false) -> NSMenu {
         let ui = InterfaceLanguage.current
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -182,7 +182,10 @@ final class SidebarMenu: NSObject {
             return item
         }
         _ = add(pinned ? ui("取消置顶", "Unpin") : ui("置顶", "Pin"), pinned ? "pin.slash" : "pin", #selector(toggle))
-        if canCopy { _ = add(ui("复制文件路径", "Copy file path"), "doc.on.doc", #selector(copyFile)) }
+        if canCopy {
+            let title = folder ? ui("复制文件夹路径", "Copy folder path") : ui("复制文件路径", "Copy file path")
+            _ = add(title, "doc.on.doc", #selector(copyFile))
+        }
         menu.addItem(.separator())
         let remove = add(ui("移到废纸篓…", "Move to Trash…"), "trash", #selector(moveToTrash))
         remove.isEnabled = canTrash
@@ -192,8 +195,8 @@ final class SidebarMenu: NSObject {
         return menu
     }
 
-    func show(at anchor: SidebarMenuAnchor, pinned: Bool, canCopy: Bool, canTrash: Bool) {
-        let menu = items(pinned: pinned, canCopy: canCopy, canTrash: canTrash)
+    func show(at anchor: SidebarMenuAnchor, pinned: Bool, canCopy: Bool, canTrash: Bool, folder: Bool = false) {
+        let menu = items(pinned: pinned, canCopy: canCopy, canTrash: canTrash, folder: folder)
         menu.popUp(positioning: nil, at: anchor.origin(for: menu.size), in: nil)
     }
 
