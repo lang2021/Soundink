@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import WebKit
 import XCTest
@@ -5,6 +6,70 @@ import XCTest
 
 @MainActor
 final class ReadingTests: XCTestCase {
+    func testWaveformStylesUseMeasuredLevelsAtBothWidths() {
+        for live in [false, true] {
+            let size = CGSize(width: live ? 560 : 180, height: live ? 64 : 38)
+            var levels = [CGFloat](repeating: 0, count: 160)
+            for i in 64..<96 { levels[i] = 1 }
+            for style in WaveformStyle.allCases {
+                let path = style.path(levels: levels, size: size, live: live)
+                XCTAssertTrue(CGRect(origin: .zero, size: size).contains(path.boundingRect))
+                XCTAssertGreaterThan(path.boundingRect.height, size.height * 0.75)
+                XCTAssertTrue(style.path(levels: [], size: size, live: live).isEmpty)
+                let quiet = style.path(levels: [0, 0, 0], size: size, live: live)
+                XCTAssertLessThan(quiet.boundingRect.height, 1)
+            }
+        }
+    }
+
+    func testPlaybackUsesWaveFileAndKeepsMarkdownSeparate() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sound = folder.appending(path: "audio.wav")
+        let markdown = folder.appending(path: "original.md")
+        let original = Data("# 日记\n\nA test 🌊".utf8)
+        try original.write(to: markdown)
+        do {
+            let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1))
+            let file = try AVAudioFile(forWriting: sound, settings: format.settings)
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 32000))
+            buffer.frameLength = 32000
+            let channel = try XCTUnwrap(buffer.floatChannelData?[0])
+            for i in 0..<32000 { channel[i] = i < 16000 ? 0 : 0.25 }
+            try file.write(from: buffer)
+        }
+        let playback = RecordingPlayback()
+        await playback.load(sound)
+        XCTAssertFalse(playback.failed)
+        XCTAssertEqual(playback.duration, 2, accuracy: 0.001)
+        XCTAssertEqual(playback.levels.count, 320)
+        XCTAssertEqual(playback.levels.first, 0)
+        XCTAssertEqual(playback.levels.last, 1)
+        playback.seek(to: 0.75)
+        XCTAssertEqual(playback.position, 0.75)
+        playback.seek(to: -10)
+        XCTAssertEqual(playback.position, 0)
+        playback.seek(to: 100)
+        XCTAssertEqual(playback.position, playback.duration)
+        playback.seek(to: .nan)
+        XCTAssertEqual(playback.position, playback.duration)
+        playback.stop()
+        XCTAssertNil(playback.audio)
+        XCTAssertEqual(playback.position, 0)
+        XCTAssertEqual(playback.levels, [])
+        await playback.load(folder.appending(path: "missing.wav"))
+        XCTAssertNil(playback.audio)
+        XCTAssertEqual(try Data(contentsOf: markdown), original)
+    }
+
+    func testPlaybackTimeUsesOneScaleForBothLabels() {
+        XCTAssertEqual(RecordingPlayback.time(34.5, hours: false), "00:34")
+        XCTAssertEqual(RecordingPlayback.time(83, hours: false), "01:23")
+        XCTAssertEqual(RecordingPlayback.time(34, hours: true), "0:00:34")
+        XCTAssertEqual(RecordingPlayback.time(3723.9, hours: true), "1:02:03")
+    }
+
     func testOnlySizeMigratesAndPersists() async throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -207,7 +272,8 @@ final class ReadingTests: XCTestCase {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 760, height: 550),
                               styleMask: .borderless, backing: .buffered, defer: false)
-        let state = SettingsState(engine: SubtitleEngine.whisper.rawValue, dark: true, theme: "深色", scratch: true,
+        let state = SettingsState(engine: SubtitleEngine.whisper.rawValue, dark: true, theme: "深色",
+                                  waveform: WaveformStyle.bars.rawValue, scratch: true,
                                   size: 17, letterSpacing: 1.5)
         var actions: [SettingsWeb.Action] = []
         let settings = SettingsWeb(resource: URL(fileURLWithPath: path), state: state,
@@ -239,6 +305,7 @@ final class ReadingTests: XCTestCase {
         }
         let appearance = try await web.evaluateJavaScript("""
             document.querySelector('#theme') !== null &&
+            document.querySelector('#waveform').value === '柱状波形' &&
             document.querySelectorAll('input[type=checkbox]').length === 1 &&
             document.documentElement.classList.contains('dark') &&
             document.querySelector('#size').value === '17' &&
@@ -247,6 +314,10 @@ final class ReadingTests: XCTestCase {
             """)
         XCTAssertEqual(appearance as? Bool, true)
         _ = try await web.evaluateJavaScript("""
+            const style = document.querySelector('#waveform');
+            style.value = '脉冲曲线';
+            style.dispatchEvent(new Event('change', {bubbles:true}));
+            window.webkit.messageHandlers.settings.postMessage({action:'waveform',value:'unknown'});
             document.querySelector('[aria-label=增大正文字号]').click();
             document.querySelector('[aria-label=减小字间距]').click();
             const field = document.querySelector('#letterSpacing');
@@ -260,7 +331,7 @@ final class ReadingTests: XCTestCase {
             window.webkit.messageHandlers.settings.postMessage({ action:'size', value:99 });
             document.querySelector('header button').click();
             """)
-        for _ in 0..<30 where actions.count < 5 { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(actions, [.engine(.english), .size(18), .letterSpacing(1), .letterSpacing(2.5), .back])
+        for _ in 0..<30 where actions.count < 6 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(actions, [.engine(.english), .waveform(.trace), .size(18), .letterSpacing(1), .letterSpacing(2.5), .back])
     }
 }

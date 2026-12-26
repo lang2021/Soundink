@@ -38,7 +38,7 @@ final class Recorder: ObservableObject {
     private var loading: Task<WhisperModel, Error>?
     private var recordingLock: FileHandle?
     private var timer: Timer?
-    private var player: AVAudioPlayer?
+    let playback = RecordingPlayback()
 
     init() {
         preload()
@@ -115,7 +115,7 @@ final class Recorder: ObservableObject {
     func select(_ id: String) {
         guard state == .idle, id != selected?.id, saveEdits(),
               let target = entries.first(where: { $0.id == id }) else { return }
-        player?.stop()
+        playback.stop()
         message = ""
         selected = target
     }
@@ -130,7 +130,7 @@ final class Recorder: ObservableObject {
 
     func start(using choice: SubtitleEngine) {
         guard state == .idle, saveEdits() else { return }
-        player?.stop()
+        playback.stop()
         let started = Date()
         state = .requesting
         message = ""
@@ -305,6 +305,7 @@ final class Recorder: ObservableObject {
     }
 
     func process(_ entry: Entry, correction: Bool) {
+        playback.stop()
         message = ""
         if !correction {
             loading = nil
@@ -325,16 +326,5 @@ final class Recorder: ObservableObject {
             state = .idle
             if loading == nil { preload() }
         }
-    }
-
-    func playback(_ entry: Entry) {
-        if player?.isPlaying == true {
-            player?.stop()
-            return
-        }
-        do {
-            player = try AVAudioPlayer(contentsOf: entry.audio)
-            if player?.play() != true { throw Failure("无法播放录音") }
-        } catch { message = error.localizedDescription }
     }
 }
