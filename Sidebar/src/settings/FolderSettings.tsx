@@ -82,6 +82,28 @@ export function FolderSettings({ state, post }: Props) {
         )}
       </section>
       {divider}
+      <section className="flex items-center justify-between gap-6">
+        <div className="flex flex-col gap-0.75">
+          <h2 id="folder-tree-title">{t("显示文件夹树")}</h2>
+          <p className="text-sm text-text-muted max-w-lg">
+            {t("开启后可将笔记拖入文件夹。关闭后，所有笔记按时间平铺显示。")}
+          </p>
+        </div>
+        <div role="group" aria-labelledby="folder-tree-title" className="flex gap-1 p-1 rounded-[10px] border border-border shrink-0">
+          {[false, true].map((enabled) => (
+            <Button
+              key={String(enabled)}
+              onClick={() => post({ action: "foldersEnabled", value: enabled })}
+              variant={enabled === state.foldersEnabled ? "primary" : "ghost"}
+              aria-pressed={enabled === state.foldersEnabled}
+              size="xs"
+            >
+              {t(enabled ? "开" : "关")}
+            </Button>
+          ))}
+        </div>
+      </section>
+      {divider}
       <section>
         <h2>{t("默认笔记名称")}</h2>
         <p className="hint">{t("留空时，新笔记使用「未命名」，新录音使用转录首句。")}</p>

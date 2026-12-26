@@ -563,6 +563,44 @@ final class JournalToolsTests: XCTestCase {
     }
 
     @MainActor
+    func testFolderTreePreferencePreservesCollapsedFoldersAndFlatSelection() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let library = LibrarySearch(defaults: defaults, root: root)
+        XCTAssertTrue(library.foldersEnabled)
+        let old = try fixture("Z/older", "旧笔记")
+        let new = try fixture("A/newer", "新笔记")
+        try "2026年9月1日 星期二 16:00:00".write(to: old.original.deletingLastPathComponent().appending(path: "started"),
+                                             atomically: true, encoding: .utf8)
+        let entries = try Entry.list(in: root)
+        library.toggleFolder("A")
+        library.browse("Z")
+        XCTAssertEqual(library.visible(entries).map(\.id), ["Z/older"])
+        library.foldersEnabled = false
+        XCTAssertNil(library.creationDirectory)
+        XCTAssertFalse(library.browsing)
+        XCTAssertFalse(LibrarySearch(defaults: defaults, root: root).foldersEnabled)
+        XCTAssertEqual(library.outline(entries).map(\.id), ["A/newer", "Z/older"])
+        XCTAssertTrue(library.outline(entries).allSatisfy { $0.depth == 0 && $0.entry != nil })
+        library.toggle("Z/older")
+        XCTAssertEqual(library.visible(entries).first?.id, "Z/older")
+        library.opened("A/" + new.id)
+        library.reveal("A/newer")
+        library.recentOnly = true
+        XCTAssertEqual(library.visible(entries).map(\.id), ["A/newer"])
+        library.recentOnly = false
+        library.foldersEnabled = true
+        let restored = LibrarySearch(defaults: defaults, root: root)
+        XCTAssertTrue(restored.foldersEnabled)
+        XCTAssertEqual(restored.collapsed, ["A"])
+        XCTAssertEqual(restored.visible(entries).map(\.id), ["Z/older"])
+        restored.query = "新笔记"
+        restored.hits = ["A/newer"]
+        XCTAssertEqual(restored.visible(entries).map(\.id), ["A/newer"])
+    }
+
+    @MainActor
     func testSidebarNewFolderScopesNotesAndRejectsUnsafePaths() throws {
         try Entry.files.createDirectory(at: root, withIntermediateDirectories: true)
         let path = try NoteDirectory.create("  散步  ", under: "", in: root)

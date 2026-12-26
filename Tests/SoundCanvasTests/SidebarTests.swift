@@ -33,6 +33,12 @@ final class SidebarTests: XCTestCase {
         XCTAssertEqual(folders.validate(move)?.0, .move)
         XCTAssertNil(folders.validate(["action": "move", "value": "散步", "target": "", "epoch": 0]))
         XCTAssertNil(folders.validate(["action": "move", "value": "id-1", "target": "../", "epoch": 0]))
+        folders.foldersEnabled = false
+        XCTAssertNil(folders.validate(move))
+        XCTAssertNil(folders.validate(["action": "folder", "value": "散步", "epoch": 0]))
+        XCTAssertNil(folders.validate(["action": "newFolder", "value": "", "epoch": 0]))
+        XCTAssertEqual(folders.validate(["action": "newNote", "value": "", "epoch": 0])?.0, .newNote)
+        folders.foldersEnabled = true
         folders.rows[0].movable = false
         XCTAssertNil(folders.validate(move))
         folders.rows[0].movable = true

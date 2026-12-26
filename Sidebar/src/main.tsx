@@ -20,6 +20,7 @@ type State = {
   selected?: string;
   active?: string;
   recent: boolean;
+  foldersEnabled: boolean;
   dark: boolean;
   locked: boolean;
   showing: boolean;
@@ -137,7 +138,7 @@ function Sidebar({ state }: { state: State }) {
   }, [state.listFocus]);
   useLayoutEffect(() => {
     buttonAt(selectedIndex)?.scrollIntoView({ block: "nearest" });
-  }, [state.selected, state.showing, state.locked]);
+  }, [state.selected, state.showing, state.locked, state.foldersEnabled]);
 
   function navigate(e: KeyboardEvent<HTMLElement>) {
     if (drag || state.locked || composing.current || e.nativeEvent.isComposing ||
@@ -197,33 +198,40 @@ function Sidebar({ state }: { state: State }) {
                          disabled={state.locked} tabIndex={0} onClick={() => send("search")}>
             <SearchIcon className="size-4.5 stroke-[1.65]"/>
           </ToolbarButton>
-          <DropdownMenu.Root modal={false} open={!state.locked && menuEpoch === state.epoch}
-                             onOpenChange={open => setMenuEpoch(open ? state.epoch : null)}>
-            <DropdownMenu.Trigger asChild>
-              <IconButton variant="ghost" aria-label={t("新建笔记或文件夹")} tabIndex={0}
-                          disabled={state.locked} className="data-[state=open]:bg-bg-muted">
-                <PlusIcon className="w-5.25 h-5.25 stroke-[1.4]" />
-              </IconButton>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content
-                className="min-w-40 bg-bg border border-border rounded-md shadow-lg py-1 z-50"
-                sideOffset={5} align="end" collisionPadding={6}
-                onCloseAutoFocus={e => e.preventDefault()}>
-                <DropdownMenu.Item onSelect={() => send("newNote")}
-                    className="px-3 py-1.5 text-sm text-text cursor-pointer outline-none hover:bg-bg-muted focus:bg-bg-muted flex items-center gap-2">
-                  <AddNoteIcon className="w-4 h-4 stroke-[1.6]" />
-                  <span className="flex-1">{t("新建笔记")}</span>
-                  <kbd className="text-xs text-text-muted ml-2">{shortcut(mod, "N")}</kbd>
-                </DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={() => send("newFolder")}
-                    className="px-3 py-1.5 text-sm text-text cursor-pointer outline-none hover:bg-bg-muted focus:bg-bg-muted flex items-center gap-2">
-                  <FolderPlusIcon className="w-4 h-4 stroke-[1.6]" />
-                  {t("新建文件夹")}
-                </DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
+          {state.foldersEnabled ? (
+            <DropdownMenu.Root modal={false} open={!state.locked && menuEpoch === state.epoch}
+                               onOpenChange={open => setMenuEpoch(open ? state.epoch : null)}>
+              <DropdownMenu.Trigger asChild>
+                <IconButton variant="ghost" aria-label={t("新建笔记或文件夹")} tabIndex={0}
+                            disabled={state.locked} className="data-[state=open]:bg-bg-muted">
+                  <PlusIcon className="w-5.25 h-5.25 stroke-[1.4]" />
+                </IconButton>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  className="min-w-40 bg-bg border border-border rounded-md shadow-lg py-1 z-50"
+                  sideOffset={5} align="end" collisionPadding={6}
+                  onCloseAutoFocus={e => e.preventDefault()}>
+                  <DropdownMenu.Item onSelect={() => send("newNote")}
+                      className="px-3 py-1.5 text-sm text-text cursor-pointer outline-none hover:bg-bg-muted focus:bg-bg-muted flex items-center gap-2">
+                    <AddNoteIcon className="w-4 h-4 stroke-[1.6]" />
+                    <span className="flex-1">{t("新建笔记")}</span>
+                    <kbd className="text-xs text-text-muted ml-2">{shortcut(mod, "N")}</kbd>
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item onSelect={() => send("newFolder")}
+                      className="px-3 py-1.5 text-sm text-text cursor-pointer outline-none hover:bg-bg-muted focus:bg-bg-muted flex items-center gap-2">
+                    <FolderPlusIcon className="w-4 h-4 stroke-[1.6]" />
+                    {t("新建文件夹")}
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          ) : (
+            <IconButton variant="ghost" aria-label={t("新建笔记")} tabIndex={0}
+                        disabled={state.locked} onClick={() => send("newNote")}>
+              <PlusIcon className="w-5.25 h-5.25 stroke-[1.4]" />
+            </IconButton>
+          )}
         </Heading>
         {state.showing && (
           <div className="relative mx-2.5 mb-2">
@@ -252,7 +260,7 @@ function Sidebar({ state }: { state: State }) {
             const selected = state.selected === row.id;
             const active = selected && state.active;
             return (
-              <DragNote key={row.id} row={row} disabled={state.locked || state.recent || !!state.query}>
+              <DragNote key={row.id} row={row} disabled={state.locked || !state.foldersEnabled || state.recent || !!state.query}>
               <div data-entry={i} data-current={selected} data-active={!!active} inert={state.locked}
                    onClick={() => { if (!state.locked) { focusRow(i); send("select", row.id); } }}
                    onContextMenu={e => {

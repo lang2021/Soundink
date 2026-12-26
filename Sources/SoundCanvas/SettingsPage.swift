@@ -42,6 +42,7 @@ struct SettingsState: Encodable, Equatable {
     var template = NoteFolder.template
     var counter = NoteFolder.nextCounter(in: Entry.root)
     var ignored = NoteFolder.ignored
+    var foldersEnabled = true
     var canSwitch = true
     var language: InterfaceLanguage = .zh
     var cli = false
@@ -83,6 +84,7 @@ struct SettingsPage: View {
     @State private var cli = Integrations.installedCLI
     @State private var template = NoteFolder.template
     @ObservedObject var recorder: Recorder
+    @ObservedObject var library: LibrarySearch
     let initialTab: Int
     let ink: Ink
     let back: () -> Void
@@ -92,7 +94,7 @@ struct SettingsPage: View {
                                   waveform: waveform.rawValue, scratch: scratch,
                                   size: reading.style.size, letterSpacing: reading.style.letterSpacing,
                                   style: reading.style, colors: reading.colors, fonts: JournalFonts.chineseFamilies,
-                                  initialTab: initialTab, template: template,
+                                  initialTab: initialTab, template: template, foldersEnabled: library.foldersEnabled,
                                   canSwitch: recorder.state == .idle && NoteFolder.override == nil,
                                   language: ui, cli: cli, cliPath: Integrations.cliURL.path, notice: notice)
         ZStack(alignment: .top) {
@@ -119,6 +121,7 @@ struct SettingsPage: View {
                         Text("English").tag(InterfaceLanguage.en)
                     }
                     Toggle(ui("使用侧栏", "Use sidebar"), isOn: $scratch)
+                    Toggle(ui("显示文件夹树", "Show folder tree"), isOn: $library.foldersEnabled)
                     Button(ui("打开文件夹", "Open folder")) { handle(.folder) }
                     Button(ui("更换文件夹", "Change folder")) { handle(.chooseFolder) }.disabled(!state.canSwitch)
                     Text(notice).font(.caption)
@@ -200,6 +203,7 @@ struct SettingsPage: View {
         case .waveform(let value): waveform = value
         case .language(let value): ui = value
         case .scratch(let value): scratch = value
+        case .foldersEnabled(let value): library.foldersEnabled = value
         case .size(let size): reading.setSize(size)
         case .letterSpacing(let spacing): reading.setLetterSpacing(spacing)
         }
@@ -211,6 +215,7 @@ struct SettingsWeb: NSViewRepresentable {
         case back, folder, engine(SubtitleEngine), theme(PaperTheme), scratch(Bool)
         case language(InterfaceLanguage)
         case size(Int), letterSpacing(Double), waveform(WaveformStyle)
+        case foldersEnabled(Bool)
         case chooseFolder, defaultFolder, template(String), ignore(String, Bool), resetIgnored
         case reading(String, String), color(String, String, String)
         case link(String), copyCLI, toggleCLI, licenses
@@ -271,6 +276,8 @@ struct SettingsWeb: NSViewRepresentable {
                 if let n = body["value"] as? Double, (-1...4).contains(n), (n * 2).rounded() == n * 2 {
                     parent.perform(.letterSpacing(n))
                 }
+            case "foldersEnabled":
+                if let enabled = body["value"] as? Bool { parent.perform(.foldersEnabled(enabled)) }
             case "chooseFolder": parent.perform(.chooseFolder)
             case "defaultFolder": parent.perform(.defaultFolder)
             case "template":
