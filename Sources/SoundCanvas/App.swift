@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let recorder, recorder.state != .idle else { return .terminateNow }
         recorder.message = "请先结束录音或等待处理完成。"
+        sender.windows.first { $0.title == "SoundCanvas" }?.makeKeyAndOrderFront(nil)
         return .terminateCancel
     }
 }
@@ -98,7 +99,7 @@ struct DiaryView: View {
                                systemImage: recorder.state == .paused ? "play.fill" : "pause.fill") {
                             recorder.togglePause()
                         }
-                        Button("结束并转录", systemImage: "stop.fill") { recorder.finish() }
+                        Button("结束录音", systemImage: "stop.fill") { recorder.finish() }
                         Spacer()
                         Text(String(format: "%02d:%02d:%02d", recorder.elapsed / 3600,
                                     recorder.elapsed / 60 % 60, recorder.elapsed % 60)).monospacedDigit()
@@ -124,14 +125,22 @@ struct DiaryView: View {
                 if !recorder.message.isEmpty {
                     Text(recorder.message).foregroundStyle(.orange).textSelection(.enabled)
                 }
-                ScrollView {
-                    if let entry = recorder.selected, entry.status != "audio" {
-                        Text((try? entry.read(raw: raw)) ?? "无法打开稿件")
-                            .font(.body).lineSpacing(7).textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else if recorder.state == .idle {
-                        Text("结束录音后，文字稿会出现在这里。").foregroundStyle(.secondary)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        if recorder.state == .recording || recorder.state == .paused || recorder.state == .transcribing {
+                            Text(recorder.transcript.isEmpty ? "等待语音…" : recorder.transcript)
+                                .font(.body).lineSpacing(7).textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Color.clear.frame(height: 1).id("end")
+                        } else if let entry = recorder.selected, entry.status != "audio" {
+                            Text((try? entry.read(raw: raw)) ?? "无法打开稿件")
+                                .font(.body).lineSpacing(7).textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        } else if recorder.state == .idle {
+                            Text("开始说话后，文字会在这里实时更新。").foregroundStyle(.secondary)
+                        }
                     }
+                    .onChange(of: recorder.transcript) { proxy.scrollTo("end", anchor: .bottom) }
                 }
             }
             .padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -152,9 +161,9 @@ struct DiaryView: View {
         switch recorder.state {
         case .idle: return "本地转录"
         case .requesting: return "等待麦克风权限"
-        case .recording: return "录音中"
+        case .recording: return "实时转录中"
         case .paused: return "已暂停"
-        case .transcribing: return "正在转录…"
+        case .transcribing: return "正在整理原稿…"
         case .correcting: return "正在校对…"
         }
     }

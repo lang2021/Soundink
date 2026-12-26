@@ -2,7 +2,7 @@
 
 ## 需求重述
 
-我想用说话代替手写日记。每次点击开始都创建一篇日记，记录本地日期、星期和时间。录音时显示随声音变化的波形。允许反复暂停、继续，结束时保存一份可回放的录音，再用本机的 whisper.cpp 和 large-v3-turbo 转录中文。文字稿保存为 Markdown，Agent 可以按日记 ID 查阅。由我决定是否通过 Codex CLI 校对。只改明显的识别错误、语病和标点，保留原意和说话方式，保留原稿。
+我想用说话代替手写日记。每次点击开始都创建一篇日记，记录本地日期、星期和时间。录音时显示随声音变化的波形。允许反复暂停、继续，使用本机的 whisper.cpp 和 large-v3-turbo 边录边转录中文，结束时保存一份可回放的录音。文字稿保存为 Markdown，Agent 可以按日记 ID 查阅。由我决定是否通过 Codex CLI 校对。只改明显的识别错误、语病和标点，保留原意和说话方式，保留原稿。
 
 ## 三种使用场景
 
@@ -10,13 +10,13 @@
 - **实时字幕**要求说话时立刻看到文字，重点在延迟和字幕更新。原项目的字幕组件属于这个场景。
 - **语音输入法**把听到的文字直接填进当前应用，重点在光标和输入焦点。
 
-本版采用语音日记流程。每次结束时转录整段录音，给识别模型更多上下文。
+本版把实时字幕用在语音日记里。录音时每收到约 1.25 秒新语音就更新文字，最近一句随上下文修正。暂停时停止采集，继续时接在原文后面。结束时以整段录音校正原稿。
 
 ## 开发时可以直接使用的术语
 
 1. **本地自动语音识别（ASR）**把音频在本机转换成文字。对应你已有的 1.6 GB 模型。可以要求 Agent 用 whisper.cpp 加载 large-v3-turbo，指定中文识别。[whisper.cpp](https://github.com/ggml-org/whisper.cpp) · [Whisper 模型](https://github.com/openai/whisper)
 2. **暂停和续录**让同一个录音器在暂停后接着写入原文件。对应反复停下来思考。可以要求 Agent 检查连续三次暂停后仍能播放整篇录音。[AVAudioRecorder.record](https://developer.apple.com/documentation/avfaudio/avaudiorecorder/record()) · [pause](https://developer.apple.com/documentation/avfaudio/avaudiorecorder/pause())
-3. **文件转录**在录音结束后读取完整音频。对应先录音再出稿。可以要求 Agent 在转录失败时保留 WAV 并提供重试。[whisper-cli](https://github.com/ggml-org/whisper.cpp)
+3. **文件转录**在录音结束后读取完整音频。对应整稿校正和失败重试。可以要求 Agent 在转录失败时保留 WAV 并提供重试。[whisper-cli](https://github.com/ggml-org/whisper.cpp)
 4. **非交互式 CLI**让程序通过命令直接传入任务、取回结果。对应 AI 校对。可以要求 Agent 通过标准输入提交正文，把最终回答写入单独的校对稿。[Codex exec](https://learn.chatgpt.com/docs/non-interactive-mode)
 5. **机器可读输出**用固定字段让 Agent 解析日记列表。对应按日期查找文稿。可以要求 Agent 让 list 返回 JSON，read 返回 Markdown，错误写入标准错误流。[Command Line Interface Guidelines](https://clig.dev/)
 6. **Markdown 文档**用纯文本保存标题和正文。对应日期、星期、时间和文字稿。可以要求 Agent 把开始时间写在一级标题里，方便 Obsidian 打开。[CommonMark](https://commonmark.org/help/) · [Obsidian](https://github.com/obsidianmd/obsidian-help/blob/master/en/Files%20and%20folders/Manage%20notes.md)
@@ -31,7 +31,7 @@
 
 ## 使用和数据
 
-首次开始录音时，macOS 会请求麦克风权限。点击「结束并转录」后，可以回放录音。若转录失败，选中该条记录后点击「转录」重试。应用保留音频、原稿和校对稿。校对前会确认是否通过 Codex 将正文发送到当前模型服务。校对结果可能有误，可切换回原稿核对。
+首次开始录音时，macOS 会请求麦克风权限。点击「结束录音」后，可以回放录音。若转录失败，选中该条记录后点击「转录」重试。应用保留音频、原稿和校对稿。校对前会确认是否通过 Codex 将正文发送到当前模型服务。校对结果可能有误，可切换回原稿核对。
 
 每次录音建立独立目录，默认在 `~/Library/Application Support/SoundCanvas/Diaries`。文件包括 `audio.wav`、`started`、`original.md` 和按需生成的 `corrected.md`。录音中的条目会在结束后出现在 CLI 列表里。
 
@@ -47,6 +47,6 @@ list 返回按时间倒序的 JSON 数组。status 为 audio、transcribed 或 c
 
 ## 构建
 
-macOS 14 或更高版本，Swift 5.10 或更高版本。运行 `./script/build_and_run.sh` 构建并打开项目内的应用，或用 `./script/build_and_run.sh --install` 安装到 ~/Applications 并在 ~/.local/bin 创建 soundcanvas 命令。
+当前 Homebrew 的 whisper.cpp 动态库要求 macOS 26 或更高版本。构建需要 Swift 5.10 或更高版本。运行 `./script/build_and_run.sh` 构建并打开项目内的应用，或用 `./script/build_and_run.sh --install` 安装到 ~/Applications 并在 ~/.local/bin 创建 soundcanvas 命令。
 
-依赖 /opt/homebrew/bin/whisper-cli，默认模型在 ~/.cache/whisper-cpp/ggml-large-v3-turbo.bin。可用 SOUNDCANVAS_MODEL 指定模型路径，SOUNDCANVAS_DIR 指定日记目录，SOUNDCANVAS_CODEX 指定 Codex CLI 路径。校对需要已配置的 Codex CLI。
+实时转录依赖 Homebrew 的 libwhisper 和 ggml 动态库，整稿校正依赖 /opt/homebrew/bin/whisper-cli，默认模型在 ~/.cache/whisper-cpp/ggml-large-v3-turbo.bin。可用 SOUNDCANVAS_MODEL 指定模型路径，SOUNDCANVAS_DIR 指定日记目录，SOUNDCANVAS_CODEX 指定 Codex CLI 路径。校对需要已配置的 Codex CLI。
