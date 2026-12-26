@@ -1,13 +1,15 @@
-# Scratch 侧栏
+# Scratch 侧栏与格式栏
 
 上游为本地 [Scratch](../../scratch) 1.0.1，提交 `9a0cf13d1fa5c466bfeba0305835dfe22042f830`。按 [上游 MIT 声明](../../scratch/README.md#license) 使用。构建只依赖本目录的源码和锁文件。
 
 | 本地文件 | 与上游的关系 |
 | --- | --- |
-| src/components/ui/Input.tsx、Tooltip.tsx，src/lib/platform.ts | 原文件 |
+| src/components/ui/Input.tsx、Tooltip.tsx、Select.tsx、Button.tsx，src/lib/platform.ts | 原文件 |
 | src/components/ui/index.tsx | 原 ToolbarButton、IconButton、ListItem，保留所需导出，列表行增加 aria-current |
-| src/components/icons/index.tsx | 原 PlusIcon、SearchIcon、XIcon、PinIcon。保留 [Lucide 与 Feather 许可](src/components/icons/LICENSE) |
+| src/components/icons/index.tsx | 原 PlusIcon、SearchIcon、XIcon、PinIcon、MinusIcon、ChevronDownIcon 与格式栏的 19 个图标。保留 [Lucide 与 Feather 许可](src/components/icons/LICENSE) |
 | src/lib/utils.ts、src/theme.css | 原 cn 函数和 App.css 的主题部分，省去未使用的排版插件 |
+| src/FormatBar.tsx | 复用 Editor.tsx 的 FormatBar 排序、分组与 ToolbarButton，表格行列在同一行设置。原生 MarkdownAction 处理编辑 |
+| src/Typography.tsx | 取 EditorSettingsSection 的选项，按侧栏宽度适配选择器和数值步进，直接预览正文 |
 | src/main.tsx、src/sidebar.css | 本地组合、中文输入保护、焦点和状态交接 |
 
 执行 `./script/build_sidebar.sh` 构建独立资源。应用打包时将 HTML 和第三方许可放入 Contents/Resources。运行不需要 npm、Tauri、开发服务器或远程脚本。Sidebar.html 对脚本内容做哈希校验，阻止外部加载。所有标题、摘要通过 WebKit 的结构化参数传入，由 React 作为普通文本显示。

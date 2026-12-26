@@ -3,6 +3,7 @@ import SwiftUI
 struct DiaryView: View {
     @ObservedObject var recorder: Recorder
     @ObservedObject private var find: PageSearch
+    @ObservedObject private var reading: ReadingPreferences
     @ObservedObject private var editor: JournalEditor
     @AppStorage("subtitleEngine") private var choice = SubtitleEngine.whisper
     @AppStorage("paperTheme") private var theme = PaperTheme.light
@@ -12,10 +13,13 @@ struct DiaryView: View {
     @State private var sheet: DocumentSheet?
     @State private var confirm = false
     @State private var copied = false
+    @State private var zoomNotice: Int?
+    @State private var toolbarFailed = false
     @State private var focusBody: String?
 
     init(recorder: Recorder) {
         self.recorder = recorder
+        reading = recorder.reading
         editor = recorder.editor
         find = recorder.find
     }
@@ -31,7 +35,7 @@ struct DiaryView: View {
             let width = min(limit, max(194, storedWidth))
             HStack(spacing: 0) {
                 if !hidden {
-                    LibrarySidebar(library: recorder.library, generation: recorder.generation,
+                    LibrarySidebar(library: recorder.library, reading: reading, generation: recorder.generation,
                                    enter: enter, copyPath: copyPath, entries: recorder.entries, selected: recorder.selected?.id,
                                    active: active ? status : nil, locked: !idle, ink: ink,
                                    theme: $theme, select: recorder.select, start: start,
@@ -39,8 +43,19 @@ struct DiaryView: View {
                         .frame(width: width)
                 }
                 VStack(spacing: 0) {
-                    topBar
-                    tools
+                    topBar(compact: proxy.size.width - (hidden ? 85 : width) < 620)
+                    if !idle {
+                        tools
+                    } else if let entry = recorder.selected, editor.page != nil, !editor.raw {
+                        if toolbarFailed {
+                            Text("格式栏加载失败，仍可编辑 Markdown").font(.caption).foregroundStyle(ink.secondary)
+                                .frame(height: 36)
+                        } else {
+                            TypographyWeb(preferences: reading, dark: ink.dark, editor: editor, find: find,
+                                          entry: entry.id, fallback: { toolbarFailed = true })
+                                .frame(height: 36)
+                        }
+                    }
                     ink.rule
                     if idle && find.showing {
                         FindBar(find: find, ink: ink, canReplace: editor.editing)
@@ -118,13 +133,25 @@ struct DiaryView: View {
         }
     }
 
-    private var topBar: some View {
-        HStack(spacing: 5) {
+    private func topBar(compact: Bool) -> some View {
+        HStack(spacing: compact ? 2 : 5) {
             ToolButton(hidden ? "显示侧栏" : "隐藏侧栏", "sidebar.left") { hidden.toggle() }
                 .keyboardShortcut("\\", modifiers: .command)
-            Text(recorder.selected?.started ?? "语音日记")
+            Text((compact ? recorder.selected?.shortTime : recorder.selected?.started) ?? "语音日记")
+                .help(recorder.selected?.started ?? "语音日记")
                 .font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 2)
+            if idle, let entry = recorder.selected {
+                ToolButton("开始录音", "mic", action: start)
+                engineMenu(compact: compact)
+                ink.line.frame(width: 1, height: 15).padding(.horizontal, 3)
+                ToolButton("播放 / 停止", "play.fill") { recorder.playback(entry) }
+                if entry.status == "audio" {
+                    Button("转录") { recorder.process(entry, correction: false) }.buttonStyle(.plain)
+                } else if editor.raw {
+                    Button("返回当前稿") { openOriginal(entry) }.buttonStyle(.plain)
+                }
+            }
             if !idle {
                 Text(status).foregroundStyle(recording ? ink.signal : ink.secondary)
                 if recording {
@@ -132,10 +159,10 @@ struct DiaryView: View {
                                 recorder.elapsed / 60 % 60, recorder.elapsed % 60)).monospacedDigit()
                 }
             } else if editor.editing {
-                Text(editor.dirty ? "未保存" : "编辑中").font(.caption)
+                if !compact { Text(editor.dirty ? "未保存" : "编辑中").font(.caption).help("切换时自动保存") }
                 documentTools
                 Button("取消") { editor.cancel(); recorder.message = "" }.buttonStyle(.plain)
-                Button("保存") { recorder.saveEdits() }
+                Button("保存") { recorder.saveEdits() }.fixedSize()
                     .keyboardShortcut("s", modifiers: .command)
                     .buttonStyle(.plain).foregroundStyle(ink.text).fontWeight(.medium)
                     .padding(.horizontal, 10).padding(.vertical, 5)
@@ -145,7 +172,14 @@ struct DiaryView: View {
                 ToolButton("编辑", "square.and.pencil", action: editor.edit).disabled(editor.raw)
                 ToolButton("历史", "clock.arrow.circlepath") { sheet = document }
                 Menu {
-                    if !editor.raw { Button("查找与替换    ⌥⌘F") { perform(.replace) } }
+                    if !editor.raw {
+                        if document.entry.status == "transcribed" && !document.entry.hasEdits {
+                            Button("AI 校对") { confirm = true }
+                        } else {
+                            Button("查看原稿") { openOriginal(document.entry) }
+                        }
+                        Button("查找与替换    ⌥⌘F") { perform(.replace) }
+                    }
                     Button("检查外部修改") { recorder.checkForUpdates() }
                     Divider()
                     Button("用 Whisper 重新转录并另存一版") {
@@ -158,14 +192,14 @@ struct DiaryView: View {
                 .help("更多操作").accessibilityLabel("更多操作")
             }
         }
-        .font(.system(size: 13)).foregroundStyle(ink.secondary)
+        .font(.system(size: 13)).foregroundStyle(ink.secondary).lineLimit(1)
         .padding(.leading, hidden ? 85 : 12).padding(.trailing, 16)
         .frame(height: 44)
         .background { Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()) }
     }
 
     private var tools: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 10) {
             if recording {
                 Button(recorder.state == .paused ? "继续" : "暂停",
                        systemImage: recorder.state == .paused ? "play.fill" : "pause.fill") {
@@ -174,50 +208,31 @@ struct DiaryView: View {
                 Button("结束录音", systemImage: "stop.circle") { recorder.finish() }
                 Spacer()
                 Text(recorder.activeEngine.rawValue).foregroundStyle(ink.secondary)
-            } else if !idle {
+            } else {
                 ProgressView().controlSize(.small)
                 if active {
                     Text("录音已保存")
                 }
                 Spacer()
-            } else if let entry = recorder.selected {
-                Button("开始录音", systemImage: "mic", action: start)
-                    .foregroundStyle(ink.text)
-                ink.line.frame(width: 1, height: 15)
-                engines
-                Spacer(minLength: 0)
-                Button("播放 / 停止", systemImage: "play.fill") { recorder.playback(entry) }
-                    .labelStyle(.iconOnly).help("播放 / 停止")
-                if !editor.editing {
-                    if entry.status == "audio" {
-                        Button("转录") { recorder.process(entry, correction: false) }
-                    } else if entry.status == "transcribed" && !entry.hasEdits {
-                        Button("AI 校对") { confirm = true }
-                    } else {
-                        Button(editor.raw ? "返回当前稿" : "查看原稿") {
-                            do { try editor.open(entry, raw: !editor.raw) }
-                            catch { recorder.message = error.localizedDescription }
-                        }
-                    }
-                } else {
-                    Text("切换时自动保存").font(.caption)
-                }
-            } else {
-                Spacer()
             }
         }
         .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(ink.secondary)
-        .lineLimit(1).padding(.horizontal, 20).padding(.bottom, 5).frame(height: 36)
+        .lineLimit(1).padding(.horizontal, 12).padding(.bottom, 5).frame(height: 36)
     }
 
-    private var engines: some View {
+    private func openOriginal(_ entry: Entry) {
+        do { try editor.open(entry, raw: !editor.raw) }
+        catch { recorder.message = error.localizedDescription }
+    }
+
+    private func engineMenu(compact: Bool) -> some View {
         Menu {
             Picker("实时字幕", selection: $choice) {
                 ForEach(SubtitleEngine.allCases, id: \.self) { Text($0.rawValue) }
             }
         } label: {
             HStack(spacing: 5) {
-                Text(choice.rawValue)
+                Text(compact && choice == .whisper ? "Whisper" : choice.rawValue)
                 Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium))
             }
             .foregroundStyle(ink.secondary)
@@ -233,7 +248,7 @@ struct DiaryView: View {
                 .padding(.horizontal, 26).padding(.vertical, 12)
         } else if let entry = recorder.selected {
             if editor.page != nil {
-                ManuscriptView(editor: editor, find: find, back: { perform(.list) }, ink: NSColor(ink.text))
+                ManuscriptView(editor: editor, find: find, back: { perform(.list) }, ink: NSColor(ink.text), reading: reading.style)
                     .id(entry.id)
                     .task(id: focusBody) {
                         guard !Task.isCancelled, focusBody == entry.id,
@@ -241,7 +256,24 @@ struct DiaryView: View {
                         (find.textView as? ManuscriptTextView)?.requestFocus()
                         focusBody = nil
                     }
-                    .frame(maxWidth: 720)
+                    .frame(maxWidth: reading.style.maxWidth)
+                    .overlay { WidthHandles(preferences: reading, ink: ink) }
+                    .overlay(alignment: .bottom) {
+                        if let zoomNotice {
+                            Text("\(zoomNotice)%").monospacedDigit()
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .background(.regularMaterial, in: Capsule())
+                                .padding(.bottom, 16).allowsHitTesting(false)
+                        }
+                    }
+                    .onChange(of: reading.style.zoom) {
+                        zoomNotice = reading.style.zoom
+                    }
+                    .task(id: zoomNotice) {
+                        guard zoomNotice != nil else { return }
+                        try? await Task.sleep(for: .seconds(1))
+                        if !Task.isCancelled { zoomNotice = nil }
+                    }
                     .padding(.horizontal, 32)
             } else {
                 Label(entry.status == "audio" ? "录音已保存，等待转录" : "无法打开稿件",
@@ -256,7 +288,7 @@ struct DiaryView: View {
                 Button("开始第一篇录音", systemImage: "mic", action: start)
                     .buttonStyle(.plain).padding(.horizontal, 14).padding(.vertical, 9)
                     .foregroundStyle(ink.paper).background(ink.text, in: RoundedRectangle(cornerRadius: 7))
-                engines.foregroundStyle(ink.secondary)
+                engineMenu(compact: false).foregroundStyle(ink.secondary)
             }
             .padding(.bottom, 68)
         }

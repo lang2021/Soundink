@@ -54,7 +54,9 @@ struct JournalPage {
             return metadata + edited
         }
         let separator = metadata.isEmpty || metadata.hasSuffix("\n") ? "" : "\n\n"
-        let marker = first.isEmpty || first.hasPrefix("# ") ? "" : "# "
+        let formatted = first.range(of: #"^(#{1,6} |[-+>] |\d+\. |---$|\| |\x60{3}|\$\$)"#,
+                                    options: .regularExpression) != nil
+        let marker = first.isEmpty || formatted ? "" : "# "
         return metadata + separator + marker + edited
     }
 }
