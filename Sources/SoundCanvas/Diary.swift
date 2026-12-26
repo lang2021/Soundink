@@ -95,7 +95,31 @@ struct Entry: Identifiable, Encodable {
         current = status == "audio" ? nil : edits.last ?? (status == "corrected" ? corrected : original)
     }
 
-    fileprivate init(markdown file: URL, relativeID: String) throws {
+    // Scanned IDs are always relative to the library. A Finder-only reference is
+    // absolute so equal filenames in two other directories cannot collide.
+    var isExternal: Bool { id.hasPrefix("/") }
+
+    // Opening a recording's physical source or history in Finder must not
+    // bypass the journal's protection of its immutable revisions.
+    var isArchivedMarkdown: Bool {
+        guard isExternal else { return false }
+        let parent = original.deletingLastPathComponent()
+        if original.pathComponents.contains(".soundcanvas-history") { return true }
+        if parent.lastPathComponent == "history" && Self.isRecordingFolder(parent.deletingLastPathComponent()) { return true }
+        return ["original.md", "corrected.md"].contains(original.lastPathComponent.lowercased())
+            && Self.isRecordingFolder(parent)
+    }
+
+    static func openedMarkdown(_ url: URL) throws -> Entry {
+        let invalid = Failure(InterfaceLanguage.current("请选择本地 Markdown 文件。", "Choose a local Markdown file."))
+        guard url.isFileURL, url.host().map({ $0.isEmpty || $0 == "localhost" }) ?? true else { throw invalid }
+        let file = url.standardizedFileURL.resolvingSymlinksInPath()
+        guard ["md", "markdown"].contains(file.pathExtension.lowercased()),
+              try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { throw invalid }
+        return try Entry(markdown: file, relativeID: file.path)
+    }
+
+    init(markdown file: URL, relativeID: String) throws {
         id = relativeID
         original = file
         recordingTitle = nil
@@ -200,6 +224,7 @@ struct Entry: Identifiable, Encodable {
 
     func revise(_ text: String, basedOn base: Revision, expected: String? = nil,
                 restoring: Bool = false, action: String = "编辑", source: URL? = nil) throws {
+        guard !isArchivedMarkdown else { throw Failure(InterfaceLanguage.current("原稿和历史版本只读。", "Originals and revisions are read-only.")) }
         let lock = try lock()
         defer { try? lock.close() }
         let fresh = status == "markdown" ? self : try Entry(original.deletingLastPathComponent())

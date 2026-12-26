@@ -82,7 +82,7 @@ final class LibrarySearch: ObservableObject {
     }
 
     func reveal(_ id: String) {
-        guard foldersEnabled else { return }
+        guard foldersEnabled, !id.hasPrefix("/") else { return }
         expand((id as NSString).deletingLastPathComponent)
     }
 
@@ -143,6 +143,15 @@ final class LibrarySearch: ObservableObject {
         recentIDs = defaults.stringArray(forKey: recentKey) ?? []
     }
 
+    func includingExternalNotes(_ entries: [Entry]) -> [Entry] {
+        let outside = recentIDs.compactMap { path -> Entry? in
+            guard path.hasPrefix("/"), let entry = try? Entry.openedMarkdown(URL(fileURLWithPath: path)),
+                  entry.id == path else { return nil }
+            return entry
+        }
+        return entries + outside
+    }
+
     func opened(_ id: String) {
         directory = nil
         guard recentIDs.first != id else { return }
@@ -199,7 +208,7 @@ final class LibrarySearch: ObservableObject {
     }
 
     func outline(_ entries: [Entry]) -> [LibraryItem] {
-        var notes = query.isEmpty ? entries : entries.filter { hits.contains($0.id) }
+        var notes = entries.filter { (recentOnly || !$0.isExternal) && (query.isEmpty || hits.contains($0.id)) }
         if recentOnly {
             let lookup = Dictionary(notes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             notes = recentIDs.compactMap { lookup[$0] }
@@ -277,7 +286,8 @@ extension JournalEditor {
 
 enum NoteDirectory {
     static func parent(of entry: Entry?) -> String {
-        entry.map { ($0.id as NSString).deletingLastPathComponent } ?? ""
+        guard let entry, !entry.isExternal else { return "" }
+        return (entry.id as NSString).deletingLastPathComponent
     }
 
     static func allowed(_ name: String, ignoring ignored: Set<String> = Set(NoteFolder.ignored)) -> Bool {

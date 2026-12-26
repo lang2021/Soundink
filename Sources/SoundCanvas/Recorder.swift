@@ -33,6 +33,9 @@ final class Recorder: ObservableObject {
     let reading = ReadingPreferences()
     let actions = PassthroughSubject<DiaryAction, Never>()
     let library = LibrarySearch()
+    weak var mainWindow: NSWindow?
+    @Published var pendingURLs: [URL] = []
+    var canAppend: Bool { editor.document?.entry.isExternal == false }
     let find = PageSearch()
     @Published private(set) var changedExternally = false
     @Published private(set) var generation = 0
@@ -87,7 +90,10 @@ final class Recorder: ObservableObject {
         self.preloadModel = preloadModel
         if preloadModel { preload() }
         refresh(library.recentIDs.first)
-        if let selected { library.opened(selected.id) }
+        if let selected {
+            library.recentOnly = selected.isExternal
+            library.opened(selected.id)
+        }
     }
 
     private func preload() {
@@ -109,7 +115,7 @@ final class Recorder: ObservableObject {
         if let recordingEntry, !items.contains(where: { $0.id == recordingEntry.id }) {
             items.insert(recordingEntry, at: 0)
         }
-        return items
+        return library.includingExternalNotes(items)
     }
 
     func refresh(_ id: String? = nil) {
@@ -129,19 +135,24 @@ final class Recorder: ObservableObject {
             throw Failure("请选择这条录音所在的上级文件夹。")
         }
         var folders = [String]()
-        let fresh = try Entry.list(in: url, ignoring: ignored, onFolder: { folders.append($0) })
+        let scanned = try Entry.list(in: url, ignoring: ignored, onFolder: { folders.append($0) })
         let same = url.path == Entry.root.standardizedFileURL.path
         let previous = same ? selected?.id : nil
-        let next = fresh.first { $0.id == previous }
-        if next?.audio != selected?.audio { stopPlayback() }
+
         NoteFolder.defaults.set(url.path, forKey: "notesLocation")
         NoteFolder.defaults.set(ignored, forKey: "ignoredFolders")
         if !same { library.useFolder(url) }
         library.folders = folders
+        let fresh = library.includingExternalNotes(scanned)
+        let next = fresh.first { $0.id == previous }
+        if next?.audio != selected?.audio { stopPlayback() }
         message = ""
         entries = fresh
         selected = next ?? fresh.first { $0.id == library.recentIDs.first } ?? fresh.first
-        if let selected { library.opened(selected.id) }
+        if let selected {
+            if selected.isExternal { library.recentOnly = true }
+            library.opened(selected.id)
+        }
         generation += 1
     }
 
@@ -202,7 +213,7 @@ final class Recorder: ObservableObject {
     }
 
     func canTrash(_ entry: Entry) -> Bool {
-        canBrowse && prompt == nil && entry.id != recordingEntry?.id && entry.id != appendTarget?.id
+        canBrowse && !entry.isExternal && prompt == nil && entry.id != recordingEntry?.id && entry.id != appendTarget?.id
     }
 
     func moveNote(_ id: String, to folder: String) {
@@ -318,6 +329,56 @@ final class Recorder: ObservableObject {
         } catch { message = error.localizedDescription }
     }
 
+    func openPendingMarkdown() -> Bool {
+        // Keep Finder requests pending through recording and edit conflicts.
+        guard !pendingURLs.isEmpty, canBrowse, prompt == nil, removal == nil, saveEdits() else { return false }
+        let files = pendingURLs
+        pendingURLs.removeAll()
+        var opened = false
+        for url in files {
+            if openMarkdown(url) { opened = true }
+        }
+        return opened
+    }
+
+    private func openMarkdown(_ url: URL) -> Bool {
+        do {
+            let file = try Entry.openedMarkdown(url)
+            // Validate the complete document before replacing the current selection.
+            _ = try file.read()
+            // Do not rescan the entire library on each Finder event. A file opened
+            // outside it must also work when the configured volume is unavailable.
+            var fresh = entries
+            if file.original.pathComponents.starts(with: Entry.root.standardizedFileURL.pathComponents),
+               !fresh.contains(where: { $0.original.path == file.original.path }) {
+                fresh = (try? libraryEntries()) ?? fresh
+            }
+            let target: Entry
+            fresh.removeAll { $0.id == file.id }
+            if let index = fresh.firstIndex(where: { $0.status == "markdown" && $0.original.path == file.original.path }) {
+                target = try Entry(markdown: file.original, relativeID: fresh[index].id)
+                fresh[index] = target
+                if library.recentIDs.contains(file.id) { library.forget(file.id) }
+            } else {
+                target = file
+                fresh.append(target)
+            }
+            stopPlayback()
+            message = ""
+            library.close()
+            library.searching = false
+            library.recentOnly = true
+            entries = fresh
+            selected = target
+            library.opened(target.id)
+            generation += 1
+            return true
+        } catch {
+            message = error.localizedDescription
+            return false
+        }
+    }
+
     func select(_ id: String) {
         guard canBrowse else { return }
         if !library.browsing { library.reveal(id) }
@@ -385,7 +446,7 @@ final class Recorder: ObservableObject {
     func start(using choice: SubtitleEngine, append: Bool) {
         guard quitPhase == .none, state == .idle, prompt == .destination, saveEdits() else { return }
         let destination = append ? editor.document : nil
-        guard !append || destination != nil else { return }
+        guard !append || canAppend else { return }
         prompt = nil
         stopPlayback()
         let started = Date()
