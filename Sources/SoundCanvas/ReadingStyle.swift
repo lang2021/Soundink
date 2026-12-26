@@ -7,6 +7,7 @@ struct ReadingStyle: Codable, Equatable {
     var family: Family = .sans
     var chinese = ""
     var size = 16
+    var letterSpacing = 0.0
     var weight = 600
     var lineHeight = 1.6
     var direction: Direction = .auto
@@ -17,6 +18,7 @@ struct ReadingStyle: Codable, Equatable {
 final class ReadingPreferences: ObservableObject {
     private let defaults: UserDefaults
     private static let key = "manuscriptFontSize"
+    private static let spacingKey = "manuscriptLetterSpacing"
     @Published private(set) var style: ReadingStyle
 
     init(defaults: UserDefaults = .standard) {
@@ -27,7 +29,20 @@ final class ReadingPreferences: ObservableObject {
             try? JSONDecoder().decode(Previous.self, from: $0)
         }
         let size = defaults.object(forKey: Self.key) as? Int ?? previous?.size ?? 16
-        style = ReadingStyle(size: min(24, max(12, size)))
+        let spacing = defaults.double(forKey: Self.spacingKey)
+        style = ReadingStyle(size: min(24, max(12, size)), letterSpacing: Self.normalizedSpacing(spacing))
+    }
+
+    private static func normalizedSpacing(_ value: Double) -> Double {
+        guard value.isFinite else { return 0 }
+        return (min(4, max(-1, value)) * 2).rounded() / 2
+    }
+
+    func setLetterSpacing(_ value: Double) {
+        let next = Self.normalizedSpacing(value)
+        guard next != style.letterSpacing else { return }
+        style.letterSpacing = next
+        defaults.set(next, forKey: Self.spacingKey)
     }
 
     func setSize(_ size: Int) {

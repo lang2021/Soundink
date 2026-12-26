@@ -27,26 +27,22 @@ button:focus-visible, [role=button]:focus-visible {
 [aria-disabled=true] [data-current=true] [role=button] { background-color: var(--color-bg-muted); }
 
 body:has(.format-bar) { background: var(--color-bg); }
-.format-bar, .format-group, .size-control { display: flex; align-items: center; }
+.format-bar, .format-group { display: flex; align-items: center; }
 .format-bar { overflow-x: auto; scrollbar-width: none; height: 28px; padding: 0 12px; }
 .format-bar::-webkit-scrollbar { display: none; }
 .format-group, .format-bar { gap: 4px; }
-.format-group + .format-group::before, .size-control::before {
+.format-group + .format-group::before {
   content: ""; height: 18px; border-left: 1px solid var(--color-border); margin: 0 8px;
 }
-.size-control { flex-shrink: 0; color: var(--color-text-muted); }
-.size-control button { width: 24px; }
-.size-control input { width: 28px; }
-@media (max-width: 779px) {
-  .format-group + .format-group::before, .size-control::before { margin: 0 4px; }
+@media (max-width: 699px) {
+  .format-group + .format-group::before { margin: 0 4px; }
   .format-group, .format-bar { gap: 2px; }
-  .format-group button { width: clamp(18px, calc((100vw - 178px) / 19), 28px); }
+  .format-group button { width: clamp(18px, calc((100vw - 98px) / 19), 28px); }
 }
 @media (max-width: 561px) {
   .format-bar { padding: 0 7px; }
   .format-group, .format-bar { gap: 1px; }
-  .format-group + .format-group::before, .size-control::before { margin: 0 2px; }
-  .format-group button { width: calc((100vw - 122px) / 19); }
+  .format-group + .format-group::before { margin: 0 2px; }
+  .format-group button { width: calc((100vw - 54px) / 19); }
   .format-group button svg { width: 16px; height: 16px; }
-  .size-control button { width: 19px; }
 }

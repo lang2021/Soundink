@@ -51,7 +51,7 @@ struct DiaryView: View {
                             Text("格式栏加载失败，仍可编辑 Markdown").font(.caption).foregroundStyle(ink.secondary)
                                 .frame(height: 36)
                         } else {
-                            TypographyWeb(preferences: reading, dark: ink.dark, editor: editor, find: find,
+                            TypographyWeb(dark: ink.dark, editor: editor, find: find,
                                           entry: entry.id, fallback: { toolbarFailed = true })
                                 .frame(height: 36)
                         }
@@ -109,7 +109,7 @@ struct DiaryView: View {
         .disabled(settingsOpen)
         .overlay {
             if settingsOpen {
-                SettingsPage(choice: $choice, theme: $theme, ink: ink, back: { perform(.settings) },
+                SettingsPage(choice: $choice, theme: $theme, reading: reading, ink: ink, back: { perform(.settings) },
                              openDirectory: openDirectory)
             }
         }

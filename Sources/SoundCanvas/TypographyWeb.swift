@@ -3,7 +3,6 @@ import WebKit
 
 struct TypographyWeb: NSViewRepresentable {
     var resource = Bundle.main.url(forResource: "Sidebar", withExtension: "html")
-    @ObservedObject var preferences: ReadingPreferences
     let dark: Bool
     let editor: JournalEditor
     let find: PageSearch
@@ -27,7 +26,6 @@ struct TypographyWeb: NSViewRepresentable {
 
     @MainActor final class Coordinator: LocalWebBridge {
         struct Payload: Encodable {
-            let size: Int
             let dark: Bool
             let active: [String]
             let entry: String
@@ -49,8 +47,8 @@ struct TypographyWeb: NSViewRepresentable {
         override func render() {
             guard ready, let web else { return }
             let active = parent.find.textView.map { MarkdownAction.active(in: $0.string, selection: $0.selectedRange()) } ?? []
-            let state = Payload(size: parent.preferences.style.size, dark: parent.dark, active: active, entry: parent.entry)
-            guard last?.size != state.size || last?.dark != state.dark ||
+            let state = Payload(dark: parent.dark, active: active, entry: parent.entry)
+            guard last?.dark != state.dark ||
                   last?.active != active || last?.entry != state.entry else { return }
             last = state
             web.underPageBackgroundColor = NSColor(Ink(dark: state.dark).paper)
@@ -65,7 +63,6 @@ struct TypographyWeb: NSViewRepresentable {
         }
 
         override func receive(_ body: [String: Any]) {
-            let preferences = parent.preferences
             switch body["action"] as? String {
             case "format":
                 let editor = parent.editor
@@ -76,9 +73,6 @@ struct TypographyWeb: NSViewRepresentable {
                 command.apply(to: text, editor: editor,
                               rows: body["rows"] as? Int ?? 3, cols: body["cols"] as? Int ?? 3)
                 render()
-            case "size":
-                guard let size = body["value"] as? Int, (12...24).contains(size) else { return }
-                preferences.setSize(size)
             default: break
             }
         }

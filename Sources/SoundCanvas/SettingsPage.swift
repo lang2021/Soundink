@@ -8,6 +8,8 @@ struct SettingsState: Encodable, Equatable {
     let theme: String
     let themes = PaperTheme.allCases.map(\.rawValue)
     let scratch: Bool
+    let size: Int
+    let letterSpacing: Double
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "开发版"
     let folder = (Entry.root.path as NSString).abbreviatingWithTildeInPath
 }
@@ -15,6 +17,7 @@ struct SettingsState: Encodable, Equatable {
 struct SettingsPage: View {
     @Binding var choice: SubtitleEngine
     @Binding var theme: PaperTheme
+    @ObservedObject var reading: ReadingPreferences
     @AppStorage("scratchSidebar") private var scratch = true
     @State private var failed = false
     let ink: Ink
@@ -22,7 +25,8 @@ struct SettingsPage: View {
     let openDirectory: () -> Void
 
     var body: some View {
-        let state = SettingsState(engine: choice.rawValue, dark: ink.dark, theme: theme.rawValue, scratch: scratch)
+        let state = SettingsState(engine: choice.rawValue, dark: ink.dark, theme: theme.rawValue, scratch: scratch,
+                                  size: reading.style.size, letterSpacing: reading.style.letterSpacing)
         ZStack(alignment: .top) {
             if failed {
                 VStack(alignment: .leading, spacing: 24) {
@@ -34,6 +38,11 @@ struct SettingsPage: View {
                     Picker("主题", selection: $theme) {
                         ForEach(PaperTheme.allCases, id: \.self) { Text($0.rawValue) }
                     }
+                    Stepper("正文字号  \(reading.style.size) pt",
+                            value: Binding(get: { reading.style.size }, set: reading.setSize), in: 12...24)
+                    Stepper("字间距  \(reading.style.letterSpacing.formatted()) pt",
+                            value: Binding(get: { reading.style.letterSpacing }, set: reading.setLetterSpacing),
+                            in: -1...4, step: 0.5)
                     Toggle("使用 Scratch 侧栏", isOn: $scratch)
                     Button("打开日记文件夹", action: openDirectory)
                 }.frame(maxWidth: 440).padding(.top, 56)
@@ -54,6 +63,8 @@ struct SettingsPage: View {
         case .engine(let value): choice = value
         case .theme(let value): theme = value
         case .scratch(let value): scratch = value
+        case .size(let size): reading.setSize(size)
+        case .letterSpacing(let spacing): reading.setLetterSpacing(spacing)
         }
     }
 }
@@ -61,6 +72,7 @@ struct SettingsPage: View {
 struct SettingsWeb: NSViewRepresentable {
     enum Action: Equatable {
         case back, folder, engine(SubtitleEngine), theme(PaperTheme), scratch(Bool)
+        case size(Int), letterSpacing(Double)
     }
 
     var resource = Bundle.main.url(forResource: "Sidebar", withExtension: "html")
@@ -108,6 +120,12 @@ struct SettingsWeb: NSViewRepresentable {
                 if let theme = PaperTheme(rawValue: value) { parent.perform(.theme(theme)) }
             case "scratch":
                 if let scratch = body["value"] as? Bool { parent.perform(.scratch(scratch)) }
+            case "size":
+                if let n = body["value"] as? Int, (12...24).contains(n) { parent.perform(.size(n)) }
+            case "letterSpacing":
+                if let n = body["value"] as? Double, (-1...4).contains(n), (n * 2).rounded() == n * 2 {
+                    parent.perform(.letterSpacing(n))
+                }
             case "folder": parent.perform(.folder)
             case "back": parent.perform(.back)
             default: break

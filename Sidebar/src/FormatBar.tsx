@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Button, Select, ToolbarButton } from "./components/ui";
 import * as I from "./components/icons";
 
@@ -16,7 +16,7 @@ const groups = [
    ["image", "插入图片引用", I.ImageIcon], ["table", "插入表格", I.TableIcon]]
 ] as const;
 
-export function FormatBar({ active, send, children }: { children: ReactNode; active: string[]; send: (action: object) => void }) {
+export function FormatBar({ active, send }: { active: string[]; send: (action: object) => void }) {
   const [table, setTable] = useState(false);
   const [rows, setRows] = useState(3);
   const [cols, setCols] = useState(3);
@@ -30,7 +30,7 @@ export function FormatBar({ active, send, children }: { children: ReactNode; act
       {dimension("列", cols, setCols)}
       <Button size="sm" onClick={() => { send({ key: "table", rows, cols }); setTable(false); }}>插入表格</Button>
       <Button size="sm" variant="ghost" onClick={() => setTable(false)}>取消</Button>
-    </> : <>{groups.map(group =>
+    </> : groups.map(group =>
       <div className="format-group" key={group[0][0]}>
         {group.map(([key, label, Icon]) =>
           <ToolbarButton key={key} tabIndex={0} aria-label={label} isActive={active.includes(key)}
@@ -40,6 +40,6 @@ export function FormatBar({ active, send, children }: { children: ReactNode; act
               <Icon className="w-4.5 h-4.5 stroke-[1.5]"/>
             </span>
           </ToolbarButton>)}
-      </div>)}{children}</>}
+      </div>)}
   </div>;
 }
