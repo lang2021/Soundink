@@ -581,14 +581,109 @@ final class JournalToolsTests: XCTestCase {
         for path in ["../", "link", recording.id] {
             XCTAssertThrowsError(try NoteDirectory.create("invalid", under: path, in: root))
         }
-        XCTAssertEqual(try NoteDirectory.children(of: "", in: root), ["散步"])
-        XCTAssertEqual(try NoteDirectory.children(of: path, in: root), ["沿河"])
         let library = LibrarySearch(root: root)
-        let entries = try Entry.list(in: root)
+        let empty = try NoteDirectory.create("空目录", under: path, in: root)
+        let entries = try Entry.list(in: root, onFolder: { library.folders.append($0) })
+        XCTAssertEqual(Set(library.folders), [path, child, empty])
         library.browse(child)
+        XCTAssertEqual(library.visible(entries).map(\.id), [id, recording.id])
+        XCTAssertEqual(library.outline(entries).first { $0.id == id }?.depth, 2)
+        library.toggleFolder(path)
+        XCTAssertEqual(library.visible(entries).map(\.id), [recording.id])
+        XCTAssertTrue(LibrarySearch(root: root).collapsed.contains(path))
+        library.opened(id)
+        library.recentOnly = true
         XCTAssertEqual(library.visible(entries).map(\.id), [id])
-        library.browse("")
+        library.recentOnly = false
+        library.query = "沿河"
+        library.hits = [id]
+        XCTAssertEqual(library.outline(entries).map(\.id), [id])
+        library.close()
+        library.toggleFolder(path)
         XCTAssertEqual(library.visible(entries).count, 2)
+    }
+
+    @MainActor
+    func testMoveNoteSavesAndRelocatesHistoryWithoutOverwriting() throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        let box = UUID().uuidString
+        let folder = Entry.root.appending(path: box)
+        let target = folder.appending(path: "甲/乙")
+        try Entry.files.createDirectory(at: target, withIntermediateDirectories: true)
+        defer { try? Entry.files.removeItem(at: folder) }
+        let file = folder.appending(path: "日常.md")
+        let sound = folder.appending(path: "两 段.wav")
+        try Data("voice".utf8).write(to: sound)
+        try Data("![录音](两%20段.wav)\n\n旧稿".utf8).write(to: file)
+        let recorder = Recorder(preloadModel: false)
+        let id = box + "/日常.md"
+        let newID = box + "/甲/乙/日常.md"
+        recorder.select(id)
+        recorder.library.toggle(id)
+        recorder.library.toggleFolder(box + "/甲/乙")
+        recorder.editor.edit()
+        recorder.editor.draft += "新内容"
+        recorder.moveNote(id, to: box + "/甲/乙")
+        XCTAssertEqual(recorder.selected?.id, newID, recorder.message)
+        XCTAssertEqual(recorder.library.recentIDs.first, newID)
+        XCTAssertFalse(recorder.library.recentIDs.contains(id))
+        XCTAssertTrue(recorder.library.pinned.contains(newID))
+        XCTAssertFalse(recorder.library.collapsed.contains(box + "/甲/乙"))
+        XCTAssertFalse(Entry.files.fileExists(atPath: file.path))
+        let moved = try XCTUnwrap(recorder.selected)
+        XCTAssertTrue(try moved.read().contains("新内容"))
+        let versions = try moved.revisions()
+        XCTAssertEqual(versions.count, 2)
+        for version in versions {
+            XCTAssertEqual(try AudioReference(version.read())?.resolve(from: version.id, in: Entry.root)?.path, sound.path)
+        }
+        try Data("别的笔记".utf8).write(to: file)
+        recorder.moveNote(newID, to: box)
+        XCTAssertFalse(recorder.message.isEmpty)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "别的笔记")
+        XCTAssertEqual(recorder.selected?.id, newID)
+        XCTAssertEqual(try moved.revisions().first?.read(), try versions.first?.read())
+        try Entry.files.removeItem(at: file)
+        let oldHistory = folder.appending(path: ".soundcanvas-history/日常.md")
+        try Entry.files.createDirectory(at: oldHistory, withIntermediateDirectories: true)
+        recorder.moveNote(newID, to: box)
+        XCTAssertEqual(recorder.selected?.id, newID)
+        XCTAssertFalse(Entry.files.fileExists(atPath: file.path))
+        try Entry.files.removeItem(at: oldHistory)
+        recorder.moveNote(newID, to: box)
+        XCTAssertEqual(recorder.selected?.id, id)
+        XCTAssertEqual(try recorder.selected?.revisions().count, 2)
+        XCTAssertTrue(try recorder.selected?.read().contains("新内容") == true)
+    }
+
+    @MainActor
+    func testMoveRecordingBundlePreservesAudioAndRejectsUnsafeDestinations() throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        let box = UUID().uuidString
+        let folder = Entry.root.appending(path: box)
+        try Entry.files.createDirectory(at: folder.appending(path: "归档"), withIntermediateDirectories: true)
+        defer { try? Entry.files.removeItem(at: folder) }
+        let note = try Entry.create(at: Date(), in: folder, template: "")
+        try Data("voice".utf8).write(to: note.audio)
+        try Data((AudioReference.recording + "\n\n文字").utf8).write(to: note.original)
+        try Entry.files.createSymbolicLink(at: folder.appending(path: "link"), withDestinationURL: folder)
+        let recorder = Recorder(preloadModel: false)
+        let id = box + "/" + note.id
+        let entry = try XCTUnwrap(recorder.entries.first { $0.id == id })
+        let source = try NoteTarget(entry)
+        for path in [box + "/..", id, box + "/link", box + "/缺失"] {
+            XCTAssertThrowsError(try source.move(to: path))
+        }
+        let lock = try entry.lock(recording: true)
+        XCTAssertThrowsError(try source.move(to: box + "/归档"))
+        try lock.close()
+        recorder.select(id)
+        recorder.moveNote(id, to: box + "/归档")
+        let moved = try XCTUnwrap(recorder.selected)
+        XCTAssertEqual(moved.id, box + "/归档/" + note.id, recorder.message)
+        XCTAssertEqual(try Data(contentsOf: moved.audio), Data("voice".utf8))
+        XCTAssertEqual(try AudioReference(moved.read())?.resolve(from: moved.original, in: Entry.root)?.path, moved.audio.path)
+        XCTAssertFalse(recorder.library.folders.contains(moved.id))
     }
 
     func testSidebarNewNoteCreatesUniqueSiblingOutsideRecording() throws {
@@ -756,7 +851,7 @@ extension JournalToolsTests {
         XCTAssertFalse(recorder.message.isEmpty)
         try Entry.files.removeItem(at: file)
         try Entry.files.createSymbolicLink(at: file, withDestinationURL: other)
-        XCTAssertThrowsError(try NoteRemoval(loose))
+        XCTAssertThrowsError(try NoteTarget(loose))
         try Entry.files.removeItem(at: file)
         try Entry.files.moveItem(at: old, to: file)
         recorder.requestRemoval(loose)

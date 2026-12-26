@@ -81,7 +81,7 @@ struct Entry: Identifiable, Encodable {
         current = status == "audio" ? nil : edits.last ?? (status == "corrected" ? corrected : original)
     }
 
-    private init(markdown file: URL, relativeID: String) throws {
+    fileprivate init(markdown file: URL, relativeID: String) throws {
         id = relativeID
         original = file
         current = file
@@ -97,7 +97,7 @@ struct Entry: Identifiable, Encodable {
             .filter { $0.pathExtension == "md" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    private static func backups(for file: URL) -> URL {
+    fileprivate static func backups(for file: URL) -> URL {
         file.deletingLastPathComponent().appending(path: ".soundcanvas-history").appending(path: file.lastPathComponent)
     }
 
@@ -116,7 +116,8 @@ struct Entry: Identifiable, Encodable {
             && ["audio.wav", "original.md", "corrected.md"].contains { files.fileExists(atPath: url.appending(path: $0).path) }
     }
 
-    static func list(in root: URL = Entry.root, ignoring ignored: [String] = NoteFolder.ignored) throws -> [Entry] {
+    static func list(in root: URL = Entry.root, ignoring ignored: [String] = NoteFolder.ignored,
+                     onFolder: ((String) -> Void)? = nil) throws -> [Entry] {
         guard files.fileExists(atPath: root.path) else { return [] }
         let excluded = Set(ignored)
         var result: [Entry] = []
@@ -137,6 +138,7 @@ struct Entry: Identifiable, Encodable {
                             result.append(entry)
                         }
                     } else {
+                        onFolder?(id)
                         try? scan(url, prefix: id + "/")
                     }
                 } else if info.isRegularFile == true, url.pathExtension.lowercased() == "md",
@@ -481,5 +483,94 @@ enum NoteFolder {
         ordinal.numberStyle = .ordinal
         let day = format.calendar.component(.day, from: date)
         return name.replacingOccurrences(of: "{dayOrdinal}", with: ordinal.string(from: NSNumber(value: day)) ?? "\(day)")
+    }
+}
+
+extension NoteTarget {
+    /// Rename on the same volume, without replacing anything that appeared during a drag.
+    private func renameExclusive(_ from: URL, _ to: URL) throws {
+        guard renamex_np(from.path, to.path, UInt32(RENAME_EXCL)) == 0 else {
+            let code = errno
+            if code == EEXIST {
+                throw Failure(InterfaceLanguage.current("目标位置已有同名笔记或历史，未移动。", "A note or history already exists there."))
+            }
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
+        }
+    }
+
+    func move(to path: String) throws -> String {
+        let parent = try NoteDirectory.resolve(path, in: Entry.root)
+        let name = target.lastPathComponent
+        let destination = parent.appending(path: name)
+        guard target.path != destination.path else { return entry.id }
+        try perform { source in
+            let fresh = bundle ? try Entry(source) : try Entry(markdown: source, relativeID: entry.id)
+            let history = Entry.backups(for: source)
+            let archive = Entry.backups(for: destination)
+            let files = Entry.files
+            let hasHistory = !bundle && files.fileExists(atPath: history.path)
+            if !bundle {
+                // An unrelated "started" file must not turn the entire destination into a recording.
+                if ["original.md", "corrected.md"].contains(name.lowercased()),
+                   files.fileExists(atPath: parent.appending(path: "started").path) {
+                    throw Failure(InterfaceLanguage.current("目标目录包含录音标记，请换一个文件夹。", "Choose a folder without a recording marker."))
+                }
+                for url in [history, archive] {
+                    guard url.resolvingSymlinksInPath().path == url.path,
+                          url.deletingLastPathComponent().resolvingSymlinksInPath().path == url.deletingLastPathComponent().path else {
+                        throw Failure(InterfaceLanguage.current("历史目录不可用。", "History folder unavailable."))
+                    }
+                }
+                guard !files.fileExists(atPath: archive.path) else {
+                    throw Failure(InterfaceLanguage.current("目标位置已有同名笔记历史。", "Note history already exists there."))
+                }
+                if hasHistory {
+                    _ = try files.contentsOfDirectory(at: history, includingPropertiesForKeys: nil)
+                    try files.createDirectory(at: archive.deletingLastPathComponent(), withIntermediateDirectories: true)
+                }
+            }
+            var changes = [(url: URL, before: Data, after: Data)]()
+            for revision in fresh.status == "audio" ? [] : try fresh.revisions() {
+                let old = revision.id
+                guard old.resolvingSymlinksInPath().path == old.path,
+                      try old.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                    throw Failure(InterfaceLanguage.current("笔记文件不可用。", "Note file unavailable."))
+                }
+                let next: URL
+                if bundle {
+                    next = destination.appending(path: old.pathComponents.dropFirst(source.pathComponents.count).joined(separator: "/"))
+                } else {
+                    next = old == source ? destination : archive.appending(path: old.lastPathComponent)
+                }
+                let text = try revision.read()
+                let moved = AudioReference.relocated(text, from: old, to: next, movingBundle: bundle ? source : nil)
+                if text != moved { changes.append((next, Data(text.utf8), Data(moved.utf8))) }
+            }
+
+            try renameExclusive(source, destination)
+            var historyMoved = false
+            var written = 0
+            do {
+                if hasHistory {
+                    try renameExclusive(history, archive)
+                    historyMoved = true
+                }
+                for change in changes {
+                    guard try Data(contentsOf: change.url) == change.before else {
+                        throw Failure(InterfaceLanguage.current("文件已更改，请重新载入。", "File changed. Please reload."))
+                    }
+                    try change.after.write(to: change.url, options: .atomic)
+                    written += 1
+                }
+            } catch {
+                for change in changes.prefix(written).reversed() {
+                    try change.before.write(to: change.url, options: .atomic)
+                }
+                if historyMoved { try renameExclusive(archive, history) }
+                try renameExclusive(destination, source)
+                throw error
+            }
+        }
+        return path.isEmpty ? name : path + "/" + name
     }
 }

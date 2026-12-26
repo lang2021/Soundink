@@ -208,7 +208,7 @@ struct FolderNamePrompt: View {
 struct RemovalPrompt: View {
     @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     let recorder: Recorder
-    let removal: NoteRemoval
+    let removal: NoteTarget
     let ink: Ink
 
     var body: some View {

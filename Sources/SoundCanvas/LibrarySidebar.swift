@@ -84,16 +84,17 @@ struct LibrarySidebar: View {
     let select: (String) -> Void
     let newNote: () -> Void
     let newFolder: () -> Void
-    @State private var loadedPath = ""
-    @State private var children: [String] = []
-    private var folders: [String] { loadedPath == directory ? children : [] }
-    private var directory: String { library.creationDirectory ?? "" }
+    let move: (String, String) -> Void
+    @State private var dragPrefix = UUID().uuidString
+    @State private var dropTarget: String?
 
-    private func browse(_ child: String) {
-        let path = child.isEmpty ? (directory as NSString).deletingLastPathComponent
-            : (directory.isEmpty ? child : directory + "/" + child)
-        cursor = nil
-        library.browse(path)
+    private func drop(_ values: [String], into folder: String) -> Bool {
+        guard library.browsing, !locked, let value = values.first, value.hasPrefix(dragPrefix) else { return false }
+        let id = String(value.dropFirst(dragPrefix.count))
+        guard let entry = rows.first(where: { $0.id == id }), canTrash(entry),
+              NoteDirectory.parent(of: entry) != folder else { return false }
+        move(id, folder)
+        return true
     }
 
     private var rows: [Entry] { library.visible(entries) }
@@ -128,7 +129,7 @@ struct LibrarySidebar: View {
     }
 
     var body: some View {
-        let visible = rows
+        let visible = library.outline(entries)
         VStack(spacing: 0) {
             Color.clear.frame(height: 40)
             if scratch {
@@ -158,17 +159,6 @@ struct LibrarySidebar: View {
         .onChange(of: library.recentOnly) { cursor = nil }
         .onChange(of: scratch) { if scratch { failed = false } }
         .onChange(of: library.focus) { listFocused = false }
-        .task(id: Request(query: directory, generation: generation, urls: [Entry.root])) {
-            let path = directory
-            let root = Entry.root
-            let names = await Task.detached(priority: .utility) {
-                (try? NoteDirectory.children(of: path, in: root)) ?? []
-            }.value
-            if !Task.isCancelled {
-                loadedPath = path
-                children = names
-            }
-        }
         .task(id: Request(query: library.query, generation: generation, urls: entries.map { $0.current ?? $0.audio })) {
             let query = library.query
             library.searching = !query.isEmpty
@@ -182,23 +172,28 @@ struct LibrarySidebar: View {
         }
     }
 
-    private func scratchPanel(_ visible: [Entry]) -> some View {
-        let items = visible.map { entry in
+    private func scratchPanel(_ visible: [LibraryItem]) -> some View {
+        let items = visible.map { item -> SidebarState.Row in
+            guard let entry = item.entry else {
+                return SidebarState.Row(id: item.id, title: (item.id as NSString).lastPathComponent,
+                                        detail: "", time: "", pinned: false, depth: item.depth,
+                                        expanded: item.expanded, movable: false)
+            }
             let preview = previews[entry.id]
             let paused = entry.id == pausedID
             return SidebarState.Row(id: entry.id, title: paused ? ui("已暂停 · 可继续录音", "Paused · Resume recording") : preview?.title == entry.started ? ui.date(entry.started) : preview?.title ?? ui.date(entry.started),
                                     detail: paused ? "" : preview?.detail ?? "", time: ui.date(entry.shortTime),
-                                    pinned: library.pinned.contains(entry.id))
+                                    pinned: library.pinned.contains(entry.id), depth: item.depth, movable: canTrash(entry))
         }
         let state = SidebarState(rows: items, selected: selected, active: active, dark: ink.dark,
                                  locked: locked, showing: library.showing, query: library.query,
                                  searching: library.searching, focus: library.focus, listFocus: library.listFocus,
                                  language: ui, recent: library.recentOnly,
-                                 folders: library.browsing ? folders : [], directory: directory)
-        return ScratchSidebar(state: state, perform: handle) {
+                                 count: library.browsing ? entries.count : visible.count, directory: library.creationDirectory ?? "")
+        return ScratchSidebar(state: state, perform: handle, fallback: {
             failed = true
             scratch = false
-        }
+        }, move: move)
         .task(id: Request(query: "", generation: generation, urls: entries.map { $0.current ?? $0.audio })) {
             let updated = await Self.loadPreviews(entries)
             if !Task.isCancelled { previews = updated }
@@ -229,7 +224,8 @@ struct LibrarySidebar: View {
             library.query = value
         case .newNote: newNote()
         case .newFolder: newFolder()
-        case .folder: browse(value)
+        case .folder: library.toggleFolder(value)
+        case .move: break // Handled by the two-argument bridge callback.
         case .enter: enter(value)
         case .select: select(value)
         case .menu:
@@ -243,7 +239,33 @@ struct LibrarySidebar: View {
         }
     }
 
-    @ViewBuilder private func nativePanel(_ visible: [Entry]) -> some View {
+    private func nativeNote(_ entry: Entry) -> some View {
+        let pinned = library.pinned.contains(entry.id)
+        return LibraryRow(entry: entry, ink: ink, selected: selected == entry.id,
+                   active: selected == entry.id ? active : (entry.id == pausedID ? ui("已暂停 · 可继续录音", "Paused · Resume recording") : nil),
+                   locked: locked, pinned: pinned, generation: generation,
+                   focused: listFocused && (cursor ?? selected) == entry.id) { id in
+            cursor = id
+            listFocused = true
+            select(id)
+        }
+        .contextMenu {
+            if !locked {
+                Button(pinned ? ui("取消置顶", "Unpin") : ui("置顶", "Pin"), systemImage: pinned ? "pin.slash" : "pin") {
+                    library.toggle(entry.id)
+                }
+                if entry.current != nil {
+                    Button(ui("复制文件路径", "Copy file path"), systemImage: "doc.on.doc") { copyPath(entry) }
+                }
+                Divider()
+                Button(ui("移到废纸篓…", "Move to Trash…"), systemImage: "trash", role: .destructive) {
+                    trash(entry)
+                }.disabled(!canTrash(entry))
+            }
+        }
+    }
+
+    @ViewBuilder private func nativePanel(_ visible: [LibraryItem]) -> some View {
         HStack(spacing: 6) {
             Button { library.recentOnly.toggle() } label: {
                 HStack(spacing: 4) {
@@ -251,7 +273,7 @@ struct LibrarySidebar: View {
                     Image(systemName: "arrow.up.arrow.down").font(.system(size: 10))
                 }.fixedSize()
             }.buttonStyle(.plain).disabled(locked).help(library.recentOnly ? ui("切换到笔记", "Show notes") : ui("切换到最近打开", "Show recent notes"))
-            Text("\(visible.count)").monospacedDigit().font(.system(size: 12, weight: .medium))
+            Text("\(library.browsing ? entries.count : visible.count)").monospacedDigit().font(.system(size: 12, weight: .medium))
                     .foregroundStyle(ink.secondary).padding(.horizontal, 5).padding(.vertical, 2)
                     .background(ink.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 4))
             Spacer(minLength: 0)
@@ -269,6 +291,9 @@ struct LibrarySidebar: View {
             .disabled(locked).opacity(locked ? 0.4 : 1)
         }
         .padding(.leading, 16).padding(.trailing, 10).frame(height: 40)
+        .background(ink.text.opacity(dropTarget == "" ? 0.09 : 0))
+        .dropDestination(for: String.self) { values, _ in drop(values, into: "") }
+            isTargeted: { dropTarget = $0 ? "" : nil }
         if library.showing {
             HStack(spacing: 4) {
                 QueryField(hint: ui("搜索日期、标题或正文", "Search dates, titles or text"), value: $library.query, focus: library.focus,
@@ -281,23 +306,10 @@ struct LibrarySidebar: View {
             .background(ink.text.opacity(0.055), in: RoundedRectangle(cornerRadius: 6))
             .padding(.horizontal, 10).padding(.bottom, 9)
         }
-        if !directory.isEmpty {
-            Button(directory, systemImage: "arrow.left") { browse("") }
-                .lineLimit(1).truncationMode(.head).font(.caption).foregroundStyle(ink.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 6)
-                .buttonStyle(.plain).disabled(locked)
-        }
         ink.rule
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 2) {
-                    if library.browsing {
-                        ForEach(folders, id: \.self) { name in
-                            Button(name, systemImage: "folder") { browse(name) }
-                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 6)
-                                .lineLimit(1).buttonStyle(.plain).disabled(locked)
-                        }
-                    }
                     if visible.isEmpty && library.query.isEmpty && library.recentOnly {
                         Text(ui("还没有打开过笔记", "No recent notes")).foregroundStyle(ink.secondary).padding(.top, 24)
                     }
@@ -305,31 +317,34 @@ struct LibrarySidebar: View {
                         Text(library.searching ? ui("正在搜索…", "Searching…") : ui("没有匹配的笔记", "No matching notes"))
                             .font(.callout).foregroundStyle(ink.secondary).padding(.top, 24)
                     }
-                    ForEach(visible) { entry in
-                        let pinned = library.pinned.contains(entry.id)
-                        LibraryRow(entry: entry, ink: ink, selected: selected == entry.id,
-                                   active: selected == entry.id ? active : (entry.id == pausedID ? ui("已暂停 · 可继续录音", "Paused · Resume recording") : nil),
-                                   locked: locked, pinned: pinned, generation: generation,
-                                   focused: listFocused && (cursor ?? selected) == entry.id) { id in
-                            cursor = id
-                            listFocused = true
-                            select(id)
-                        }
-                        .contextMenu {
-                            if !locked {
-                                Button(pinned ? ui("取消置顶", "Unpin") : ui("置顶", "Pin"), systemImage: pinned ? "pin.slash" : "pin") {
-                                    library.toggle(entry.id)
+                    ForEach(visible) { item in
+                        Group {
+                            if let entry = item.entry {
+                                if library.browsing && canTrash(entry) {
+                                    nativeNote(entry).draggable(dragPrefix + entry.id)
+                                } else {
+                                    nativeNote(entry)
                                 }
-                                if entry.current != nil {
-                                    Button(ui("复制文件路径", "Copy file path"), systemImage: "doc.on.doc") { copyPath(entry) }
+                            } else {
+                                Button {
+                                    library.toggleFolder(item.id)
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: item.expanded == true ? "chevron.down" : "chevron.right")
+                                            .font(.caption).frame(width: 14)
+                                        Text((item.id as NSString).lastPathComponent).lineLimit(1)
+                                        Spacer(minLength: 0)
+                                    }.padding(7).contentShape(Rectangle())
                                 }
-                                Divider()
-                                Button(ui("移到废纸篓…", "Move to Trash…"), systemImage: "trash", role: .destructive) {
-                                    trash(entry)
-                                }.disabled(!canTrash(entry))
+                                .foregroundStyle(ink.secondary).buttonStyle(.plain).disabled(locked)
+                                .background(ink.text.opacity(dropTarget == item.id ? 0.12 : library.creationDirectory == item.id ? 0.05 : 0),
+                                            in: RoundedRectangle(cornerRadius: 6))
+                                .dropDestination(for: String.self) { values, _ in drop(values, into: item.id) }
+                                    isTargeted: { dropTarget = $0 ? item.id : nil }
                             }
                         }
-                        .id(entry.id)
+                        .padding(.leading, CGFloat(min(item.depth, 7) * 12))
+                        .id(item.id)
                     }
                 }
                 .padding(6).slimScrollContent()
