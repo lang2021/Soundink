@@ -49,6 +49,7 @@ final class ReplayTests: XCTestCase {
         XCTAssertEqual(lastSpeech, history.last)
         let final = try XCTUnwrap(history.last)
         XCTAssertTrue(final.lowercased().contains("hello, how are you"))
+        XCTAssertTrue(final.contains("你在"))
         XCTAssertTrue(final.contains("今天") && final.contains("工作"))
         for text in history {
             XCTAssertFalse(text.contains("点赞") || text.contains("订阅") || text.contains("明镜"))
