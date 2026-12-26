@@ -275,7 +275,6 @@ struct LibrarySidebar: View {
                 }
                 .padding(6)
             }
-            .scrollIndicators(.hidden)
             .focusable(!locked).focused($listFocused).focusEffectDisabled()
             .onKeyPress(.upArrow) { navigate(-1); return .handled }
             .onKeyPress(.downArrow) { navigate(1); return .handled }
@@ -364,7 +363,7 @@ struct SidebarSplit: View {
 
     var body: some View {
         Rectangle().fill(hover ? ink.secondary.opacity(0.55) : ink.line)
-            .frame(width: 1).frame(width: 8)
+            .frame(width: 1).frame(width: 8, alignment: .leading)
             .contentShape(Rectangle())
             .onHover { inside in
                 guard inside != hover else { return }

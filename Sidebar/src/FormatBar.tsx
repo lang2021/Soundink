@@ -24,7 +24,7 @@ export function FormatBar({ active, send }: { active: string[]; send: (action: o
     <Select className="h-7 py-0" aria-label={name} value={value} onChange={e => set(Number(e.target.value))}>
       {[1, 2, 3, 4, 5].map(n => <option value={n} key={n}>{n} {name}</option>)}
     </Select>;
-  return <div className="format-bar" role="toolbar" aria-label="Markdown 格式">
+  return <div className="format-bar overflow-x-auto scrollbar-none" role="toolbar" aria-label="Markdown 格式">
     {table ? <>
       {dimension("行", rows, setRows)}
       {dimension("列", cols, setCols)}

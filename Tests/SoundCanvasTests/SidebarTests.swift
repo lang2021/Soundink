@@ -5,8 +5,8 @@ import XCTest
 
 @MainActor
 final class SidebarTests: XCTestCase {
-    private func sample(locked: Bool = false, showing: Bool = true, paused: Bool = false) -> SidebarState {
-        let rows = (1...3).map { i in
+    private func sample(locked: Bool = false, showing: Bool = true, paused: Bool = false, count: Int = 3) -> SidebarState {
+        let rows = (1...count).map { i in
             SidebarState.Row(id: "id-\(i)", title: "第\(i)篇 <b>标题</b>",
                              detail: "测试正文", time: "12月26日 18:32", pinned: i == 1)
         }
@@ -32,6 +32,39 @@ final class SidebarTests: XCTestCase {
             if let web = webView(in: child) { return web }
         }
         return nil
+    }
+
+    func testScrollableNotesKeepHeaderFixed() async throws {
+        _ = NSApplication.shared
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
+        let sidebar = ScratchSidebar(resource: URL(fileURLWithPath: path), state: sample(count: 100),
+                                     perform: { _, _ in }, fallback: { XCTFail("WebKit fallback") })
+        let host = NSHostingView(rootView: sidebar)
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 194, height: 440),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let web = try XCTUnwrap(webView(in: host))
+        for _ in 0..<100 {
+            if try await web.evaluateJavaScript("document.querySelectorAll('[data-entry]').length") as? Int == 100 { break }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        let result = try await web.evaluateJavaScript("""
+            (() => {
+                const list = document.querySelector('.entries'), field = document.querySelector('input');
+                const top = field.getBoundingClientRect().top;
+                const style = getComputedStyle(list);
+                if (style.overflowY !== 'auto' || style.scrollbarWidth === 'none') return 'hidden';
+                if (getComputedStyle(document.documentElement).colorScheme !== 'dark') return 'theme';
+                list.scrollTop = list.scrollHeight;
+                if (!list.scrollTop || list.scrollWidth > list.clientWidth) return 'overflow';
+                if (field.getBoundingClientRect().top !== top) return 'header';
+                if (list.lastElementChild.getBoundingClientRect().bottom > list.getBoundingClientRect().bottom + 1) return 'last';
+                return 'ok';
+            })()
+            """)
+        XCTAssertEqual(result as? String, "ok")
     }
 
     func testBundledComponentsAndComposition() async throws {

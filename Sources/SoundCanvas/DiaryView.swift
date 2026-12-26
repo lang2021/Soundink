@@ -117,8 +117,9 @@ struct DiaryView: View {
             }
             .overlay(alignment: .leading) {
                 if !hidden {
+                    // Keep the resize handle on the editor side of the scrollbar.
                     SidebarSplit(ink: ink, width: width, limit: limit, storedWidth: $storedWidth)
-                        .offset(x: width - 4)
+                        .offset(x: width)
                 }
             }
         }
@@ -251,9 +252,8 @@ struct DiaryView: View {
 
     @ViewBuilder private var content: some View {
         if active {
-            SubtitleView(captions: recorder.captions, placeholder: placeholder)
-                .frame(maxWidth: reading.style.maxWidth)
-                .padding(.horizontal, 32).padding(.top, 24)
+            SubtitleView(captions: recorder.captions, placeholder: placeholder, maxWidth: reading.style.maxWidth)
+                .padding(.top, 24)
         } else if recorder.state == .requesting {
             Color.clear
         } else if let entry = recorder.selected {
@@ -268,8 +268,6 @@ struct DiaryView: View {
                         (find.textView as? ManuscriptTextView)?.requestFocus()
                         focusBody = nil
                     }
-                    .frame(maxWidth: reading.style.maxWidth)
-                    .padding(.horizontal, 32)
             } else {
                 Label(entry.status == "audio" ? "录音已保存，等待转录" : "无法打开稿件",
                       systemImage: "waveform").foregroundStyle(ink.secondary)
