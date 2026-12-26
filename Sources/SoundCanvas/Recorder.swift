@@ -94,7 +94,7 @@ final class Recorder: ObservableObject {
         Task {
             do {
                 guard let model = try await loading?.value, capture === session else { return }
-                attach(model)
+                try attach(model)
                 sample()
             } catch {
                 guard capture === session else { return }
@@ -104,8 +104,8 @@ final class Recorder: ObservableObject {
         }
     }
 
-    private func attach(_ model: WhisperModel) {
-        live = LiveTranscriber(model: model, update: { [weak self] text in
+    private func attach(_ model: WhisperModel) throws {
+        live = try LiveTranscriber(model: model, update: { [weak self] text in
             self?.transcript = text
         }, failure: { [weak self] error in
             self?.message = error.localizedDescription
@@ -139,6 +139,7 @@ final class Recorder: ObservableObject {
             engine.pause()
             state = .paused
             sample()
+            live?.pause()
         } else if state == .paused {
             do {
                 try engine.start()

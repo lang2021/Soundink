@@ -128,7 +128,7 @@ struct DiaryView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         if recorder.state == .recording || recorder.state == .paused || recorder.state == .transcribing {
-                            Text(recorder.transcript.isEmpty ? "等待语音…" : recorder.transcript)
+                            Text(recorder.transcript.isEmpty ? (recorder.state == .paused ? "已暂停" : "等待语音…") : recorder.transcript)
                                 .font(.body).lineSpacing(7).textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Color.clear.frame(height: 1).id("end")
@@ -161,7 +161,7 @@ struct DiaryView: View {
         switch recorder.state {
         case .idle: return "本地转录"
         case .requesting: return "等待麦克风权限"
-        case .recording: return "实时转录中"
+        case .recording: return recorder.transcript.isEmpty ? "正在听" : "实时转录中"
         case .paused: return "已暂停"
         case .transcribing: return "正在整理原稿…"
         case .correcting: return "正在校对…"
