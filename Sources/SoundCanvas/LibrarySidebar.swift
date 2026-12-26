@@ -127,9 +127,10 @@ struct LibrarySidebar: View {
                 }
                 .help("在访达中打开日记文件夹")
                 Spacer(minLength: 0)
-                ToolButton("设置", "gearshape", action: settings).disabled(locked)
+                ToolButton("设置", "gearshape", action: settings)
             }
             .buttonStyle(.plain).foregroundStyle(ink.secondary)
+            .disabled(locked).opacity(locked ? 0.4 : 1)
             .padding(.leading, 16).padding(.trailing, 10).frame(height: 43)
         }
         .foregroundStyle(ink.text)
@@ -208,8 +209,8 @@ struct LibrarySidebar: View {
             Spacer()
             ToolButton("搜索全部日记 ⇧⌘F", "magnifyingglass") {
                 if library.showing { library.close() } else { library.open() }
-            }.disabled(locked)
-            ToolButton("新建录音", "plus", action: start).disabled(locked)
+            }.disabled(locked).opacity(locked ? 0.4 : 1)
+            ToolButton("新建录音", "plus", action: start).disabled(locked).opacity(locked ? 0.4 : 1)
         }
         .padding(.leading, 16).padding(.trailing, 10).frame(height: 40)
         if library.showing {
@@ -326,6 +327,7 @@ private struct LibraryRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).focusable(false)
+        .disabled(locked).opacity(locked && active == nil ? 0.42 : 1)
         .allowsHitTesting(!locked).accessibilityAddTraits(selected ? .isSelected : [])
         .onHover { hovered = $0 }
         .task(id: "\(generation):\(entry.current?.path ?? "")") {

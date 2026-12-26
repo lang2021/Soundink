@@ -182,6 +182,24 @@ final class ReadingTests: XCTestCase {
         host.rootView = view("two", active: true, status: .failed)
         host.layoutSubtreeIfNeeded()
         try await waitFor("保存失败，草稿已保留")
+
+        host.rootView = view("audio", active: false, status: .unavailable)
+        host.layoutSubtreeIfNeeded()
+        try await waitFor("稿件尚未生成")
+        let disabled = try await web.evaluateJavaScript("""
+            document.querySelectorAll('button').forEach(b => b.click());
+            window.webkit.messageHandlers.documentTools.postMessage({action:'export', entry:'audio'});
+            document.querySelectorAll('button:disabled').length === 4 &&
+            document.querySelector('[data-action=export]').getBoundingClientRect().right === 144
+            """)
+        XCTAssertEqual(disabled as? Bool, true)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(actions, [.pin, .find, .source, .export])
+        host.rootView = view("audio", active: false, status: .saved)
+        host.layoutSubtreeIfNeeded()
+        try await waitFor("所有更改已保存")
+        let enabled = try await web.evaluateJavaScript("document.querySelectorAll('button:enabled').length")
+        XCTAssertEqual(enabled as? Int, 4)
     }
 
     func testSettingsNavigationAndEngineSelection() async throws {

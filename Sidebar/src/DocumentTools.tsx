@@ -6,10 +6,11 @@ import { cn } from "./lib/utils";
 // Scratch Editor.tsx title bar. The native editor owns the document and its save state.
 export type DocumentState = {
   entry: string; dark: boolean; pinned: boolean; source: boolean; finding: boolean;
-  status: "saved" | "dirty" | "external" | "failed";
+  status: "saved" | "dirty" | "external" | "failed" | "unavailable";
 };
 
 const statuses = {
+  unavailable: ["稿件尚未生成", <span className="size-3.5 rounded-full border border-text-muted"/>],
   saved: ["所有更改已保存", <CircleCheckIcon className="size-4.5 mt-px stroke-[1.5] text-text-muted/40"/>],
   dirty: ["尚未保存，离开正文时自动保存", <span className="size-2 rounded-full bg-text-muted"/>],
   external: ["磁盘上的稿件已更新", <RefreshCwIcon className="size-4 stroke-[1.6] text-amber-600"/>],
@@ -20,7 +21,7 @@ export function DocumentTools({ state, post }: { state: DocumentState; post: (ev
   useLayoutEffect(() => { document.documentElement.classList.toggle("dark", state.dark); }, [state.dark]);
   const [label, icon] = statuses[state.status];
   const button = (action: string, name: string, child: ReactNode, pressed?: boolean) =>
-    <IconButton tabIndex={0} aria-label={name} aria-pressed={pressed} data-action={action}
+    <IconButton disabled={state.status === "unavailable"} tabIndex={0} className="disabled:opacity-100" aria-label={name} aria-pressed={pressed} data-action={action}
                 onClick={() => post({ action, entry: state.entry })}>
       <span title={name} className="flex size-full items-center justify-center">{child}</span>
     </IconButton>;
