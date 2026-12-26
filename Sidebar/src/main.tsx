@@ -13,6 +13,7 @@ type State = {
   rows: Row[];
   selected?: string;
   active?: string;
+  recent: boolean;
   dark: boolean;
   locked: boolean;
   pausedID?: string;
@@ -23,7 +24,7 @@ type State = {
   listFocus: number;
   epoch: number;
 };
-type Action = "start" | "search" | "query" | "escape" | "select" | "enter" | "menu";
+type Action = "mode" | "start" | "search" | "query" | "escape" | "select" | "enter" | "menu";
 
 declare global {
   interface Window {
@@ -104,12 +105,19 @@ function Sidebar({ state }: { state: State }) {
     <TooltipProvider>
       <main className="flex h-full flex-col" onKeyDown={navigate} onContextMenu={e => e.preventDefault()}>
         <header className="flex h-10 shrink-0 items-center gap-1.5 pl-4 pr-2.5">
-          <h1 className="text-base font-semibold">日记</h1>
-          <span className="rounded bg-bg-muted px-1.5 text-2xs font-medium text-text-muted tabular-nums">
+          <button type="button" className="flex shrink-0 items-center gap-1 rounded-md text-[15px] font-semibold hover:text-text-muted"
+                  aria-label={state.recent ? "切换到笔记" : "切换到最近打开"} title={state.recent ? "切换到笔记" : "切换到最近打开"}
+                  disabled={state.locked} onClick={() => send("mode")}>
+            {state.recent ? "最近打开" : "笔记"}
+            <svg className="size-3.5 text-text-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="m5 6 3-3 3 3M5 10l3 3 3-3"/>
+            </svg>
+          </button>
+          {!state.recent && <span className="rounded bg-bg-muted px-1.5 text-2xs font-medium text-text-muted tabular-nums">
             {state.rows.length}
-          </span>
+          </span>}
           <div className="grow"/>
-          <ToolbarButton title={"搜索全部日记 " + shortcut(shift, mod, "F")} isActive={state.showing}
+          <ToolbarButton title={"搜索全部笔记 " + shortcut(shift, mod, "F")} isActive={state.showing}
                          disabled={state.locked} tabIndex={0} onClick={() => send("search")}>
             <SearchIcon className="size-4.5 stroke-[1.65]"/>
           </ToolbarButton>
@@ -129,10 +137,12 @@ function Sidebar({ state }: { state: State }) {
                         onClick={() => send("escape")} tabIndex={0}><XIcon className="size-3.5"/></IconButton>
           </div>
         )}
-        <div ref={list} aria-label="日记列表" tabIndex={state.locked ? -1 : 0} aria-disabled={state.locked}
+        <div ref={list} aria-label="笔记列表" tabIndex={state.locked ? -1 : 0} aria-disabled={state.locked}
              className="entries min-h-0 flex-1 space-y-0.5 overflow-x-hidden overflow-y-auto border-t border-border p-1.5 outline-none">
+          {!state.rows.length && !state.query && state.recent &&
+            <p className="mt-6 text-center text-xs text-text-muted">还没有打开过笔记</p>}
           {!state.rows.length && state.query && <p className="mt-6 text-center text-xs text-text-muted">
-            {state.searching ? "正在搜索…" : "没有匹配的日记"}
+            {state.searching ? "正在搜索…" : "没有匹配的笔记"}
           </p>}
           {state.rows.map((row, i) => {
             const selected = state.selected === row.id;

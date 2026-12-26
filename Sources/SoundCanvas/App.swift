@@ -36,12 +36,26 @@ struct SoundCanvas: App {
                 Button("设置…") { recorder.actions.send(.settings) }
                     .keyboardShortcut(",").disabled(!recorder.canBrowse)
             }
-            CommandMenu("日记") {
-                Button("搜索全部日记") { recorder.actions.send(.library) }
+            CommandMenu("笔记") {
+                Button("新建录音") { recorder.actions.send(.newRecording) }
+                    .keyboardShortcut("n").disabled(recorder.state != .idle)
+                Button("切换最近打开") { recorder.actions.send(.recent) }
+                    .keyboardShortcut("o", modifiers: [.command, .shift]).disabled(!recorder.canBrowse)
+                Button("快捷键") { recorder.actions.send(.shortcuts) }
+                    .keyboardShortcut("/").disabled(!recorder.canBrowse)
+                Button("放大界面") { recorder.actions.send(.zoom(5)) }.keyboardShortcut("=")
+                Button("缩小界面") { recorder.actions.send(.zoom(-5)) }.keyboardShortcut("-")
+                Button("还原缩放") { recorder.actions.send(.zoom(0)) }.keyboardShortcut("0")
+                Divider()
+                Button("搜索全部笔记") { recorder.actions.send(.library) }
                     .keyboardShortcut("f", modifiers: [.command, .shift])
                     .disabled(!recorder.canBrowse)
                 Group {
-                    Button("保存日记") { recorder.actions.send(.save) }
+                    Button("重新载入") { recorder.actions.send(.reload) }.keyboardShortcut("r")
+                    Button("粗体") { recorder.actions.send(.format(.bold)) }.keyboardShortcut("b")
+                    Button("斜体") { recorder.actions.send(.format(.italic)) }.keyboardShortcut("i")
+                    Button("插入链接") { recorder.actions.send(.format(.link)) }.keyboardShortcut("k")
+                    Button("保存笔记") { recorder.actions.send(.save) }
                         .keyboardShortcut("s")
                     Divider()
                     Button("篇内查找") { recorder.actions.send(.find) }

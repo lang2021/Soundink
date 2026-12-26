@@ -1,0 +1,179 @@
+import { useState } from "react";
+import { FolderIcon, FoldersIcon, XIcon } from "../components/icons";
+import { Button, Input } from "../components/ui";
+import { type Props, divider, chevron } from "./shared";
+
+function nameTokens(counter: number) {
+  const d = new Date();
+  const fmt = (n: number) => String(n).padStart(2, "0");
+  const year = String(d.getFullYear()),
+    month = fmt(d.getMonth() + 1),
+    day = fmt(d.getDate());
+  const suffix = [11, 12, 13].includes(+day) ? "th" : ["th", "st", "nd", "rd"][+day % 10] || "th";
+  return {
+    timestamp: String(Math.floor(d.getTime() / 1000)),
+    date: [year, month, day].join("-"),
+    time: [d.getHours(), d.getMinutes(), d.getSeconds()].map(fmt).join("-"),
+    year,
+    month,
+    day,
+    monthName: d.toLocaleString("en-US", { month: "long" }),
+    monthShort: d.toLocaleString("en-US", { month: "short" }),
+    weekday: d.toLocaleString("en-US", { weekday: "long" }),
+    weekdayShort: d.toLocaleString("en-US", { weekday: "short" }),
+    dayOrdinal: +day + suffix,
+    counter: String(counter),
+  };
+}
+
+export function FolderSettings({ state, post }: Props) {
+  const [template, setTemplate] = useState(state.template);
+  const [pattern, setPattern] = useState("");
+  const tokens = nameTokens(state.counter);
+  const preview = Object.entries(tokens).reduce(
+    (v, [tag, val]) => v.replaceAll("{" + tag + "}", val),
+    template.trim(),
+  );
+  const name = pattern.trim();
+  const invalid = /[/\\]/.test(name)
+    ? "只需填写文件夹名，不要包含路径。"
+    : state.ignored.includes(name)
+      ? "已在忽略列表中。"
+      : "";
+  function add() {
+    if (!name || invalid || !state.canSwitch) return;
+    post({ action: "addIgnore", value: name });
+    setPattern("");
+  }
+  return (
+    <>
+      <section>
+        <h2>文件夹位置</h2>
+        <p className="hint">录音和 Markdown 笔记保存在此处。更换文件夹不会移动原有文件。</p>
+        <div className="flex items-center gap-2.5 rounded-[10px] border border-border p-2.5 mb-2.5">
+          <div className="rounded-md bg-bg-muted p-2">
+            <FolderIcon className="size-4.5 stroke-[1.5] text-text-muted" />
+          </div>
+          <p className="min-w-0 truncate select-text text-text-muted" title={state.folder}>
+            {state.folder}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          <Button
+            variant="outline"
+            className="gap-1.5"
+            disabled={!state.canSwitch}
+            onClick={() => post({ action: "chooseFolder" })}
+          >
+            <FoldersIcon className="size-4.5 stroke-[1.5]" />
+            更换文件夹
+          </Button>
+          <Button variant="ghost" className="text-text" onClick={() => post({ action: "folder" })}>
+            打开文件夹
+          </Button>
+          <Button variant="ghost" disabled={!state.canSwitch} onClick={() => post({ action: "defaultFolder" })}>
+            恢复默认位置
+          </Button>
+        </div>
+        {!state.canSwitch && (
+          <p className="mt-2 text-text-muted">录音未结束或使用指定目录时，暂时不能切换文件夹。</p>
+        )}
+      </section>
+      {divider}
+      <section>
+        <h2>默认笔记名称</h2>
+        <p className="hint">为新录音设置标题。留空时，使用转录的第一句话。</p>
+        <Input
+          id="template"
+          aria-label="默认笔记名称"
+          placeholder="例如  复盘 {date} · {counter}"
+          value={template}
+          maxLength={120}
+          onChange={(e) => {
+            setTemplate(e.target.value);
+            post({ action: "template", value: e.target.value });
+          }}
+        />
+        <p className="my-2 rounded-md bg-bg-muted p-2 font-mono text-2xs text-text-muted break-all">
+          预览　{preview || "使用转录首句"}
+        </p>
+        <details>
+          <summary>{chevron}插入日期、时间或序号</summary>
+          <div className="mt-3 grid grid-cols-2 gap-1">
+            {Object.entries(tokens).map(([tag, value]) => (
+              <Button
+                key={tag}
+                variant="ghost"
+                className="justify-between font-mono text-xs"
+                onClick={() => {
+                  const next = template + "{" + tag + "}";
+                  if (next.length <= 120) {
+                    setTemplate(next);
+                    post({ action: "template", value: next });
+                  }
+                }}
+              >
+                {"{" + tag + "}"}
+                <span>{value}</span>
+              </Button>
+            ))}
+          </div>
+        </details>
+      </section>
+      {divider}
+      <section>
+        <h2>忽略文件夹</h2>
+        <p className="hint">同名文件夹中的笔记不会出现在列表和搜索中。磁盘上的文件保持原样。</p>
+        <div className="flex flex-wrap gap-1.5">
+          {state.ignored.map((folder) => (
+            <span
+              key={folder}
+              className="inline-flex max-w-full items-center gap-1 rounded-md bg-bg-muted pl-2 pr-1 py-0.75 text-2xs font-mono"
+            >
+              <span className="truncate">{folder}</span>
+              <button
+                className="rounded p-0.5 text-text-muted hover:text-text"
+                aria-label={"移除 " + folder}
+                disabled={!state.canSwitch}
+                onClick={() => post({ action: "removeIgnore", value: folder })}
+              >
+                <XIcon className="size-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+        <div className="mt-3 flex gap-2">
+          <Input
+            value={pattern}
+            maxLength={255}
+            placeholder="添加文件夹名称…"
+            aria-label="忽略文件夹名称"
+            disabled={!state.canSwitch}
+            onChange={(e) => setPattern(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) add();
+            }}
+          />
+          <Button
+            variant="outline"
+            className="h-10"
+            disabled={!name || !!invalid || !state.canSwitch}
+            onClick={add}
+          >
+            添加
+          </Button>
+        </div>
+        {invalid && <p className="mt-2 text-text-muted">{invalid}</p>}
+        <Button
+          size="sm"
+          className="mt-2"
+          disabled={!state.canSwitch}
+          variant="ghost"
+          onClick={() => post({ action: "resetIgnored" })}
+        >
+          恢复默认列表
+        </Button>
+      </section>
+    </>
+  );
+}

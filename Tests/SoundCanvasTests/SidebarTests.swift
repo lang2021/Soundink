@@ -110,6 +110,9 @@ final class SidebarTests: XCTestCase {
         _ = try await web.evaluateJavaScript("document.querySelector('[data-entry=\"1\"] [role=button]').click()")
         for _ in 0..<30 where events.count < 4 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(events.last, "selectid-2")
+        _ = try await web.evaluateJavaScript("document.querySelector('[aria-label=切换到最近打开]').click()")
+        for _ in 0..<30 where events.count < 5 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(events.last, "mode")
         web.navigationDelegate?.webViewWebContentProcessDidTerminate?(web)
         XCTAssertTrue(failed)
     }

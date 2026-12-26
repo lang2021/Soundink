@@ -401,4 +401,58 @@ final class JournalToolsTests: XCTestCase {
         XCTAssertEqual(find.ranges.count, 3)
         XCTAssertEqual(text.string, try fresh.read(raw: true))
     }
+
+    @MainActor
+    func testRecentOrderPersistsAndStaysWithinFolder() throws {
+        let a = try fixture("A", "甲")
+        let b = try fixture("B", "乙")
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let search = LibrarySearch(defaults: defaults, root: root)
+        search.toggle(a.id)
+        for entry in [b,a,b] { search.opened(entry.id) }
+        let reopened = LibrarySearch(defaults: defaults, root: root)
+        XCTAssertEqual(reopened.visible([a,b]).map(\.id), ["A","B"])
+        reopened.recentOnly = true
+        XCTAssertEqual(reopened.visible([a,b]).map(\.id), ["B","A"])
+        XCTAssertEqual(reopened.visible([a]).map(\.id), ["A"])
+        reopened.useFolder(root.appending(path: "elsewhere"))
+        XCTAssertTrue(reopened.recentIDs.isEmpty)
+        XCTAssertTrue(reopened.pinned.isEmpty)
+        reopened.useFolder(root)
+        XCTAssertEqual(reopened.recentIDs, ["B","A"])
+    }
+
+    func testScanMarkdownAndIgnoreFoldersWithoutDuplicatingRecording() throws {
+        let entry = try fixture("A", "甲")
+        let dir = root.appending(path: "projects")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let plain = dir.appending(path: "笔记.md")
+        try Data("之前".utf8).write(to: plain)
+        try FileManager.default.createSymbolicLink(at: dir.appending(path:"link"), withDestinationURL: root)
+        let items = try Entry.list(in: root, ignoring: [])
+        XCTAssertEqual(Set(items.map(\.id)), ["A","projects/笔记.md"])
+        let md = try XCTUnwrap(items.first { $0.status == "markdown" })
+        let doc = try md.document()
+        let yaml = "---\ntags: [A]\n---\n\n这是一篇笔记。"
+        let page = JournalPage(markdown: yaml, started: md.started, standalone: true)
+        XCTAssertEqual(page.markdown(for: page.text + "修改"), yaml + "修改")
+        try md.revise("之后", basedOn: doc.base, expected: doc.text)
+        XCTAssertEqual(try String(contentsOf: plain, encoding: .utf8), "之后")
+        XCTAssertThrowsError(try md.revise("迟到的修改", basedOn: doc.base, expected: doc.text))
+        let open = try Entry.list(in: root)
+        XCTAssertEqual(open.count, 2)
+        let versions = try XCTUnwrap(open.first { $0.status == "markdown" }).revisions()
+        XCTAssertEqual(try versions.map { try $0.read() }, ["之前","之后"])
+        XCTAssertEqual(try Entry.list(in: root, ignoring: ["projects"]).map(\.id), [entry.id])
+        XCTAssertEqual(try String(contentsOf: plain, encoding: .utf8), "之后")
+    }
+
+    func testTemplateSupportsScratchTags() {
+        let date = Date(timeIntervalSince1970: 1700000000)
+        let name = NoteFolder.name("{timestamp}-{counter}-{date}-{time}-{year}-{month}-{day}-{monthName}-{monthShort}-{weekday}-{weekdayShort}-{dayOrdinal}", at: date, counter: 4)
+        XCTAssertTrue(name.hasPrefix("1700000000-4-2023-11-"))
+        XCTAssertFalse(name.contains("{"))
+    }
 }

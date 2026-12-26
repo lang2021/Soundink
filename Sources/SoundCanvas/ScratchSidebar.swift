@@ -21,10 +21,11 @@ struct SidebarState: Encodable, Equatable {
     let searching: Bool
     let focus: Int
     let listFocus: Int
+    var recent = false
     var pausedID: String?
     var epoch = 0
 
-    enum Action: String { case start, search, query, escape, select, enter, menu }
+    enum Action: String { case mode, start, search, query, escape, select, enter, menu }
 
     func validate(_ body: [String: Any]) -> (Action, String)? {
         guard !locked, let raw = body["action"] as? String, let action = Action(rawValue: raw),
@@ -36,7 +37,7 @@ struct SidebarState: Encodable, Equatable {
             guard showing else { return nil }
         case .start:
             guard pausedID == nil, value.isEmpty else { return nil }
-        case .search, .escape:
+        case .mode, .search, .escape:
             guard value.isEmpty else { return nil }
         }
         return (action, value)
@@ -52,7 +53,7 @@ struct ScratchSidebar: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> WKWebView {
-        context.coordinator.makeView(resource: resource, name: "sidebar", label: "Scratch 日记侧栏")
+        context.coordinator.makeView(resource: resource, name: "sidebar", label: "笔记侧栏")
     }
 
     func updateNSView(_ web: WKWebView, context: Context) {
@@ -77,7 +78,7 @@ struct ScratchSidebar: NSViewRepresentable {
             state.epoch = last?.epoch ?? 0
             guard state != last else { return }
             // Ignore queued actions from a previous recording, query session or selection.
-            if last?.locked != state.locked || last?.showing != state.showing || last?.selected != state.selected {
+            if last?.recent != state.recent || last?.locked != state.locked || last?.showing != state.showing || last?.selected != state.selected {
                 state.epoch += 1
             }
             let requestFocus = (state.showing && state.focus != last?.focus)

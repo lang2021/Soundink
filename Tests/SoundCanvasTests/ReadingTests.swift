@@ -284,6 +284,19 @@ final class ReadingTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         let web = try XCTUnwrap(webView(in: host))
         for _ in 0..<100 {
+            if try await web.evaluateJavaScript("!!document.querySelector('#template')") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        let folder = try await web.evaluateJavaScript("""
+            document.querySelectorAll('nav button').length===5 &&
+            document.body.textContent.includes('忽略文件夹') &&
+            document.body.textContent.includes('默认笔记名称') &&
+            !document.body.textContent.includes('日记文件夹') &&
+            !document.body.textContent.includes('版本控制')
+            """)
+        XCTAssertEqual(folder as? Bool, true)
+        _ = try await web.evaluateJavaScript("document.querySelectorAll('nav button')[1].click()")
+        for _ in 0..<60 {
             if try await web.evaluateJavaScript("!!document.querySelector('#engine')") as? Bool == true { break }
             try await Task.sleep(for: .milliseconds(40))
         }
@@ -304,7 +317,8 @@ final class ReadingTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         let appearance = try await web.evaluateJavaScript("""
-            document.querySelector('#theme') !== null &&
+            document.querySelectorAll('#theme button').length === 3 &&
+            ['family','chinese','weight','lineHeight','direction','width','zoom'].every(id=>document.getElementById(id)) &&
             document.querySelector('#waveform').value === '柱状波形' &&
             document.querySelectorAll('input[type=checkbox]').length === 1 &&
             document.documentElement.classList.contains('dark') &&
@@ -333,5 +347,27 @@ final class ReadingTests: XCTestCase {
             """)
         for _ in 0..<30 where actions.count < 6 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(actions, [.engine(.english), .waveform(.trace), .size(18), .letterSpacing(1), .letterSpacing(2.5), .back])
+    }
+
+    func testAppearancePersistenceAndReset() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let prefs = ReadingPreferences(defaults: defaults)
+        for (key,value) in [("family","serif"),("weight","800"),("lineHeight","2.2"),("width","custom"),
+                            ("customWidth","800"),("zoom","115"),("direction","rtl")] {
+            prefs.change(key, value: value)
+        }
+        prefs.change("zoom", value: "500")
+        prefs.color(mode: "dark", key: "bg", hex: "#112233")
+        prefs.color(mode: "light", key: "bg", hex: "broken")
+        let fresh = ReadingPreferences(defaults: defaults)
+        XCTAssertEqual(fresh.style, ReadingStyle(family: .serif, weight: 800, lineHeight: 2.2, direction: .rtl,
+                                                 width: .custom, customWidth: 800, zoom: 115))
+        XCTAssertEqual(fresh.colors, ["dark:bg": "#112233"])
+        fresh.change("reset", value: "")
+        fresh.color(mode: "dark", key: "reset", hex: "")
+        XCTAssertEqual(ReadingPreferences(defaults: defaults).style, ReadingStyle())
+        XCTAssertTrue(ReadingPreferences(defaults: defaults).colors.isEmpty)
     }
 }

@@ -11,6 +11,19 @@ struct ReadingStyle: Codable, Equatable {
     var weight = 600
     var lineHeight = 1.6
     var direction: Direction = .auto
+    enum Width: String, Codable { case narrow, normal, wide, full, custom }
+    var width: Width = .normal
+    var customWidth = 768
+    var zoom = 100
+    var maxWidth: CGFloat {
+        switch width {
+        case .narrow: 576
+        case .normal: 768
+        case .wide: 1024
+        case .full: .infinity
+        case .custom: CGFloat(customWidth)
+        }
+    }
     var pointSize: CGFloat { CGFloat(size) }
 }
 
@@ -19,10 +32,24 @@ final class ReadingPreferences: ObservableObject {
     private let defaults: UserDefaults
     private static let key = "manuscriptFontSize"
     private static let spacingKey = "manuscriptLetterSpacing"
-    @Published private(set) var style: ReadingStyle
+    private static let appearance = "readingAppearance"
+    @Published private(set) var colors: [String: String]
+    @Published private(set) var style: ReadingStyle {
+        didSet {
+            defaults.set(try? JSONEncoder().encode(style), forKey: Self.appearance)
+            defaults.set(style.size, forKey: Self.key)
+            defaults.set(style.letterSpacing, forKey: Self.spacingKey)
+        }
+    }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        colors = defaults.dictionary(forKey: "paperColors") as? [String: String] ?? [:]
+        if let data = defaults.data(forKey: Self.appearance),
+           let saved = try? JSONDecoder().decode(ReadingStyle.self, from: data) {
+            style = saved
+            return
+        }
         // Keep the old preferences intact for downgrades. Only import the visible setting.
         struct Previous: Decodable { let size: Int }
         let previous = defaults.data(forKey: "manuscriptTypography").flatMap {
@@ -31,6 +58,54 @@ final class ReadingPreferences: ObservableObject {
         let size = defaults.object(forKey: Self.key) as? Int ?? previous?.size ?? 16
         let spacing = defaults.double(forKey: Self.spacingKey)
         style = ReadingStyle(size: min(24, max(12, size)), letterSpacing: Self.normalizedSpacing(spacing))
+    }
+
+    func change(_ key: String, value: String) {
+        var next = style
+        switch key {
+        case "family":
+            guard let family = ReadingStyle.Family(rawValue: value) else { return }
+            next.family = family
+            if family == .monospace && next.weight == 500 { next.weight = 600 }
+        case "chinese":
+            guard value.isEmpty || JournalFonts.chineseFamilies.contains(where: { $0.name == value }) else { return }
+            next.chinese = value
+        case "weight":
+            guard let n = Int(value), [500, 600, 700, 800].contains(n),
+                  !(n == 500 && next.family == .monospace) else { return }
+            next.weight = n
+        case "lineHeight":
+            guard let n = Double(value), (1...2.5).contains(n) else { return }
+            next.lineHeight = (n * 10).rounded() / 10
+        case "direction":
+            guard let direction = ReadingStyle.Direction(rawValue: value) else { return }
+            next.direction = direction
+        case "width":
+            guard let width = ReadingStyle.Width(rawValue: value) else { return }
+            next.width = width
+        case "customWidth":
+            guard let n = Int(value), (480...3840).contains(n) else { return }
+            next.customWidth = n
+        case "zoom":
+            guard let n = Int(value), (70...150).contains(n), n % 5 == 0 else { return }
+            next.zoom = n
+        case "reset": next = ReadingStyle()
+        default: return
+        }
+        if next != style { style = next }
+    }
+
+    static let colorKeys = ["bg", "bg-secondary", "bg-muted", "bg-emphasis", "text", "text-muted", "accent", "border", "selection"]
+    func color(mode: String, key: String, hex: String) {
+        guard ["light", "dark"].contains(mode) else { return }
+        if key == "reset" {
+            colors = colors.filter { !$0.key.hasPrefix(mode + ":") }
+        } else {
+            guard Self.colorKeys.contains(key), hex.isEmpty || hex.range(of: "^#[a-fA-F0-9]{6}$", options: .regularExpression) != nil else { return }
+            colors[mode + ":" + key] = hex.isEmpty ? nil : hex
+        }
+        defaults.set(colors, forKey: "paperColors")
+        NotificationCenter.default.post(name: .paperColorsChanged, object: nil)
     }
 
     private static func normalizedSpacing(_ value: Double) -> Double {
@@ -42,20 +117,18 @@ final class ReadingPreferences: ObservableObject {
         let next = Self.normalizedSpacing(value)
         guard next != style.letterSpacing else { return }
         style.letterSpacing = next
-        defaults.set(next, forKey: Self.spacingKey)
     }
 
     func setSize(_ size: Int) {
         let next = min(24, max(12, size))
         guard next != style.size else { return }
         style.size = next
-        defaults.set(next, forKey: Self.key)
     }
 }
 
 @MainActor
 enum JournalFonts {
-    struct Choice: Encodable {
+    struct Choice: Encodable, Equatable {
         let name: String
         let label: String
     }

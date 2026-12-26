@@ -67,6 +67,7 @@ struct ManuscriptView: NSViewRepresentable {
     let find: PageSearch
     let back: () -> Void
     let ink: NSColor
+    var selectionColor: NSColor? = nil
     var reading = ReadingStyle()
     var leave: () -> Void = {}
 
@@ -88,7 +89,7 @@ struct ManuscriptView: NSViewRepresentable {
         text.textContainer?.widthTracksTextView = true
         text.textContainer?.lineFragmentPadding = 0
         text.textContainerInset = NSSize(width: 0, height: 28)
-        text.setAccessibilityLabel("日记正文")
+        text.setAccessibilityLabel("笔记正文")
         text.delegate = context.coordinator
         find.textView = text
         context.coordinator.watchClicks(in: scroll)
@@ -102,6 +103,10 @@ struct ManuscriptView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let text = scroll.documentView as? NSTextView else { return }
         let coordinator = context.coordinator
+        let highlight = selectionColor ?? NSColor.selectedTextBackgroundColor
+        if text.selectedTextAttributes[.backgroundColor] as? NSColor != highlight {
+            text.selectedTextAttributes[.backgroundColor] = highlight
+        }
         coordinator.leave = leave
         let editing = editor.editing
         let value = editing ? editor.draft : editor.displayedText ?? ""
