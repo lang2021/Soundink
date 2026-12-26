@@ -7,6 +7,8 @@ struct SettingsState: Encodable, Equatable {
     let dark: Bool
     let theme: String
     let themes = PaperTheme.allCases.map(\.rawValue)
+    let waveform: String
+    let waveforms = WaveformStyle.allCases.map(\.rawValue)
     let scratch: Bool
     let size: Int
     let letterSpacing: Double
@@ -18,6 +20,7 @@ struct SettingsPage: View {
     @Binding var choice: SubtitleEngine
     @Binding var theme: PaperTheme
     @ObservedObject var reading: ReadingPreferences
+    @AppStorage("waveformStyle") private var waveform = WaveformStyle.bars
     @AppStorage("scratchSidebar") private var scratch = true
     @State private var failed = false
     let ink: Ink
@@ -25,7 +28,8 @@ struct SettingsPage: View {
     let openDirectory: () -> Void
 
     var body: some View {
-        let state = SettingsState(engine: choice.rawValue, dark: ink.dark, theme: theme.rawValue, scratch: scratch,
+        let state = SettingsState(engine: choice.rawValue, dark: ink.dark, theme: theme.rawValue,
+                                  waveform: waveform.rawValue, scratch: scratch,
                                   size: reading.style.size, letterSpacing: reading.style.letterSpacing)
         ZStack(alignment: .top) {
             if failed {
@@ -37,6 +41,9 @@ struct SettingsPage: View {
                     }
                     Picker("主题", selection: $theme) {
                         ForEach(PaperTheme.allCases, id: \.self) { Text($0.rawValue) }
+                    }
+                    Picker("声波样式", selection: $waveform) {
+                        ForEach(WaveformStyle.allCases, id: \.self) { Text($0.rawValue) }
                     }
                     Stepper("正文字号  \(reading.style.size) pt",
                             value: Binding(get: { reading.style.size }, set: reading.setSize), in: 12...24)
@@ -62,6 +69,7 @@ struct SettingsPage: View {
         case .folder: openDirectory()
         case .engine(let value): choice = value
         case .theme(let value): theme = value
+        case .waveform(let value): waveform = value
         case .scratch(let value): scratch = value
         case .size(let size): reading.setSize(size)
         case .letterSpacing(let spacing): reading.setLetterSpacing(spacing)
@@ -72,7 +80,7 @@ struct SettingsPage: View {
 struct SettingsWeb: NSViewRepresentable {
     enum Action: Equatable {
         case back, folder, engine(SubtitleEngine), theme(PaperTheme), scratch(Bool)
-        case size(Int), letterSpacing(Double)
+        case size(Int), letterSpacing(Double), waveform(WaveformStyle)
     }
 
     var resource = Bundle.main.url(forResource: "Sidebar", withExtension: "html")
@@ -118,6 +126,8 @@ struct SettingsWeb: NSViewRepresentable {
                 if let engine = SubtitleEngine(rawValue: value) { parent.perform(.engine(engine)) }
             case "theme":
                 if let theme = PaperTheme(rawValue: value) { parent.perform(.theme(theme)) }
+            case "waveform":
+                if let style = WaveformStyle(rawValue: value) { parent.perform(.waveform(style)) }
             case "scratch":
                 if let scratch = body["value"] as? Bool { parent.perform(.scratch(scratch)) }
             case "size":

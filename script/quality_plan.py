@@ -7,7 +7,7 @@ import subprocess
 UI = {
     "App", "CloseGuard", "DiaryView", "DocumentTools", "LibrarySidebar",
     "LocalWebBridge", "ManuscriptMarks", "ManuscriptView", "MarkdownAction",
-    "PageSearch", "ReadingStyle", "RevisionSheet", "ScratchSidebar", "SettingsPage",
+    "PageSearch", "AudioPanel", "RecordingPlayback", "Waveform", "ReadingStyle", "RevisionSheet", "ScratchSidebar", "SettingsPage",
     "TypographyWeb", "ReadingTests", "SidebarTests",
 }
 JOURNAL = {"JournalPage", "JournalTools", "JournalToolsTests", "JournalTests", "RevisionTests"}

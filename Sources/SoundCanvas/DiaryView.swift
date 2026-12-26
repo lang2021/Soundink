@@ -75,12 +75,11 @@ struct DiaryView: View {
                         }
                         .foregroundStyle(ink.secondary).padding(.horizontal, 20).padding(.vertical, 8)
                     }
-                    if recording || (recorder.state == .transcribing && !recorder.retranscribing) {
-                        RecordingPanel(levels: recorder.levels, elapsed: recorder.elapsed,
-                                       paused: recorder.state == .paused, finishing: !recording,
-                                       status: status, ink: ink, toggle: recorder.togglePause, finish: recorder.finish)
+                    if let entry = recorder.selected,
+                       idle || recording || (recorder.state == .transcribing && !recorder.retranscribing) {
+                        AudioPanel(recorder: recorder, audio: entry.audio, status: status, ink: ink)
                             .frame(maxWidth: 720)
-                            .padding(.horizontal, 32).padding(.top, 24)
+                            .padding(.horizontal, 32)
                     } else if !idle {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
@@ -174,7 +173,6 @@ struct DiaryView: View {
                 if let entry = recorder.selected {
                     ToolButton("开始录音", "mic", action: start)
                     ink.line.frame(width: 1, height: 15).padding(.horizontal, 3)
-                    ToolButton("播放 / 停止", "play.fill") { recorder.playback(entry) }
                     if idle && entry.status == "audio" {
                         Button("转录") { recorder.process(entry, correction: false) }.buttonStyle(.plain)
                     } else if editor.document != nil || !idle {

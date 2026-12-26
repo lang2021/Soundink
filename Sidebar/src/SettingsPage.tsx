@@ -11,6 +11,7 @@ const shortcuts = [["打开或关闭设置", "⌘ ,"], ["显示或隐藏侧栏",
   ["篇内查找", "⌘ F"], ["查找与替换", "⌥ ⌘ F"], ["切换 Markdown 源码", "⇧ ⌘ M"], ["复制纯文本", "⇧ ⌘ C"], ["保存", "⌘ S"], ["撤销", "⌘ Z"]];
 export type SettingsState = {
   engine: string; engines: string[]; dark: boolean; theme: string; themes: string[];
+  waveform: string; waveforms: string[];
   size: number; letterSpacing: number;
   scratch: boolean; version: string; folder: string;
 };
@@ -71,7 +72,7 @@ export function SettingsPage({ state, post }: { state: SettingsState; post: (eve
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [post]);
-  const picker = (id: "engine" | "theme", options: string[], label: string) =>
+  const picker = (id: "engine" | "theme" | "waveform", options: string[], label: string) =>
     <Select className="w-40" aria-label={label} value={state[id]} id={id}
             onChange={e => post({ action: id, value: e.target.value })}>
       {options.map(option => <option key={option}>{option}</option>)}
@@ -117,6 +118,9 @@ export function SettingsPage({ state, post }: { state: SettingsState; post: (eve
           {active === 2 && <>
             <div className="flex items-center justify-between">
               <label htmlFor="theme">主题</label>{picker("theme", state.themes, "主题")}
+            </div>
+            <div className="flex items-center justify-between">
+              <label htmlFor="waveform">声波样式</label>{picker("waveform", state.waveforms, "声波样式")}
             </div>
             <section className="space-y-4 border-t border-border pt-5" aria-label="正文显示">
               <PointControl id="size" label="正文字号" value={state.size} min={12} max={24} step={1}
