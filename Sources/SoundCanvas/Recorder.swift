@@ -62,6 +62,7 @@ final class Recorder: ObservableObject {
     private var appendTarget: DocumentSheet?
     enum RecordingPrompt { case destination, failedNew, failedAppend }
     @Published var prompt: RecordingPrompt?
+    @Published private(set) var removal: NoteRemoval?
     private weak var activePlayer: RecordingPlayback?
 
     func togglePlayback(_ player: RecordingPlayback) {
@@ -196,6 +197,43 @@ final class Recorder: ObservableObject {
         }
     }
 
+    func canTrash(_ entry: Entry) -> Bool {
+        canBrowse && prompt == nil && entry.id != recordingEntry?.id && entry.id != appendTarget?.id
+    }
+
+    func requestRemoval(_ entry: Entry) {
+        guard removal == nil, canTrash(entry), saveEdits(),
+              let fresh = entries.first(where: { $0.id == entry.id && $0.original.path == entry.original.path }) else { return }
+        do { removal = try NoteRemoval(fresh) }
+        catch { message = error.localizedDescription }
+    }
+
+    func cancelRemoval() { removal = nil }
+
+    func confirmRemoval(using move: (URL) throws -> Void = {
+        try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
+    }) {
+        guard let removal else { return }
+        defer { cancelRemoval() }
+        let entry = removal.entry
+        guard canTrash(entry), !editor.dirty else { return }
+        let rows = library.visible(entries)
+        let index = rows.firstIndex { $0.id == entry.id }
+        do {
+            try removal.perform(using: move)
+            message = ""
+            library.forget(entry.id)
+            entries.removeAll { $0.id == entry.id }
+            if selected?.id == entry.id {
+                stopPlayback()
+                let remaining = library.visible(entries)
+                selected = remaining.isEmpty ? entries.first : remaining[min(index ?? 0, remaining.count - 1)]
+                if let selected { library.opened(selected.id) }
+            }
+            generation += 1
+        } catch { message = error.localizedDescription }
+    }
+
     func select(_ id: String) {
         guard canBrowse else { return }
         if selected?.id == id { library.opened(id); return }
@@ -216,6 +254,7 @@ final class Recorder: ObservableObject {
     }
 
     func requestQuit() {
+        cancelRemoval()
         guard quitPhase == .none else { return }
         if recordingEntry != nil {
             quitPhase = .confirm

@@ -188,6 +188,7 @@ export function Appearance({ state, post, children }: Props) {
             {t("恢复默认")}
           </Button>
         </div>
+        <p className="text-xs text-text-muted">{t("默认排版 · 系统无衬线 · 15 号 · 1.6 倍行距 · 标准宽度")}</p>
         {picker("family", "字体", [
           ["system-sans", "无衬线"],
           ["serif", "衬线"],
@@ -283,7 +284,7 @@ export function Appearance({ state, post, children }: Props) {
               lineHeight: style.lineHeight,
             }}
           >
-            <strong className="block mb-1 text-[1.35em]" style={{ fontWeight: style.weight }}>
+            <strong className="block mb-[0.35em] text-[2.25em] leading-[1.2]" style={{ fontWeight: style.weight }}>
               {t("傍晚的海岸线")}
             </strong>
             {t("傍晚沿着海边散步，听见潮水漫过石阶。")}

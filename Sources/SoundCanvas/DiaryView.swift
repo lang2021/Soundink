@@ -7,7 +7,7 @@ struct DiaryView: View {
     @ObservedObject private var reading: ReadingPreferences
     @ObservedObject private var editor: JournalEditor
     @AppStorage("subtitleEngine") private var choice = SubtitleEngine.whisper
-    @AppStorage("paperTheme") private var theme = PaperTheme.light
+    @AppStorage("paperTheme") private var theme = PaperTheme.system
     @AppStorage("sidebarWidth") private var storedWidth = 256.0
     @AppStorage("sidebarHidden") private var hidden = false
     @Environment(\.colorScheme) private var scheme
@@ -68,7 +68,7 @@ struct DiaryView: View {
         }
     }
 
-    private var modal: Bool { recorder.quitPhase == .confirm || recorder.prompt != nil }
+    private var modal: Bool { recorder.quitPhase == .confirm || recorder.prompt != nil || recorder.removal != nil }
 
     var body: some View {
         GeometryReader { proxy in
@@ -77,7 +77,9 @@ struct DiaryView: View {
             HStack(spacing: 0) {
                 if !hidden {
                     LibrarySidebar(library: recorder.library, generation: recorder.generation,
-                                   enter: enter, copyPath: copyPath, entries: recorder.entries, selected: recorder.selected?.id,
+                                   enter: enter, copyPath: copyPath,
+                                   canTrash: recorder.canTrash, trash: recorder.requestRemoval,
+                                   entries: recorder.entries, selected: recorder.selected?.id,
                                    active: active ? status : nil, locked: !recorder.canBrowse,
                                    pausedID: recorder.state == .paused ? recorder.recordingEntry?.id : nil, ink: ink,
                                    settings: { perform(.settings) }, select: recorder.select, start: start)
@@ -116,7 +118,7 @@ struct DiaryView: View {
                         }
                         .foregroundStyle(ink.secondary).padding(.horizontal, 20).padding(.vertical, 8)
                     }
-                    cards.frame(maxWidth: reading.style.maxWidth).padding(.horizontal, 32)
+                    cards.frame(maxWidth: reading.style.columnWidth).padding(.horizontal, ReadingStyle.gutter)
                     if !recorder.message.isEmpty {
                         Text(recorder.message).textSelection(.enabled)
                             .foregroundStyle(.orange).padding(.horizontal, 20).padding(.top, 10)
@@ -155,6 +157,8 @@ struct DiaryView: View {
         .overlay {
             if recorder.quitPhase == .confirm, let entry = recorder.recordingEntry {
                 QuitRecordingPrompt(recorder: recorder, entry: entry, ink: ink)
+            } else if let removal = recorder.removal {
+                RemovalPrompt(recorder: recorder, removal: removal, ink: ink)
             } else if let prompt = recorder.prompt, recorder.quitPhase == .none {
                 RecordingPromptView(recorder: recorder, prompt: prompt, choice: choice, ink: ink)
             }
@@ -269,7 +273,7 @@ struct DiaryView: View {
 
     @ViewBuilder private var content: some View {
         if active {
-            SubtitleView(captions: recorder.captions, placeholder: placeholder, maxWidth: reading.style.maxWidth)
+            SubtitleView(captions: recorder.captions, placeholder: placeholder, maxWidth: reading.style.columnWidth)
                 .padding(.top, 24)
         } else if recorder.state == .requesting {
             Color.clear
@@ -329,7 +333,7 @@ struct DiaryView: View {
     }
 
     private func perform(_ action: DiaryAction) {
-        guard recorder.prompt == nil, recorder.canBrowse, sheet == nil, !discard, NSApp.keyWindow?.sheetParent == nil else { return }
+        guard !modal, recorder.canBrowse, sheet == nil, !discard, NSApp.keyWindow?.sheetParent == nil else { return }
         if case .zoom(let change) = action {
             let zoom = change == 0 ? 100 : min(150, max(70, reading.style.zoom + change))
             reading.change("zoom", value: String(zoom))

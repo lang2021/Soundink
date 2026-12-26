@@ -8,6 +8,7 @@ export function useText() {
 
 // Only UI labels pass through this dictionary. Never translate user text or storage keys.
 const english: Record<string, string> = {
+  "默认排版 · 系统无衬线 · 15 号 · 1.6 倍行距 · 标准宽度": "Default · System sans · 15 pt · 1.6 line height · Normal width",
   "笔记": "Notes",
   "最近打开": "Recent",
   "切换到笔记": "Show notes",

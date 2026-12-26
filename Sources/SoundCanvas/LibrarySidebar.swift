@@ -66,6 +66,8 @@ struct LibrarySidebar: View {
     let generation: Int
     let enter: (String) -> Void
     let copyPath: (Entry) -> Void
+    let canTrash: (Entry) -> Bool
+    let trash: (Entry) -> Void
     @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     @AppStorage("scratchSidebar") private var scratch = true
     @State private var previews: [String: JournalPreview] = [:]
@@ -186,7 +188,7 @@ struct LibrarySidebar: View {
         return previews
     }
 
-    private func handle(_ action: SidebarState.Action, _ value: String) {
+    private func handle(_ action: SidebarState.Action, _ value: String, _ anchor: SidebarMenuAnchor?) {
         guard !locked else { return }
         switch action {
         case .settings: settings()
@@ -203,9 +205,9 @@ struct LibrarySidebar: View {
         case .enter: enter(value)
         case .select: select(value)
         case .menu:
-            guard let entry = entries.first(where: { $0.id == value }) else { return }
-            SidebarMenu(pin: { library.toggle(value) }, copy: { copyPath(entry) })
-                .show(pinned: library.pinned.contains(value), canCopy: entry.current != nil)
+            guard let anchor, let entry = entries.first(where: { $0.id == value }) else { return }
+            SidebarMenu(pin: { library.toggle(value) }, copy: { copyPath(entry) }, trash: { trash(entry) })
+                .show(at: anchor, pinned: library.pinned.contains(value), canCopy: entry.current != nil, canTrash: canTrash(entry))
         }
     }
 
@@ -269,6 +271,10 @@ struct LibrarySidebar: View {
                                 if entry.current != nil {
                                     Button(ui("复制文件路径", "Copy file path"), systemImage: "doc.on.doc") { copyPath(entry) }
                                 }
+                                Divider()
+                                Button(ui("移到废纸篓…", "Move to Trash…"), systemImage: "trash", role: .destructive) {
+                                    trash(entry)
+                                }.disabled(!canTrash(entry))
                             }
                         }
                         .id(entry.id)

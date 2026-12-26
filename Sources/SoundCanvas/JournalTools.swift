@@ -43,6 +43,13 @@ final class LibrarySearch: ObservableObject {
         pinned = Set(defaults.stringArray(forKey: "pinned:" + root.standardizedFileURL.path) ?? [])
     }
 
+    func forget(_ id: String) {
+        if pinned.remove(id) != nil { defaults.set(Array(pinned), forKey: key) }
+        recentIDs.removeAll { $0 == id }
+        defaults.set(recentIDs, forKey: recentKey)
+        hits.remove(id)
+    }
+
     func toggle(_ id: String) {
         if !pinned.insert(id).inserted { pinned.remove(id) }
         defaults.set(Array(pinned), forKey: key)
@@ -153,5 +160,48 @@ enum JournalOutput {
             do { try write(AudioReference.relocated(markdown, from: source, to: url), to: url) }
             catch let failure { error(failure.localizedDescription) }
         }
+    }
+}
+
+/// Hold a file identity across the confirmation. Never follow references in Markdown.
+struct NoteRemoval {
+    let entry: Entry
+    let title: String
+    let target: URL
+    private let identity: NSObject
+    var bundle: Bool { entry.status != "markdown" }
+
+    init(_ entry: Entry) throws {
+        self.entry = entry
+        target = entry.status == "markdown" ? entry.original : entry.original.deletingLastPathComponent()
+        identity = try Self.validate(entry, target)
+        title = JournalPreview(entry).title
+    }
+
+    private static func validate(_ entry: Entry, _ target: URL) throws -> NSObject {
+        let root = try NoteFolder.available(Entry.root)
+        // Use a fresh URL so Foundation cannot reuse the directory enumerator's cached values.
+        let current = URL(fileURLWithPath: target.path)
+        let info = try current.resourceValues(forKeys: [.fileResourceIdentifierKey, .isRegularFileKey, .isDirectoryKey])
+        guard let identity = info.fileResourceIdentifier as? NSObject,
+              current.pathComponents.count > root.pathComponents.count,
+              current.pathComponents.starts(with: root.pathComponents),
+              current.path == root.appending(path: entry.id).path,
+              current.resolvingSymlinksInPath().path == current.path,
+              entry.status == "markdown"
+                ? info.isRegularFile == true && current.pathExtension.lowercased() == "md"
+                : info.isDirectory == true && Entry.isRecordingFolder(current) else {
+            throw Failure(InterfaceLanguage.current("笔记位置已变化，请重新选择。", "The note moved. Select it again."))
+        }
+        return identity
+    }
+
+    func perform(using move: (URL) throws -> Void) throws {
+        guard try Self.validate(entry, target).isEqual(identity) else {
+            throw Failure(InterfaceLanguage.current("笔记已被替换，请重新选择。", "The note was replaced. Select it again."))
+        }
+        let lock = try entry.lock()
+        let audio = bundle && Entry.files.fileExists(atPath: entry.audio.path) ? try entry.lock(recording: true) : nil
+        try withExtendedLifetime((lock, audio)) { try move(target) }
     }
 }

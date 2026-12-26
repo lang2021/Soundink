@@ -37,8 +37,11 @@ final class SidebarTests: XCTestCase {
     func testScrollableNotesKeepHeaderFixed() async throws {
         _ = NSApplication.shared
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
+        var anchor: SidebarMenuAnchor?
         let sidebar = ScratchSidebar(resource: URL(fileURLWithPath: path), state: sample(count: 100),
-                                     perform: { _, _ in }, fallback: { XCTFail("WebKit fallback") })
+                                     perform: { action, value, point in
+                                         if action == .menu && value == "id-1" { anchor = point }
+                                     }, fallback: { XCTFail("WebKit fallback") })
         let host = NSHostingView(rootView: sidebar)
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 194, height: 440),
                               styleMask: .borderless, backing: .buffered, defer: false)
@@ -50,6 +53,14 @@ final class SidebarTests: XCTestCase {
             if try await web.evaluateJavaScript("document.querySelectorAll('[data-entry]').length") as? Int == 100 { break }
             try await Task.sleep(for: .milliseconds(30))
         }
+        _ = try await web.evaluateJavaScript("""
+            document.querySelector('[data-entry]').dispatchEvent(
+              new MouseEvent('contextmenu', {bubbles:true, clientX:125, clientY:96}))
+            """)
+        for _ in 0..<30 where anchor == nil { try await Task.sleep(for: .milliseconds(20)) }
+        let position = try XCTUnwrap(anchor)
+        XCTAssertEqual(position.click.x - position.windowFrame.minX, 125, accuracy: 1)
+        XCTAssertEqual(position.windowFrame.maxY - position.click.y, 96, accuracy: 1)
         let result = try await web.evaluateJavaScript("""
             (() => {
                 const list = document.querySelector('.entries'), field = document.querySelector('input');
@@ -94,7 +105,7 @@ final class SidebarTests: XCTestCase {
         var events: [String] = []
         var failed = false
         let sidebar = ScratchSidebar(resource: URL(fileURLWithPath: path), state: sample(),
-                                     perform: { events.append($0.rawValue + $1) }, fallback: { failed = true })
+                                     perform: { action, value, _ in events.append(action.rawValue + value) }, fallback: { failed = true })
         let host = NSHostingView(rootView: sidebar)
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 194, height: 440),
                               styleMask: .titled, backing: .buffered, defer: false)
@@ -187,7 +198,7 @@ final class SidebarTests: XCTestCase {
     func testMissingResourceFallsBack() async throws {
         _ = NSApplication.shared
         var fallback = false
-        let sidebar = ScratchSidebar(resource: nil, state: sample(), perform: { _, _ in XCTFail() },
+        let sidebar = ScratchSidebar(resource: nil, state: sample(), perform: { _, _, _ in XCTFail() },
                                      fallback: { fallback = true })
         let host = NSHostingView(rootView: sidebar)
         host.frame = NSRect(x: 0, y: 0, width: 256, height: 440)
@@ -195,5 +206,24 @@ final class SidebarTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertTrue(fallback)
         withExtendedLifetime(host) {}
+    }
+}
+
+extension SidebarTests {
+    func testMenuFollowsClickAndOpensAboveBottomEdge() {
+        let frame = CGRect(x: -950, y: 120, width: 850, height: 550)
+        let size = CGSize(width: 180, height: 112)
+        let top = SidebarMenuAnchor(click: CGPoint(x: -848, y: 570), windowFrame: frame)
+        XCTAssertEqual(top.origin(for: size), CGPoint(x: -843, y: 567))
+        let bottom = SidebarMenuAnchor(click: CGPoint(x: -120, y: 132), windowFrame: frame)
+        XCTAssertEqual(bottom.origin(for: size), CGPoint(x: -305, y: 247))
+        var requests = 0
+        let menu = SidebarMenu(pin: {}, copy: {}, trash: { requests += 1 })
+        let items = menu.items(pinned: false, canCopy: true, canTrash: true)
+        XCTAssertEqual(items.items.count, 4)
+        XCTAssertTrue(items.items[2].isSeparatorItem)
+        items.performActionForItem(at: 3)
+        XCTAssertEqual(requests, 1)
+        XCTAssertEqual(menu.items(pinned: true, canCopy: false, canTrash: false).items.last?.isEnabled, false)
     }
 }
