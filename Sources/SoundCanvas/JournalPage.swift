@@ -141,7 +141,7 @@ struct JournalPreview {
 
     init(_ entry: Entry) {
         guard let url = entry.current, let file = try? FileHandle(forReadingFrom: url) else {
-            title = entry.started
+            title = entry.recordingTitle ?? entry.started
             detail = entry.status == "audio" ? "待转录" : "无法读取"
             return
         }
@@ -160,7 +160,7 @@ struct JournalPreview {
             title = placeholder && !heading.isEmpty ? String(heading.prefix(100)) : filename
             if heading == title { body = String(body.dropFirst(first.count)) }
         } else {
-            title = page.title.isEmpty ? entry.started : String(page.title.prefix(page.showsHeading ? 100 : 24))
+            title = entry.recordingTitle ?? (page.title.isEmpty ? entry.started : String(page.title.prefix(page.showsHeading ? 100 : 24)))
         }
         let preview = JournalOutput.plain(String(body.prefix(320)))
         detail = String(preview.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(100))

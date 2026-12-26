@@ -816,6 +816,116 @@ extension JournalToolsTests {
     }
 
     @MainActor
+    func testRenameFolderAndNotePreservesDraftHistorySelectionAndAudio() throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        let box = UUID().uuidString
+        let root = Entry.root.appending(path: box)
+        let folder = root.appending(path: "原名/内层")
+        try Entry.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? Entry.files.removeItem(at: root) }
+        try Data("录音".utf8).write(to: folder.appending(path: "a.wav"))
+        try Data("![录音](a.wav)\n\n# 正文\n\n旧稿".utf8).write(to: folder.appending(path: "A.md"))
+        try Data("其他".utf8).write(to: folder.appending(path: "B.md"))
+        let recorder = Recorder(preloadModel: false)
+        let path = box + "/原名"
+        let oldID = path + "/内层/A.md"
+        recorder.select(oldID)
+        recorder.library.toggle(path)
+        recorder.library.toggle(oldID)
+        recorder.library.toggleFolder(path + "/内层")
+        recorder.editor.edit()
+        recorder.editor.draft += "修改"
+        let target = try XCTUnwrap(recorder.prepareRename(path, folder: true))
+        XCTAssertFalse(recorder.editor.dirty)
+        for value in ["", "../外部", ".隐藏", "node_modules"] {
+            XCTAssertThrowsError(try recorder.rename(target, to: value))
+        }
+        try recorder.rename(target, to: "新名")
+        let renamed = box + "/新名"
+        let newID = renamed + "/内层/A.md"
+        XCTAssertEqual(recorder.selected?.id, newID)
+        XCTAssertEqual(recorder.library.creationDirectory, renamed)
+        XCTAssertTrue(recorder.library.pinned.contains(renamed))
+        XCTAssertTrue(recorder.library.collapsed.contains(renamed + "/内层"))
+        XCTAssertFalse(recorder.library.folders.contains(path))
+        recorder.library.recentOnly = true
+        let beforeCaseChange = try XCTUnwrap(recorder.prepareRename(newID, folder: false))
+        try recorder.rename(beforeCaseChange, to: "a")
+        let changedCase = renamed + "/内层/a.md"
+        XCTAssertEqual(recorder.selected?.id, changedCase)
+        let note = try XCTUnwrap(recorder.prepareRename(changedCase, folder: false))
+        for value in ["B", "../外部", ".隐藏", "目录/名称"] {
+            XCTAssertThrowsError(try recorder.rename(note, to: value))
+        }
+        try recorder.rename(note, to: "  旅行.md ")
+        let final = renamed + "/内层/旅行.md"
+        let current = try XCTUnwrap(recorder.selected)
+        XCTAssertEqual(current.id, final)
+        XCTAssertEqual(recorder.editor.document?.id, final)
+        XCTAssertEqual(JournalPreview(current).title, "旅行")
+        XCTAssertEqual(try current.revisions().count, 2)
+        XCTAssertTrue(try current.read().contains("旧稿修改"))
+        XCTAssertTrue(try current.read().contains("# 正文"))
+        XCTAssertEqual(try String(contentsOf: root.appending(path: "新名/内层/B.md"), encoding: .utf8), "其他")
+        let reloaded = LibrarySearch()
+        XCTAssertEqual(reloaded.recentIDs.first, final)
+        XCTAssertTrue(reloaded.pinned.contains(final))
+        XCTAssertFalse(reloaded.pinned.contains(oldID))
+        XCTAssertFalse(reloaded.recentIDs.contains(newID))
+        for revision in try current.revisions() {
+            XCTAssertEqual(try AudioReference(revision.read())?.resolve(from: revision.id, in: Entry.root)?.path,
+                           root.appending(path: "新名/内层/a.wav").path)
+        }
+    }
+
+    @MainActor
+    func testRenameRecordingPreservesSpokenTextAndIdentity() async throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        let box = UUID().uuidString
+        let folder = Entry.root.appending(path: box)
+        try Entry.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? Entry.files.removeItem(at: folder) }
+        let recording = try Entry.create(at: Date(), in: folder, template: "")
+        try Data("声波".utf8).write(to: recording.audio)
+        let raw = "# " + recording.started + "\n\n" + AudioReference.recording + "\n\n第一句。第二句。"
+        try Data(raw.utf8).write(to: recording.original)
+        let id = box + "/" + recording.id
+        let recorder = Recorder(preloadModel: false)
+        recorder.select(id)
+        for name in ["旅行", "海边散步"] {
+            let target = try XCTUnwrap(recorder.prepareRename(id, folder: false))
+            try recorder.rename(target, to: name)
+            let current = try XCTUnwrap(recorder.selected)
+            XCTAssertEqual(current.id, id)
+            XCTAssertEqual(current.audio.path, recording.audio.path)
+            XCTAssertEqual(try current.read(raw: true), raw)
+            XCTAssertEqual(JournalPreview(current).title, name)
+        }
+        let fresh = try Entry.list()
+        let results = await LibrarySearch.matches("海边散步", in: fresh)
+        XCTAssertTrue(results.contains(id))
+        XCTAssertEqual(recorder.editor.attachments, [.available(recording.audio)])
+    }
+
+    @MainActor
+    func testRenameRejectsReplacedTargetAndConflictingHistory() throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        let box = UUID().uuidString
+        let folder = Entry.root.appending(path: box)
+        try Entry.files.createDirectory(at: folder.appending(path: ".soundcanvas-history/已有.md"), withIntermediateDirectories: true)
+        defer { try? Entry.files.removeItem(at: folder) }
+        let file = folder.appending(path: "旧.md")
+        try Data("原文".utf8).write(to: file)
+        let recorder = Recorder(preloadModel: false)
+        let target = try XCTUnwrap(recorder.prepareRename(box + "/旧.md", folder: false))
+        XCTAssertThrowsError(try recorder.rename(target, to: "已有"))
+        try Entry.files.moveItem(at: file, to: folder.appending(path: "其他.md"))
+        try Data("替换".utf8).write(to: file)
+        XCTAssertThrowsError(try recorder.rename(target, to: "新名"))
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "替换")
+    }
+
+    @MainActor
     func testFolderMenuPinCopyCancelAndRemoveWholeSubtree() throws {
         guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
         let box = UUID().uuidString

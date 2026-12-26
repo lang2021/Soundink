@@ -162,11 +162,13 @@ struct SidebarMenuAnchor {
 @MainActor
 final class SidebarMenu: NSObject {
     private let pin: () -> Void
+    private let rename: () -> Void
     private let copy: () -> Void
     private let trash: () -> Void
 
-    init(pin: @escaping () -> Void, copy: @escaping () -> Void, trash: @escaping () -> Void) {
+    init(pin: @escaping () -> Void, rename: @escaping () -> Void, copy: @escaping () -> Void, trash: @escaping () -> Void) {
         self.pin = pin
+        self.rename = rename
         self.copy = copy
         self.trash = trash
     }
@@ -182,6 +184,7 @@ final class SidebarMenu: NSObject {
             return item
         }
         _ = add(pinned ? ui("取消置顶", "Unpin") : ui("置顶", "Pin"), pinned ? "pin.slash" : "pin", #selector(toggle))
+        add(ui("重命名…", "Rename…"), "pencil", #selector(renameItem)).isEnabled = canTrash
         if canCopy {
             let title = folder ? ui("复制文件夹路径", "Copy folder path") : ui("复制文件路径", "Copy file path")
             _ = add(title, "doc.on.doc", #selector(copyFile))
@@ -201,6 +204,7 @@ final class SidebarMenu: NSObject {
     }
 
     @objc private func toggle() { pin() }
+    @objc private func renameItem() { rename() }
     @objc private func copyFile() { copy() }
     @objc private func moveToTrash() { trash() }
 }

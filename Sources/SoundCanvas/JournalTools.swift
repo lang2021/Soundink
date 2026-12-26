@@ -99,6 +99,22 @@ final class LibrarySearch: ObservableObject {
         }
     }
 
+    func renamed(_ old: String, to new: String) {
+        guard old != new else { return }
+        func updated(_ path: String) -> String {
+            guard path == old || path.hasPrefix(old + "/") else { return path }
+            return new + path.dropFirst(old.count)
+        }
+        pinned = Set(pinned.map(updated))
+        collapsed = Set(collapsed.map(updated))
+        recentIDs = recentIDs.filter { $0 != new && !$0.hasPrefix(new + "/") }.map(updated)
+        hits = Set(hits.map(updated))
+        directory = directory.map(updated)
+        defaults.set(Array(pinned), forKey: key)
+        defaults.set(Array(collapsed), forKey: collapsedKey)
+        defaults.set(recentIDs, forKey: recentKey)
+    }
+
     func moved(_ old: String, to id: String) {
         if pinned.remove(old) != nil {
             pinned.insert(id)
@@ -230,6 +246,7 @@ final class LibrarySearch: ObservableObject {
         for entry in entries {
             if Task.isCancelled { break }
             if entry.started.localizedCaseInsensitiveContains(query) || entry.id.localizedCaseInsensitiveContains(query)
+                || entry.recordingTitle?.localizedCaseInsensitiveContains(query) == true
                 || (try? entry.read().localizedCaseInsensitiveContains(query)) == true {
                 results.insert(entry.id)
             }
@@ -263,7 +280,7 @@ enum NoteDirectory {
         entry.map { ($0.id as NSString).deletingLastPathComponent } ?? ""
     }
 
-    private static func allowed(_ name: String, ignoring ignored: Set<String> = Set(NoteFolder.ignored)) -> Bool {
+    static func allowed(_ name: String, ignoring ignored: Set<String> = Set(NoteFolder.ignored)) -> Bool {
         !name.isEmpty && !name.hasPrefix(".") && name.utf8.count <= 255 &&
         name.rangeOfCharacter(from: CharacterSet(charactersIn: "/\\:").union(.controlCharacters)) == nil &&
         !ignored.contains(name)
@@ -410,7 +427,7 @@ enum JournalOutput {
     }
 }
 
-enum RemovalTarget {
+enum LibraryTarget {
     case note(NoteTarget)
     case folder(FolderTarget)
 
@@ -425,6 +442,45 @@ enum RemovalTarget {
         switch self {
         case .note(let note): note.title
         case .folder(let folder): folder.url.lastPathComponent
+        }
+    }
+
+    var isFolder: Bool {
+        if case .folder = self { return true }
+        return false
+    }
+
+    func rename(_ value: String) throws -> String {
+        let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.rangeOfCharacter(from: .controlCharacters) == nil else {
+            throw Failure(InterfaceLanguage.current("请输入有效名称。", "Enter a valid name."))
+        }
+        if name == title { return id }
+        let parent = (id as NSString).deletingLastPathComponent
+        switch self {
+        case .folder(let folder):
+            guard NoteDirectory.allowed(name) else {
+                throw Failure(InterfaceLanguage.current("请输入有效的文件夹名称，避开隐藏或忽略的目录。",
+                                                        "Choose a valid name outside hidden or ignored folders."))
+            }
+            let renamed = parent.isEmpty ? name : parent + "/" + name
+            try folder.perform { url in
+                let destination = url.deletingLastPathComponent().appending(path: name)
+                try renameExclusive(url, destination)
+                do { _ = try NoteDirectory.folderURL(renamed) }
+                catch {
+                    try renameExclusive(destination, url)
+                    throw error
+                }
+            }
+            return renamed
+        case .note(let note):
+            if note.bundle {
+                try note.setRecordingTitle(name)
+                return id
+            }
+            let stem = name.lowercased().hasSuffix(".md") ? String(name.dropLast(3)) : name
+            return try note.move(to: parent, filename: stem + "." + note.target.pathExtension)
         }
     }
 

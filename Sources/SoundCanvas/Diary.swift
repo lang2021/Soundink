@@ -10,6 +10,7 @@ struct Failure: LocalizedError {
 struct Entry: Identifiable, Encodable {
     let id: String
     let started: String
+    let recordingTitle: String?
     let audio: URL
     let original: URL
     let corrected: URL
@@ -18,12 +19,24 @@ struct Entry: Identifiable, Encodable {
     private let edits: [URL]
 
     private enum CodingKeys: String, CodingKey {
-        case id, started, audio, original, corrected, status, current
+        case id, started, audio, original, corrected, status, current, recordingTitle
     }
 
     static let files = FileManager.default
     static let home = files.homeDirectoryForCurrentUser
     static var root: URL { NoteFolder.location }
+
+    // The existing "name" file controls transcript generation and proofreading. A user
+    // rename must not change either operation or turn the first spoken sentence into a title.
+    fileprivate static let titleFile = ".soundcanvas-title"
+    fileprivate static func readRecordingTitle(in folder: URL) -> String? {
+        let file = folder.appending(path: titleFile)
+        guard let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+              info.isRegularFile == true, info.isSymbolicLink != true, let size = info.fileSize, (1...1024).contains(size),
+              let title = try? String(contentsOf: file, encoding: .utf8),
+              title.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
+        return title
+    }
 
     static func create(at date: Date, in root: URL = Entry.root, template: String = NoteFolder.template) throws -> Entry {
         let format = DateFormatter()
@@ -62,6 +75,7 @@ struct Entry: Identifiable, Encodable {
 
     init(_ directory: URL, relativeID: String? = nil) throws {
         id = relativeID ?? directory.lastPathComponent
+        recordingTitle = Self.readRecordingTitle(in: directory)
         started = try String(contentsOf: directory.appending(path: "started"), encoding: .utf8)
         audio = directory.appending(path: "audio.wav")
         original = directory.appending(path: "original.md")
@@ -84,6 +98,7 @@ struct Entry: Identifiable, Encodable {
     fileprivate init(markdown file: URL, relativeID: String) throws {
         id = relativeID
         original = file
+        recordingTitle = nil
         current = file
         status = "markdown"
         let folder = Self.backups(for: file)
@@ -486,21 +501,39 @@ enum NoteFolder {
     }
 }
 
+/// All moves and renames must refuse to overwrite a competing file or history.
+func renameExclusive(_ from: URL, _ to: URL) throws {
+    guard renamex_np(from.path, to.path, UInt32(RENAME_EXCL)) == 0 else {
+        let code = errno
+        if code == EEXIST {
+            throw Failure(InterfaceLanguage.current("已存在同名项目或历史，请换个名称。", "A matching item or history already exists."))
+        }
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
+    }
+}
+
 extension NoteTarget {
-    /// Rename on the same volume, without replacing anything that appeared during a drag.
-    private func renameExclusive(_ from: URL, _ to: URL) throws {
-        guard renamex_np(from.path, to.path, UInt32(RENAME_EXCL)) == 0 else {
-            let code = errno
-            if code == EEXIST {
-                throw Failure(InterfaceLanguage.current("目标位置已有同名笔记或历史，未移动。", "A note or history already exists there."))
+    func setRecordingTitle(_ name: String) throws {
+        guard bundle, name.utf8.count <= 1024 else {
+            throw Failure(InterfaceLanguage.current("名称过长，请缩短后重试。", "Please choose a shorter name."))
+        }
+        try perform { folder in
+            let file = folder.appending(path: Entry.titleFile)
+            let exists = Entry.files.fileExists(atPath: file.path)
+            guard Entry.readRecordingTitle(in: folder) == entry.recordingTitle,
+                  exists == (entry.recordingTitle != nil) else {
+                throw Failure(InterfaceLanguage.current("录音名称已更改，请重新载入。", "The recording name changed. Reload the note."))
             }
-            throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
+            try Data(name.utf8).write(to: file, options: exists ? .atomic : .withoutOverwriting)
         }
     }
 
-    func move(to path: String) throws -> String {
+    func move(to path: String, filename: String? = nil) throws -> String {
         let parent = try NoteDirectory.resolve(path, in: Entry.root)
-        let name = target.lastPathComponent
+        if let filename, bundle || !NoteDirectory.allowed(filename, ignoring: []) || !filename.lowercased().hasSuffix(".md") {
+            throw Failure(InterfaceLanguage.current("无效的笔记名称。", "Invalid note name."))
+        }
+        let name = filename ?? target.lastPathComponent
         let destination = parent.appending(path: name)
         guard target.path != destination.path else { return entry.id }
         try perform { source in
@@ -515,13 +548,17 @@ extension NoteTarget {
                    files.fileExists(atPath: parent.appending(path: "started").path) {
                     throw Failure(InterfaceLanguage.current("目标目录包含录音标记，请换一个文件夹。", "Choose a folder without a recording marker."))
                 }
+                // On a case-insensitive volume, a case-only rename points at our own history.
+                let sameHistory = hasHistory && archive.path.caseInsensitiveCompare(history.path) == .orderedSame
+                    && archive.resolvingSymlinksInPath().path == history.path
+                    && (try? archive.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false
                 for url in [history, archive] {
-                    guard url.resolvingSymlinksInPath().path == url.path,
+                    guard (url.resolvingSymlinksInPath().path == url.path || (url == archive && sameHistory)),
                           url.deletingLastPathComponent().resolvingSymlinksInPath().path == url.deletingLastPathComponent().path else {
                         throw Failure(InterfaceLanguage.current("历史目录不可用。", "History folder unavailable."))
                     }
                 }
-                guard !files.fileExists(atPath: archive.path) else {
+                guard sameHistory || !files.fileExists(atPath: archive.path) else {
                     throw Failure(InterfaceLanguage.current("目标位置已有同名笔记历史。", "Note history already exists there."))
                 }
                 if hasHistory {
