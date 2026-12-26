@@ -62,7 +62,7 @@ final class Recorder: ObservableObject {
     private var appendTarget: DocumentSheet?
     enum RecordingPrompt { case destination, failedNew, failedAppend }
     @Published var prompt: RecordingPrompt?
-    @Published private(set) var removal: RemovalTarget?
+    @Published private(set) var removal: LibraryTarget?
     private weak var activePlayer: RecordingPlayback?
 
     func togglePlayback(_ player: RecordingPlayback) {
@@ -224,6 +224,44 @@ final class Recorder: ObservableObject {
             message = error.localizedDescription
             checkForUpdates()
         }
+    }
+
+    func prepareRename(_ id: String, folder: Bool) -> LibraryTarget? {
+        guard removal == nil, canBrowse, saveEdits() else { return nil }
+        do {
+            if folder {
+                guard canTrashFolder(id) else { return nil }
+                return .folder(try FolderTarget(id))
+            }
+            guard let entry = entries.first(where: { $0.id == id }), canTrash(entry) else { return nil }
+            return .note(try NoteTarget(entry))
+        } catch {
+            message = error.localizedDescription
+            return nil
+        }
+    }
+
+    func rename(_ target: LibraryTarget, to name: String) throws {
+        let allowed: Bool
+        switch target {
+        case .note(let note): allowed = canTrash(note.entry)
+        case .folder(let folder): allowed = canTrashFolder(folder.id)
+        }
+        guard allowed, removal == nil, !editor.dirty else {
+            throw Failure(InterfaceLanguage.current("当前无法重命名，请稍后重试。", "Cannot rename right now. Please try again."))
+        }
+        let id = try target.rename(name)
+        library.renamed(target.id, to: id)
+        message = ""
+        do {
+            entries = try libraryEntries()
+            if let current = selected, target.contains(current) {
+                if target.id != id { stopPlayback() }
+                let newID = id + current.id.dropFirst(target.id.count)
+                selected = entries.first { $0.id == newID }
+            }
+            generation += 1
+        } catch { message = error.localizedDescription }
     }
 
     func requestRemoval(_ entry: Entry) {

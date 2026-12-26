@@ -152,21 +152,27 @@ struct RecordingPromptView: View {
 }
 
 /// Keep the name field in the app overlay so the sidebar cannot clip the dialog.
-struct FolderNamePrompt: View {
+struct NamePrompt: View {
     @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     let ink: Ink
     let parent: String
+    let target: LibraryTarget?
+    @State var name = ""
     let cancel: () -> Void
-    let create: (String) throws -> Void
-    @State private var name = ""
+    let commit: (String) throws -> Void
     @State private var failure = ""
     @FocusState private var focused: Bool
+
+    private var title: String {
+        guard let target else { return ui("新建文件夹", "New Folder") }
+        return target.isFolder ? ui("重命名文件夹", "Rename Folder") : ui("重命名笔记", "Rename Note")
+    }
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func confirm() {
         guard !trimmed.isEmpty else { return }
-        do { try create(trimmed) }
+        do { try commit(trimmed) }
         catch { failure = error.localizedDescription; focused = true }
     }
 
@@ -174,11 +180,12 @@ struct FolderNamePrompt: View {
         ZStack {
             Color.black.opacity(ink.dark ? 0.32 : 0.12).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 14) {
-                Label(ui("新建文件夹", "New Folder"), systemImage: "folder.badge.plus")
+                Label(title, systemImage: target == nil ? "folder.badge.plus" : "pencil")
                     .font(.system(size: 17, weight: .semibold))
                 Text(parent.isEmpty ? Entry.root.lastPathComponent : parent)
                     .lineLimit(1).truncationMode(.head).foregroundStyle(ink.secondary)
-                TextField(ui("文件夹名称", "Folder name"), text: $name)
+                TextField(target?.isFolder == false ? ui("笔记名称", "Note name") : ui("文件夹名称", "Folder name"),
+                          text: $name)
                     .focused($focused).textFieldStyle(.plain)
                     .padding(.horizontal, 10).frame(height: 34)
                     .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(ink.line))
@@ -190,7 +197,7 @@ struct FolderNamePrompt: View {
                     Spacer()
                     Button(ui("取消", "Cancel"), action: cancel)
                         .buttonStyle(RecordingButtonStyle(ink: ink, primary: false)).keyboardShortcut(.cancelAction)
-                    Button(ui("创建", "Create"), action: confirm)
+                    Button(target == nil ? ui("创建", "Create") : ui("重命名", "Rename"), action: confirm)
                         .buttonStyle(RecordingButtonStyle(ink: ink, primary: true))
                         .disabled(trimmed.isEmpty).opacity(trimmed.isEmpty ? 0.45 : 1)
                 }
@@ -208,7 +215,7 @@ struct FolderNamePrompt: View {
 struct RemovalPrompt: View {
     @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     let recorder: Recorder
-    let removal: RemovalTarget
+    let removal: LibraryTarget
     let ink: Ink
 
     private var detail: String {

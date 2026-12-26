@@ -345,6 +345,7 @@ final class SidebarTests: XCTestCase {
 
 extension SidebarTests {
     func testMenuFollowsClickAndOpensAboveBottomEdge() {
+        _ = NSApplication.shared
         let frame = CGRect(x: -950, y: 120, width: 850, height: 550)
         let size = CGSize(width: 180, height: 112)
         let top = SidebarMenuAnchor(click: CGPoint(x: -848, y: 570), windowFrame: frame)
@@ -354,19 +355,24 @@ extension SidebarTests {
         var requests = 0
         var pins = 0
         var copies = 0
-        let menu = SidebarMenu(pin: { pins += 1 }, copy: { copies += 1 }, trash: { requests += 1 })
+        var renames = 0
+        let menu = SidebarMenu(pin: { pins += 1 }, rename: { renames += 1 }, copy: { copies += 1 }, trash: { requests += 1 })
         let folder = menu.items(pinned: true, canCopy: true, canTrash: false, folder: true)
         XCTAssertEqual(folder.items[0].title, InterfaceLanguage.current("取消置顶", "Unpin"))
-        XCTAssertEqual(folder.items[1].title, InterfaceLanguage.current("复制文件夹路径", "Copy folder path"))
-        XCTAssertFalse(folder.items[3].isEnabled)
+        XCTAssertEqual(folder.items[1].title, InterfaceLanguage.current("重命名…", "Rename…"))
+        XCTAssertFalse(folder.items[1].isEnabled)
+        XCTAssertEqual(folder.items[2].title, InterfaceLanguage.current("复制文件夹路径", "Copy folder path"))
+        XCTAssertFalse(folder.items[4].isEnabled)
         folder.performActionForItem(at: 0)
-        folder.performActionForItem(at: 1)
+        folder.performActionForItem(at: 2)
         XCTAssertEqual(pins, 1)
         XCTAssertEqual(copies, 1)
         let items = menu.items(pinned: false, canCopy: true, canTrash: true)
-        XCTAssertEqual(items.items.count, 4)
-        XCTAssertTrue(items.items[2].isSeparatorItem)
-        items.performActionForItem(at: 3)
+        XCTAssertEqual(items.items.count, 5)
+        XCTAssertTrue(items.items[3].isSeparatorItem)
+        items.performActionForItem(at: 1)
+        XCTAssertEqual(renames, 1)
+        items.performActionForItem(at: 4)
         XCTAssertEqual(requests, 1)
         XCTAssertEqual(menu.items(pinned: true, canCopy: false, canTrash: false).items.last?.isEnabled, false)
     }

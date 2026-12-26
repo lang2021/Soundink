@@ -19,7 +19,11 @@ struct DiaryView: View {
     @State private var toolbarFailed = false
     @State private var focusBody: String?
     @State private var selectNewTitle = false
-    @State private var folderParent: String?
+    private enum Naming {
+        case create(String)
+        case rename(LibraryTarget)
+    }
+    @State private var naming: Naming?
 
     init(recorder: Recorder) {
         self.recorder = recorder
@@ -71,7 +75,7 @@ struct DiaryView: View {
         }
     }
 
-    private var modal: Bool { recorder.quitPhase == .confirm || recorder.prompt != nil || recorder.removal != nil || folderParent != nil }
+    private var modal: Bool { recorder.quitPhase == .confirm || recorder.prompt != nil || recorder.removal != nil || naming != nil }
 
     var body: some View {
         GeometryReader { proxy in
@@ -82,6 +86,9 @@ struct DiaryView: View {
                     LibrarySidebar(library: recorder.library, generation: recorder.generation,
                                    enter: enter, copyPath: copyPath,
                                    canTrash: recorder.canTrash, trash: recorder.requestRemoval,
+                                   rename: { id, folder in
+                                       if let target = recorder.prepareRename(id, folder: folder) { naming = .rename(target) }
+                                   },
                                    copyFolder: copyFolder, canTrashFolder: recorder.canTrashFolder,
                                    trashFolder: recorder.requestFolderRemoval,
                                    entries: recorder.entries, selected: recorder.selected?.id,
@@ -166,11 +173,20 @@ struct DiaryView: View {
         .overlay {
             if recorder.quitPhase == .confirm, let entry = recorder.recordingEntry {
                 QuitRecordingPrompt(recorder: recorder, entry: entry, ink: ink)
-            } else if let folderParent, recorder.quitPhase == .none {
-                FolderNamePrompt(ink: ink, parent: folderParent, cancel: { self.folderParent = nil }) { name in
-                    let path = try NoteDirectory.create(name, under: folderParent)
-                    recorder.library.browse(path)
-                    self.folderParent = nil
+            } else if let naming, recorder.quitPhase == .none {
+                switch naming {
+                case .create(let parent):
+                    NamePrompt(ink: ink, parent: parent, target: nil, cancel: { self.naming = nil }) { name in
+                        let path = try NoteDirectory.create(name, under: parent)
+                        recorder.library.browse(path)
+                        self.naming = nil
+                    }
+                case .rename(let target):
+                    NamePrompt(ink: ink, parent: (target.id as NSString).deletingLastPathComponent,
+                               target: target, name: target.title, cancel: { self.naming = nil }) { name in
+                        try recorder.rename(target, to: name)
+                        self.naming = nil
+                    }
                 }
             } else if let removal = recorder.removal {
                 RemovalPrompt(recorder: recorder, removal: removal, ink: ink)
@@ -180,7 +196,7 @@ struct DiaryView: View {
         }
         .onChange(of: recorder.quitPhase) {
             if recorder.quitPhase == .confirm {
-                folderParent = nil
+                naming = nil
                 sheet = nil
                 NSApp.keyWindow?.makeFirstResponder(nil)
             }
@@ -373,7 +389,7 @@ struct DiaryView: View {
             settingsOpen = true
         case .newFolder:
             guard recorder.library.foldersEnabled, recorder.saveEdits() else { return }
-            folderParent = recorder.library.creationDirectory ?? NoteDirectory.parent(of: recorder.selected)
+            naming = .create(recorder.library.creationDirectory ?? NoteDirectory.parent(of: recorder.selected))
         case .newNote:
             if let id = recorder.newNote() {
                 selectNewTitle = true

@@ -68,6 +68,7 @@ struct LibrarySidebar: View {
     let copyPath: (Entry) -> Void
     let canTrash: (Entry) -> Bool
     let trash: (Entry) -> Void
+    let rename: (String, Bool) -> Void
     let copyFolder: (String) -> Void
     let canTrashFolder: (String) -> Bool
     let trashFolder: (String) -> Void
@@ -234,8 +235,8 @@ struct LibrarySidebar: View {
         case .select: select(value)
         case .folderMenu:
             guard let anchor, library.browsing, library.folders.contains(value) else { return }
-            let owner = SidebarMenu(pin: { library.toggle(value) }, copy: { copyFolder(value) },
-                                    trash: { trashFolder(value) })
+            let owner = SidebarMenu(pin: { library.toggle(value) }, rename: { rename(value, true) },
+                                    copy: { copyFolder(value) }, trash: { trashFolder(value) })
             withExtendedLifetime(owner) {
                 owner.show(at: anchor, pinned: library.pinned.contains(value),
                            canCopy: true, canTrash: canTrashFolder(value), folder: true)
@@ -243,7 +244,8 @@ struct LibrarySidebar: View {
         case .menu:
             guard let anchor, let entry = entries.first(where: { $0.id == value }) else { return }
             // NSMenuItem.target is weak. Retain its owner until tracking ends in release builds.
-            let owner = SidebarMenu(pin: { library.toggle(value) }, copy: { copyPath(entry) }, trash: { trash(entry) })
+            let owner = SidebarMenu(pin: { library.toggle(value) }, rename: { rename(value, false) },
+                                    copy: { copyPath(entry) }, trash: { trash(entry) })
             withExtendedLifetime(owner) {
                 owner.show(at: anchor, pinned: library.pinned.contains(value),
                            canCopy: entry.current != nil, canTrash: canTrash(entry))
@@ -266,6 +268,9 @@ struct LibrarySidebar: View {
                 Button(pinned ? ui("取消置顶", "Unpin") : ui("置顶", "Pin"), systemImage: pinned ? "pin.slash" : "pin") {
                     library.toggle(entry.id)
                 }
+                Button(ui("重命名…", "Rename…"), systemImage: "pencil") {
+                    rename(entry.id, false)
+                }.disabled(!canTrash(entry))
                 if entry.current != nil {
                     Button(ui("复制文件路径", "Copy file path"), systemImage: "doc.on.doc") { copyPath(entry) }
                 }
@@ -365,6 +370,9 @@ struct LibrarySidebar: View {
                                         let pinned = library.pinned.contains(item.id)
                                         Button(pinned ? ui("取消置顶", "Unpin") : ui("置顶", "Pin"),
                                                systemImage: pinned ? "pin.slash" : "pin") { library.toggle(item.id) }
+                                        Button(ui("重命名…", "Rename…"), systemImage: "pencil") {
+                                            rename(item.id, true)
+                                        }.disabled(!canTrashFolder(item.id))
                                         Button(ui("复制文件夹路径", "Copy folder path"), systemImage: "doc.on.doc") {
                                             copyFolder(item.id)
                                         }
