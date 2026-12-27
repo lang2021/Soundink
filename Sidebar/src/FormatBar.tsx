@@ -28,6 +28,14 @@ export function FormatBar({ active, send }: { active: string[]; send: (action: o
     </Select>;
   return <div className="format-bar overflow-x-auto scrollbar-none" role="toolbar" aria-label={t("Markdown 格式")}>
     {table ? <>
+      <div className="grid grid-cols-5 gap-0.5" style={{gridTemplateRows:"repeat(5,4px)"}}>
+        {Array.from({length:25},(_,i) => {
+          const r = Math.floor(i/5)+1, c = i%5+1;
+          return <button key={i} aria-label={r+" × "+c} style={{width:6,height:4,background:r<=rows && c<=cols ? "var(--color-text)" : "var(--color-bg-emphasis)"}}
+            onMouseEnter={() => { setRows(r); setCols(c); }}
+            onClick={() => { send({key:"table",rows:r,cols:c}); setTable(false); }}/>;
+        })}
+      </div>
       {dimension(t("行"), rows, setRows)}
       {dimension(t("列"), cols, setCols)}
       <Button size="sm" onClick={() => { send({ key: "table", rows, cols }); setTable(false); }}>{t("插入表格")}</Button>

@@ -183,6 +183,24 @@ final class Recorder: ObservableObject {
         reload()
     }
 
+    func checkpoint() {
+        guard canBrowse, editor.dirty, editor.saveError == nil, find.rich?.composing != true,
+              find.textView?.hasMarkedText() != true else { return }
+        do {
+            try editor.save(keepEditing: true)
+            if let document = editor.document {
+                if appendTarget?.id == document.id { appendTarget = document }
+                if let index = entries.firstIndex(where: { $0.id == document.id }) {
+                    entries[index] = document.entry
+                }
+            }
+            generation += 1
+        } catch {
+            editor.saveError = error.localizedDescription
+            checkForUpdates()
+        }
+    }
+
     @discardableResult
     func saveEdits() -> Bool {
         guard find.rich?.composing != true else { return false }
@@ -194,7 +212,7 @@ final class Recorder: ObservableObject {
             guard !text.hasMarkedText() else { return false }
         }
         do {
-            let changed = editor.dirty
+            let changed = editor.dirty || editor.hasCheckpoint
             try editor.save()
             message = ""
             if changed {
@@ -215,6 +233,51 @@ final class Recorder: ObservableObject {
 
     func canTrash(_ entry: Entry) -> Bool {
         canBrowse && !entry.isExternal && prompt == nil && entry.id != recordingEntry?.id && entry.id != appendTarget?.id
+    }
+
+    func duplicate(_ entry: Entry) {
+        guard canBrowse, saveEdits() else { return }
+        do {
+            let id = try JournalOutput.duplicate(entry)
+            refresh(id)
+            library.opened(id)
+            library.reveal(id)
+        } catch { message = error.localizedDescription }
+    }
+
+    func batchMove(_ ids: [String], to folder: String) {
+        guard canBrowse, saveEdits() else { return }
+        var failed = [String]()
+        for id in ids {
+            guard let entry = entries.first(where: { $0.id == id }), canTrash(entry) else {
+                failed.append(id)
+                continue
+            }
+            if NoteDirectory.parent(of: entry) == folder { continue }
+            moveNote(id, to: folder)
+            if entries.contains(where: { $0.id == id }) { failed.append(id) }
+        }
+        message = failed.isEmpty ? "" : "未移动 " + failed.joined(separator: "、")
+    }
+
+    func liftFolder(_ id: String) {
+        guard canTrashFolder(id), saveEdits() else { return }
+        let parent = (id as NSString).deletingLastPathComponent
+        guard !parent.isEmpty else { return }
+        let grandparent = (parent as NSString).deletingLastPathComponent
+        let name = (id as NSString).lastPathComponent
+        let next = grandparent.isEmpty ? name : grandparent + "/" + name
+        do {
+            let folder = try FolderTarget(id)
+            let destination = try NoteDirectory.resolve(grandparent, in: Entry.root).appending(path: name)
+            try folder.perform { _ in try folder.relocate(to: destination) }
+            library.renamed(id, to: next)
+            let selectedID = selected?.id
+            if let selectedID, selectedID.hasPrefix(id + "/") {
+                refresh(next + selectedID.dropFirst(id.count))
+            } else { refresh(selectedID) }
+            generation += 1
+        } catch { message = error.localizedDescription }
     }
 
     func moveNote(_ id: String, to folder: String) {

@@ -167,6 +167,30 @@ final class ReadingTests: XCTestCase {
         return nil
     }
 
+    func testCommandPaletteAndFocusMode() async throws {
+        let notes = [("计划", "a.md")]
+        XCTAssertEqual(CommandPalette.results(notes: notes, canEdit: true, query: "计划").first?.2, "a.md")
+        XCTAssertEqual(CommandPalette.results(notes: notes, canEdit: true, query: "导出").first?.1, .export)
+        XCTAssertTrue(CommandPalette.results(notes: notes, canEdit: false, query: "源码").isEmpty)
+        XCTAssertEqual(CommandPalette.results(notes: notes, canEdit: false, query: "专注").first?.1, .focus)
+        _ = NSApplication.shared
+        let recorder = Recorder(preloadModel: false)
+        let host = NSHostingView(rootView: DiaryView(recorder: recorder, windowPinned: .constant(false)))
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 930, height: 660),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let width = recorder.reading.style.maxWidth
+        recorder.actions.send(.focus)
+        try await Task.sleep(for: .milliseconds(80))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(recorder.reading.style.maxWidth, width)
+        recorder.actions.send(.focus)
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertEqual(recorder.reading.style.maxWidth, width)
+    }
+
     func testHybridEditorRoundTrip() async throws {
         _ = NSApplication.shared
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
@@ -186,8 +210,8 @@ final class ReadingTests: XCTestCase {
         ![图](sample.png)
 
         | A | B |
-        | --- | --- |
-        | 阳光 | 海浪 |
+        | :--- | ---: |
+        | [阳光](https://example.org/海浪) | 海浪 |
 
         - [ ] 检查
 
@@ -204,7 +228,7 @@ final class ReadingTests: XCTestCase {
         var fallback = false
         let view = HybridEditor(resource: URL(fileURLWithPath: path), editor: editor, find: find,
                                 entry: entry.id, dark: false, reading: ReadingStyle(), liveWidth: nil,
-                                leave: {}, back: {}, fallback: { fallback = true })
+                                leave: {}, back: {}, fallback: { fallback = true }, notes: [entry])
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 700, height: 540),
                               styleMask: .borderless, backing: .buffered, defer: false)
         let host = NSHostingView(rootView: view)
@@ -236,6 +260,15 @@ final class ReadingTests: XCTestCase {
         find.replacement = "明月"
         find.replace(all: true)
         try await waitFor("true") { editor.draft.contains("明月") }
+        _ = try await web.evaluateJavaScript("""
+            document.querySelector('.ProseMirror').dispatchEvent(new KeyboardEvent('keydown',
+                {key:'z',code:'KeyZ',metaKey:true,bubbles:true,cancelable:true}))
+            """)
+        try await waitFor("document.querySelector('td:last-child').textContent === '海浪'") {
+            editor.draft.contains("| 海浪 |") && editor.draft.contains("[x]")
+        }
+        find.replace(all: true)
+        try await waitFor("true") { editor.draft.contains("明月") }
         find.close(restore: false)
         try editor.save()
         try editor.open(entry, root: folder)
@@ -244,7 +277,8 @@ final class ReadingTests: XCTestCase {
         for fragment in ["title: 复盘", "_今天_", "![图](sample.png)", "明月", "[x]", AudioReference.recording] {
             XCTAssertTrue(saved.contains(fragment), saved)
         }
-        XCTAssertFalse(saved.contains("海浪"))
+        XCTAssertEqual(saved, source.replacingOccurrences(of: "| 海浪 |", with: "| 明月 |")
+            .replacingOccurrences(of: "[ ]", with: "[x]"))
         editor.toggleSource()
         editor.edit()
         editor.draft = """
@@ -274,6 +308,133 @@ final class ReadingTests: XCTestCase {
                 {key:'z', code:'KeyZ', metaKey:true, bubbles:true, cancelable:true}))
             """)
         try await waitFor("!document.querySelector('h1 strong')") { editor.draft.hasPrefix("# 访谈笔记\n") }
+        editor.draft = "~~~mermaid\nflowchart TD\nA --> B\n~~~\n\n$$\nx^2\n$$"
+        try await waitFor("!!document.querySelector('.katex') && !!document.querySelector('.code-options')")
+        _ = try await web.evaluateJavaScript("document.querySelector('.code-options button').click()")
+        try await waitFor("document.querySelector('.ProseMirror img[alt=Mermaid]')?.naturalWidth > 0")
+        _ = try await web.evaluateJavaScript("document.querySelector('.katex').click()")
+        try await waitFor("!!document.querySelector('dialog textarea')")
+        _ = try await web.evaluateJavaScript("document.querySelector('dialog textarea').value='y^2'; document.querySelector('dialog button').click()")
+        try await waitFor("true") { editor.draft.contains("y^2") }
+        editor.draft = "# 标题\n\n段落"
+        try await waitFor("document.querySelector('h1')?.textContent === '标题'")
+        rich.focus(title: true)
+        rich.format(.link)
+        try await waitFor("!!document.querySelector('.note-popup input')")
+        _ = try await web.evaluateJavaScript("document.querySelector('.note-popup input').value='https://example.org'; document.querySelector('.note-popup button').click()")
+        try await waitFor("!!document.querySelector('h1 a')") { editor.draft.contains("[标题](https://example.org)") }
+        _ = try await web.evaluateJavaScript("document.querySelector('h1 a').click()")
+        try await waitFor("document.querySelectorAll('.note-popup button').length === 2")
+        _ = try await web.evaluateJavaScript("document.querySelector('.note-popup button:last-child').click()")
+        try await waitFor("!document.querySelector('h1 a')") { editor.draft == "# 标题\n\n段落" }
+        editor.draft = "# 标题\n\n/tod"
+        try await waitFor("document.querySelector('p')?.textContent === '/tod'")
+        _ = try await web.evaluateJavaScript("""
+            (() => {
+              const p = document.querySelector('p'), selection = window.getSelection();
+              selection.collapse(p.firstChild, 4);
+              p.focus();
+              document.execCommand('insertText',false,'o');
+            })()
+            """)
+        try await waitFor("document.querySelector('.note-popup button')?.textContent === '任务清单'")
+        _ = try await web.evaluateJavaScript("document.querySelector('.note-popup button').click()")
+        try await waitFor("!!document.querySelector('input[type=checkbox]')")
+        editor.draft = "# 标题\n\n| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |"
+        try await waitFor("document.querySelectorAll('td').length === 3")
+        _ = try await web.evaluateJavaScript("""
+            (() => {
+              const cell = document.querySelector('td:last-child'), box = cell.getBoundingClientRect();
+              cell.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:box.x+12,clientY:box.y+12}));
+              document.querySelector('.note-popup button').click();
+            })()
+            """)
+        try await waitFor("document.querySelectorAll('td').length === 6")
+        _ = try await web.evaluateJavaScript("""
+            document.querySelector('.ProseMirror').dispatchEvent(new KeyboardEvent('keydown',
+                {key:'z',code:'KeyZ',metaKey:true,bubbles:true,cancelable:true}))
+            """)
+        try await waitFor("document.querySelectorAll('td').length === 3")
+        editor.draft = "# 标题\n\n段落"
+        try await waitFor("document.querySelector('p')?.textContent === '段落'")
+        _ = try await web.evaluateJavaScript("""
+            (() => {
+              const p = document.querySelector('p');
+              window.getSelection().collapse(p.firstChild,2);
+              document.execCommand('insertText',false,'[[标');
+            })()
+            """)
+        try await waitFor("document.querySelector('.note-popup button')?.textContent === '标题'")
+        _ = try await web.evaluateJavaScript("""
+            document.querySelector('.ProseMirror').dispatchEvent(new KeyboardEvent('keydown',
+                {key:'Enter',code:'Enter',bubbles:true,cancelable:true}))
+            """)
+        try await waitFor("!!document.querySelector('[data-wikilink]')") { editor.draft.contains("[[标题]]") }
+        _ = try await web.evaluateJavaScript("""
+            (() => {
+              const dt = new DataTransfer();
+              const canvas = document.createElement('canvas');
+              canvas.width = 12;
+              const bytes = Uint8Array.from(atob(canvas.toDataURL().split(',')[1]), c => c.charCodeAt(0));
+              dt.items.add(new File([bytes], 'picture.png', {type:'image/png'}));
+              document.querySelector('.ProseMirror').dispatchEvent(new ClipboardEvent('paste',
+                {clipboardData:dt,bubbles:true,cancelable:true}));
+            })()
+            """)
+        try await waitFor("document.querySelector('img[data-path]')?.naturalWidth === 12") { editor.draft.contains("![图片]") }
+        let imageText = try XCTUnwrap(editor.draft.components(separatedBy: "\n").first { $0.hasPrefix("![图片]") })
+        XCTAssertNotNil(ManuscriptBlocks.decode(imageText, file: file))
+        editor.draft = "# 标题\n\n| A | B | C | D | E | F | G | H |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |\n\n![图](sample.png)"
+        try await waitFor("document.querySelectorAll('td').length === 8 && document.querySelector('img[data-path]')?.naturalWidth === 4")
+        let printLayout = try await web.evaluateJavaScript("""
+            (() => {
+              const table = document.querySelector('table');
+              const img = document.querySelector('img[data-path]');
+              return table.querySelectorAll('td').length === 8 && img.naturalWidth === 4 &&
+                [...document.styleSheets].some(s => [...s.cssRules].some(r => r.cssText.includes('@media print')));
+            })()
+            """)
+        XCTAssertEqual(printLayout as? Bool, true)
+        let pdf = try await web.pdf(configuration: WKPDFConfiguration())
+        XCTAssertTrue(pdf.starts(with: Data("%PDF".utf8)))
+        let printInfo = NSPrintInfo.shared.copy() as! NSPrintInfo
+        let printed = try await HybridEditor.Coordinator.printPDF(web, info: printInfo)
+        XCTAssertGreaterThan(printed.pageCount, 0)
+        let first = try XCTUnwrap(printed.page(at: 0))
+        XCTAssertTrue(first.string?.contains("H") == true)
+        XCTAssertTrue(first.string?.contains("8") == true)
+        XCTAssertTrue(first.bounds(for: .mediaBox).width <= printInfo.paperSize.width)
+        XCTAssertNotNil(printed.printOperation(for: printInfo, scalingMode: .pageScaleDownToFit, autoRotate: false))
+        editor.draft = "# 测试\n\n**粗体词语** 和普通文字"
+        try await waitFor("!!document.querySelector('strong')")
+        _ = try await web.evaluateJavaScript("""
+            (() => {
+              const word = document.querySelector('strong').firstChild;
+              window.getSelection().collapse(word,2);
+              document.dispatchEvent(new Event('selectionchange'));
+            })()
+            """)
+        try await waitFor("true") { find.richActive.contains("bold") }
+        let copied = try await web.evaluateJavaScript("""
+            (() => {
+              const dt = new DataTransfer();
+              const word = document.querySelector('strong').firstChild;
+              window.getSelection().setBaseAndExtent(word,0,word,4);
+              document.dispatchEvent(new Event('selectionchange'));
+              return true;
+            })()
+            """)
+        XCTAssertEqual(copied as? Bool, true)
+        try await Task.sleep(for: .milliseconds(100))
+        let selection = try await web.evaluateJavaScript("""
+            (() => {
+              const dt = new DataTransfer();
+              document.querySelector('.ProseMirror').dispatchEvent(new ClipboardEvent('copy',
+                {clipboardData:dt,bubbles:true,cancelable:true}));
+              return dt.getData('text/plain');
+            })()
+            """)
+        XCTAssertEqual(selection as? String, "**粗体词语**")
         editor.draft = "<details>raw</details>"
         for _ in 0..<100 where !fallback { try await Task.sleep(for: .milliseconds(25)) }
         XCTAssertTrue(fallback)

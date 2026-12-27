@@ -111,6 +111,9 @@ function Sidebar({ state }: { state: State }) {
     window.addEventListener("blur", close);
     return () => window.removeEventListener("blur", close);
   }, []);
+  const [multiple, setMultiple] = useState<string[]>([]);
+  const anchor = useRef(-1);
+  useLayoutEffect(() => { setMultiple([]); anchor.current = -1; }, [state.epoch, state.query]);
   const selectedIndex = state.rows.findIndex(row => row.id === state.selected);
   const send = (action: Action, value = "") => {
     if (!state.locked) post({ action, value, epoch: state.epoch });
@@ -172,7 +175,7 @@ function Sidebar({ state }: { state: State }) {
     }
     if (!["ArrowDown", "ArrowUp", "Enter"].includes(e.key)) return;
     e.preventDefault();
-    if (!state.rows.length || state.searching || (field.current && field.current.value !== state.query)) return;
+    if (!state.rows.length || (field.current && field.current.value !== state.query)) return;
     const index = current ? Number(current.dataset.entry) : -1;
     if (e.key === "Enter") {
       const row = state.rows[Math.max(index, 0)];
@@ -195,7 +198,10 @@ function Sidebar({ state }: { state: State }) {
         onDragEnd={({ over }) => {
           const target = over?.data.current?.path;
           if (drag && !state.locked && drag.epoch === state.epoch && typeof target === "string") {
-            post({ action: "move", value: drag.row.id, target, epoch: drag.epoch });
+            const ids = multiple.includes(drag.row.id) ? multiple : [drag.row.id];
+            const pending = ids.filter(id => id.slice(0,Math.max(0,id.lastIndexOf("/"))) !== target);
+            if (pending.length) post({ action: "move", value: pending[0], ids:pending, target, epoch: drag.epoch });
+            setMultiple([]);
           }
           setDrag(null);
         }}>
@@ -276,12 +282,30 @@ function Sidebar({ state }: { state: State }) {
               return <FolderRow key={row.id} row={row} index={i} chosen={state.directory === row.id}
                                 disabled={state.locked} toggle={() => send("folder", row.id)}/>;
             }
-            const selected = state.selected === row.id;
-            const active = selected && state.active;
+            const selected = multiple.length ? multiple.includes(row.id) : state.selected === row.id;
+            const active = state.selected === row.id && state.active;
             return (
               <DragNote key={row.id} row={row} disabled={state.locked || !state.foldersEnabled || state.recent || !!state.query}>
               <div data-entry={i} data-current={selected} data-active={!!active} inert={state.locked}
-                   onClick={() => { if (!state.locked) { focusRow(i); send("select", row.id); } }}>
+                   onClick={event => {
+                     if (state.locked) return;
+                     focusRow(i);
+                     if (event.shiftKey || event.metaKey) {
+                       const previous = anchor.current < 0 ? Math.max(0,selectedIndex) : anchor.current;
+                       if (event.shiftKey) {
+                         setMultiple(state.rows.slice(Math.min(i,previous),Math.max(i,previous)+1)
+                           .filter(item => item.expanded == null).map(item => item.id));
+                       } else {
+                         const chosen = multiple.length ? multiple : state.selected ? [state.selected] : [];
+                         setMultiple(chosen.includes(row.id) ? chosen.filter(id => id!==row.id) : [...chosen,row.id]);
+                         anchor.current = i;
+                       }
+                       return;
+                     }
+                     anchor.current = i;
+                     setMultiple([]);
+                     send("select",row.id);
+                   }}>
                 <CachedItem title={active || row.title} meta={row.time} subtitle={active ? "" : row.detail}
                             isSelected={selected} isPinned={row.pinned}/>
               </div>

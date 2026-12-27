@@ -7,11 +7,14 @@ import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import Image from "@tiptap/extension-image";
 import { Plugin, Selection } from "@tiptap/pm/state";
+import { closeHistory } from "@tiptap/pm/history";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node } from "@tiptap/pm/model";
 import { Frontmatter } from "./Frontmatter";
 import { Wikilink } from "./Wikilink";
 import "./editor.css";
+import { blocks } from "./Blocks";
+import { interactions } from "./Interactions";
 
 type Appearance = { dark: boolean; width: number; reading: {
   family: string; chinese: string; size: number; weight: number; lineHeight: number;
@@ -43,6 +46,44 @@ function appearance({ dark, width, reading: r }: Appearance, root: HTMLElement) 
 
 // Keep source spelling and whitespace for unedited blocks. If the token stream
 // cannot be mapped losslessly, leave that document to the native editor.
+function rewriteTable(editor: Editor, before: Node, after: Node, raw: string) {
+  if (before.type.name !== "table" || after.type !== before.type || before.childCount !== after.childCount) return;
+  const md = editor.markdown!;
+  const lines = raw.split("\n");
+  if (lines.length !== before.childCount + 1) return;
+  for (let r = 0; r < before.childCount; r++) {
+    const old = before.child(r), next = after.child(r);
+    if (old.eq(next)) continue;
+    if (old.childCount !== next.childCount) return;
+    const line = r ? r+1 : 0;
+    const cells = lines[line].split(/(?<!\\)\|/);
+    const offset = cells[0].trim() === "" ? 1 : 0;
+    for (let i = 0; i < old.childCount; i++) {
+      const a = old.child(i), b = next.child(i);
+      if (a.eq(b)) continue;
+      const value = cells[i+offset];
+      if (value === undefined) return;
+      const inline = (n: Node) => md.serialize({type:"doc",content:[n.firstChild!.toJSON()]});
+      const previous = inline(a), updated = inline(b);
+      const start = previous.length;
+      let left = 0, right = 0;
+      while (left < start && previous[left] === updated[left]) left++;
+      while (right < start-left && right < updated.length-left &&
+             previous.at(-1-right) === updated.at(-1-right)) right++;
+      const changed = previous.slice(left, previous.length-right);
+      const replacement = updated.slice(left, updated.length-right);
+      const pos = value.indexOf(changed);
+      cells[i+offset] = changed && pos >= 0 && pos === value.lastIndexOf(changed)
+        ? value.slice(0,pos)+replacement+value.slice(pos+changed.length)
+        : value.replace(value.trim(), updated);
+    }
+    lines[line] = cells.join("|");
+  }
+  const result = lines.join("\n");
+  const parsed = md.parse(result).content;
+  if (parsed?.length === 1 && editor.schema.nodeFromJSON(parsed[0]).eq(after)) return result;
+}
+
 function writer(editor: Editor, original: string) {
   const md = editor.markdown!;
   const source = original.replace(/\r\n/g, "\n");
@@ -62,7 +103,9 @@ function writer(editor: Editor, original: string) {
   // Parse complete top-level tokens in isolation. The shared Markdown lexer can
   // otherwise yield an empty blockquote following a nested task list.
   const content = blocks.map(({raw}) => {
-    const parts = md.parse(raw).content ?? [];
+    const formula = raw.match(/^\$\$([\s\S]+?)\$\$$/);
+    if (formula) return {type:"blockMath",attrs:{latex:formula[1].trim()}};
+    const parts = md.parse(raw.replace(/^~~~([^\n]*)\n([\s\S]*?)\n~~~$/,"\x60\x60\x60$1\n$2\n\x60\x60\x60")).content ?? [];
     if (parts.length !== 1) throw Error("unsupported block");
     return parts[0];
   });
@@ -84,7 +127,8 @@ function writer(editor: Editor, original: string) {
       const block = blocks[pos];
       if (block) output += block.raw;
       else if (node.type.name !== "paragraph" || node.content.size)
-        output += md.serialize({type:"doc",content:[node.toJSON()]});
+        output += (blocks[i] && i < initial.childCount && rewriteTable(editor,initial.child(i),node,blocks[i].raw))
+          || md.serialize({type:"doc",content:[node.toJSON()]});
       if (i+1 < doc.childCount) {
         const next = positions.get(doc.child(i+1));
         const sameSlot = doc.childCount === initial.childCount && (pos === i || next === i+1);
@@ -100,6 +144,7 @@ export function installEditor(post: (event: object) => void) {
   const root = document.getElementById("root")!;
   root.className = "manuscript";
   let editor: Editor, generation = 0, query = "", index = 0;
+  let actions: ReturnType<typeof interactions>;
   let hits: {from:number; to:number}[] = [];
   const send = (action: string, data = {}) => post({ action, generation, ...data });
   const search = Extension.create({
@@ -137,6 +182,8 @@ export function installEditor(post: (event: object) => void) {
     const {doc,selection:{from,to}} = editor.state;
     const text = doc.textBetween(from,to);
     switch (key) {
+      case "link": return actions.link();
+      case "image": return send("imagePicker");
       case "bold": return chain.toggleBold().run();
       case "italic": return chain.toggleItalic().run();
       case "strike": return chain.toggleStrike().run();
@@ -150,13 +197,12 @@ export function installEditor(post: (event: object) => void) {
       case "block": return chain.toggleCodeBlock().run();
       case "rule": return chain.setTextSelection(to).setHorizontalRule().run();
       case "table": return chain.setTextSelection(to).insertTable({rows,cols,withHeaderRow:true}).run();
-      case "link": case "image": case "wiki": case "math": {
+      case "math": return chain.insertContent({type:"blockMath",attrs:{latex:text || "x"}}).run();
+      case "wiki": {
         if (!editor.state.selection.$from.sameParent(editor.state.selection.$to)) return false;
-        const image = key === "image";
-        const label = text || (image ? "图片" : "链接");
-        const prefix = key === "wiki" ? "[[" : key === "math" ? "$$\n" : (image ? "![" : "[")+label+"](";
-        const field = key === "link" ? "https://" : image ? "图片路径" : text;
-        const suffix = key === "wiki" ? "]]" : key === "math" ? "\n$$" : ")";
+        const prefix = key === "wiki" ? "[[" : "$$\n";
+        const field = text;
+        const suffix = key === "wiki" ? "]]" : "\n$$";
         const start = from + prefix.length;
         return chain.insertContent({type:"text",text:prefix+field+suffix})
           .setTextSelection({from:start,to:start+field.length}).run();
@@ -169,17 +215,37 @@ export function installEditor(post: (event: object) => void) {
     hits = [];
     editor = new Editor({
       element: root,
-      extensions: [StarterKit.configure({link:{openOnClick:false,autolink:false},trailingNode:false}),
-        Picture,TaskList,TaskItem.configure({nested:true}),TableKit.configure({table:{resizable:false}}),
+      extensions: [StarterKit.configure({codeBlock:false,link:{openOnClick:false,autolink:false},trailingNode:false}),
+        ...blocks(send,() => editor), Picture,TaskList,TaskItem.configure({nested:true}),TableKit.configure({table:{resizable:false}}),
         Frontmatter,Wikilink,Markdown,search],
       content: "",
       editorProps: { attributes:{class:"prose",spellcheck:"false"},
+        handleDOMEvents: { copy: (view, event) => {
+          if (view.state.selection.empty || !event.clipboardData) return false;
+          const content = view.state.selection.content().content.toJSON();
+          const text = editor.markdown!.serialize({type:"doc",content});
+          event.clipboardData.setData("text/plain",text);
+          event.preventDefault();
+          return true;
+        }},
+        handlePaste: (_, event) => {
+          const file = event.clipboardData?.files[0];
+          if (!file || !file.type.startsWith("image/") || file.size > 32000000) return false;
+          const reader = new FileReader();
+          const current = generation;
+          reader.onload = () => {
+            if (current === generation) send("imagePaste",{text:String(reader.result).split(",")[1]});
+          };
+          reader.readAsDataURL(file);
+          return true;
+        },
         handleKeyDown: (_,event) => {
           if (event.key !== "Escape" || event.isComposing) return false;
           send("escape"); return true;
         }},
     });
     const markdown = writer(editor,text);
+    actions = interactions(editor,send);
     root.scrollTop = 0;
     editor.on("focus",() => { send("focus"); selection(); });
     editor.on("selectionUpdate",selection);
@@ -191,13 +257,32 @@ export function installEditor(post: (event: object) => void) {
     send("selection",{active:[]});
     if (query) find(true);
   }
+  root.addEventListener("scroll", () => {
+    const top = root.getBoundingClientRect().top;
+    const block = [...root.querySelectorAll(".prose > *")].find(n => n.getBoundingClientRect().bottom > top);
+    if (block) send("visible",{text:block.textContent?.trim().slice(0,80)});
+  });
   root.addEventListener("compositionstart",() => send("composition",{active:true}));
   root.addEventListener("compositionend",() => queueMicrotask(() => send("composition",{active:false})));
   root.addEventListener("mousedown",e => { if (e.target === root) send("leave"); });
   Object.assign(window,{ manuscriptCommand(c:Command) {
-    if (c.action === "load") { generation = c.generation; load(c.text); return; }
+    if (c.action === "load") {
+      generation = c.generation;
+      load(c.text);
+      if (c.key) [...root.querySelectorAll(".prose > *")].find(n => n.textContent?.includes(c.key))?.scrollIntoView();
+      return;
+    }
     if (c.generation !== generation) return;
     switch (c.action) {
+      case "copyHTML": {
+        const copy = editor.view.dom.cloneNode(true) as HTMLElement;
+        copy.querySelectorAll(".code-options, .ProseMirror-separator, .ProseMirror-trailingBreak, [hidden]").forEach(n => n.remove());
+        copy.querySelectorAll("[contenteditable]").forEach(n => n.removeAttribute("contenteditable"));
+        send("html",{text:copy.innerHTML});
+        break;
+      }
+      case "suggest": actions.suggest(c.text, (c as Command & {items: Parameters<typeof actions.suggest>[1]}).items); break;
+      case "insertImage": editor.chain().focus().setImage({src:c.key,alt:"图片"}).run(); break;
       case "style": appearance(c.style,root); break;
       case "focus":
         if (c.all) editor.commands.setTextSelection({from:1,to:1+editor.state.doc.firstChild!.content.size});
@@ -206,7 +291,7 @@ export function installEditor(post: (event: object) => void) {
       case "find": query=c.text; index=c.index; find(true); break;
       case "replace": {
         if (c.key !== query) return;
-        const tr = editor.state.tr;
+        const tr = closeHistory(editor.state.tr);
         for (const {from,to} of (c.all ? hits.slice().reverse() : hits.slice(index,index+1))) tr.insertText(c.text,from,to);
         editor.view.dispatch(tr); break;
       }

@@ -38,7 +38,7 @@ struct SidebarState: Encodable, Equatable {
               body["epoch"] as? Int == epoch, let value = body["value"] as? String else { return nil }
         switch action {
         case .menu, .select, .enter:
-            guard !searching, rows.contains(where: { $0.id == value && $0.expanded == nil }) else { return nil }
+            guard rows.contains(where: { $0.id == value && $0.expanded == nil }) else { return nil }
         case .query:
             guard showing else { return nil }
         case .folder, .folderMenu:
@@ -63,6 +63,7 @@ struct ScratchSidebar: NSViewRepresentable {
     let perform: (SidebarState.Action, String, SidebarMenuAnchor?) -> Void
     let fallback: () -> Void
     var move: (String, String) -> Void = { _, _ in }
+    var batchMove: ([String], String) -> Void = { _, _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -119,7 +120,13 @@ struct ScratchSidebar: NSViewRepresentable {
         override func receive(_ body: [String: Any]) {
             guard let (action, value) = last?.validate(body) else { return }
             if action == .move, let target = body["target"] as? String {
-                parent.move(value, target)
+                if let ids = body["ids"] as? [String], ids.count > 1 {
+                    guard let state = last, ids.first == value, Set(ids).count == ids.count,
+                          ids.allSatisfy({ id in
+                              state.rows.contains { $0.id == id && $0.expanded == nil && $0.movable }
+                          }) else { return }
+                    parent.batchMove(ids, target)
+                } else { parent.move(value, target) }
             } else if action == .menu || action == .folderMenu {
                 guard let web, let anchor = SidebarMenuAnchor(body, in: web) else { return }
                 parent.perform(action, value, anchor)
@@ -165,6 +172,7 @@ final class SidebarMenu: NSObject {
     private let rename: () -> Void
     private let copy: () -> Void
     private let trash: () -> Void
+    var extra: (String, () -> Void)?
 
     init(pin: @escaping () -> Void, rename: @escaping () -> Void, copy: @escaping () -> Void, trash: @escaping () -> Void) {
         self.pin = pin
@@ -189,6 +197,7 @@ final class SidebarMenu: NSObject {
             let title = folder ? ui("复制文件夹路径", "Copy folder path") : ui("复制文件路径", "Copy file path")
             _ = add(title, "doc.on.doc", #selector(copyFile))
         }
+        if let extra { _ = add(extra.0, "square.on.square", #selector(extraAction)) }
         menu.addItem(.separator())
         let remove = add(ui("移到废纸篓…", "Move to Trash…"), "trash", #selector(moveToTrash))
         remove.isEnabled = canTrash
@@ -203,6 +212,7 @@ final class SidebarMenu: NSObject {
         menu.popUp(positioning: nil, at: anchor.origin(for: menu.size), in: nil)
     }
 
+    @objc private func extraAction() { extra?.1() }
     @objc private func toggle() { pin() }
     @objc private func renameItem() { rename() }
     @objc private func copyFile() { copy() }

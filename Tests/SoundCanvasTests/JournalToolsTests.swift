@@ -273,6 +273,27 @@ final class JournalToolsTests: XCTestCase {
     }
 
     @MainActor
+    func testNativeTableFindAndSourceSyntax() throws {
+        let source = "| 名称 | 值 |\n| :--- | ---: |\n| [链接](https://example.org/表中词语) | 表中词语 |"
+        let view = NSTextView(frame: NSRect(x: 0,y: 0,width: 600,height: 420))
+        view.string = source
+        let storage = try XCTUnwrap(view.textStorage)
+        ManuscriptMarks.apply(to: storage, style: ReadingStyle(), ink: .labelColor)
+        let blocks = ManuscriptBlocks.parse(storage, style: ReadingStyle(), ink: .labelColor) { _ in nil }
+        ManuscriptBlocks.layout(blocks, in: storage, width: 550, reveal: nil)
+        let find = PageSearch()
+        find.textView = view
+        find.open(replace: false)
+        find.query = "表中词语"
+        XCTAssertEqual(find.ranges, [(source as NSString).range(of: "表中词语", options: .backwards)])
+        find.query = "https://"
+        XCTAssertTrue(find.ranges.isEmpty)
+        storage.setAttributes([:], range: NSRange(location: 0, length: storage.length))
+        find.query = "---:"
+        XCTAssertEqual(find.ranges.count, 1)
+    }
+
+    @MainActor
     func testArticleBlocksPreserveMarkdownAndReflow() async throws {
         let dir = root.appending(path: "attachments")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -832,6 +853,131 @@ final class JournalToolsTests: XCTestCase {
         library.close()
         library.toggleFolder(path)
         XCTAssertEqual(library.visible(entries).count, 2)
+    }
+
+    @MainActor
+    func testHeadlineSearchBeforeFullText() async throws {
+        try Entry.files.createDirectory(at: root, withIntermediateDirectories: true)
+        var entries = [Entry]()
+        for i in 0..<200 {
+            let file = root.appending(path: "note-\(i).md")
+            let title = i == 199 ? "标题命中" : "普通笔记"
+            let body = i == 32 ? String(repeating: "正文", count: 200) + "仅在全文中命中" : "正文"
+            try Data("# \(title)\n\n\(body)".utf8).write(to: file)
+            entries.append(try Entry(markdown: file, relativeID: file.lastPathComponent))
+        }
+        let previews = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, JournalPreview($0)) })
+        let early = LibrarySearch.headlines("命中", in: entries, previews: previews)
+        XCTAssertEqual(early, ["note-199.md"])
+        let full = await LibrarySearch.matches("命中", in: entries)
+        XCTAssertEqual(early.union(full).count, 2)
+    }
+
+    @MainActor
+    func testCopyOutsideAndBatchMove() throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        try Entry.files.createDirectory(at: root, withIntermediateDirectories: true)
+        let file = root.appending(path: "外部.md")
+        try Data("# 原文\n\n文字".utf8).write(to: file)
+        let external = try Entry.openedMarkdown(file)
+        let box = UUID().uuidString
+        let directory = Entry.root.appending(path: box)
+        let target = directory.appending(path: "子目录/目标")
+        try Entry.files.createDirectory(at: target, withIntermediateDirectories: true)
+        defer { try? Entry.files.removeItem(at: directory) }
+        XCTAssertEqual(try JournalOutput.duplicate(external, in: directory), "外部.md")
+        XCTAssertEqual(try JournalOutput.duplicate(external, in: directory), "外部-2.md")
+        XCTAssertEqual(try Data(contentsOf: file), Data("# 原文\n\n文字".utf8))
+        try Data("冲突".utf8).write(to: target.appending(path: "外部.md"))
+        let recorder = Recorder(preloadModel: false)
+        recorder.library.recentOnly = false
+        recorder.library.foldersEnabled = true
+        recorder.batchMove([box + "/外部.md",box + "/外部-2.md"], to: box + "/子目录/目标")
+        XCTAssertTrue(recorder.message.contains("外部.md"))
+        XCTAssertTrue(Entry.files.fileExists(atPath: target.appending(path: "外部-2.md").path))
+        XCTAssertEqual(try String(contentsOf: target.appending(path: "外部.md"), encoding: .utf8), "冲突")
+        recorder.liftFolder(box + "/子目录/目标")
+        XCTAssertTrue(Entry.files.fileExists(atPath: directory.appending(path: "目标/外部-2.md").path))
+    }
+
+    @MainActor
+    func testCheckpointHistoryAndExternalConflict() throws {
+        let entry = try fixture("checkpoint", "开始")
+        let editor = JournalEditor()
+        try editor.open(entry)
+        editor.edit()
+        editor.draft = "第一次"
+        try editor.save(keepEditing: true)
+        XCTAssertTrue(editor.editing)
+        XCTAssertFalse(editor.dirty)
+        editor.draft = "第二次"
+        try editor.save(keepEditing: true)
+        let current = try Entry(entry.original.deletingLastPathComponent())
+        XCTAssertEqual(try current.revisions().count, 2)
+        XCTAssertTrue(try current.read().contains("第二次"))
+        editor.draft = "第三次"
+        try Data("外部修改".utf8).write(to: try XCTUnwrap(current.current))
+        XCTAssertTrue(editor.changedOnDisk(current))
+        XCTAssertThrowsError(try editor.save(keepEditing: true))
+        XCTAssertEqual(editor.draft, "第三次")
+        XCTAssertEqual(try current.read(), "外部修改")
+    }
+
+    @MainActor
+    func testDocumentPreviewAndSharedPictureMove() throws {
+        guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
+        let box = UUID().uuidString
+        let folder = Entry.root.appending(path: box)
+        let destination = folder.appending(path: "归档")
+        try Entry.files.createDirectory(at: destination, withIntermediateDirectories: true)
+        defer { try? Entry.files.removeItem(at: folder) }
+        let file = folder.appending(path: "capture-123.md")
+        let picture = "![封面](图%201.png)"
+        let source = "---\nsource: example\n---\n\n## 原文\n\n\(picture)\n\n# 真实文章标题\n\n正文词语"
+        let image = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0))
+        let data = try XCTUnwrap(image.representation(using: .png, properties: [:]))
+        try data.write(to: folder.appending(path: "图 1.png"))
+        try data.write(to: destination.appending(path: "图 1.png"))
+        try Data(source.utf8).write(to: file)
+        let shared = folder.appending(path: "另一本.md")
+        try Data(source.utf8).write(to: shared)
+        let entry = try Entry(markdown: file, relativeID: box + "/capture-123.md")
+        XCTAssertEqual(JournalPreview(entry).title, "真实文章标题")
+        XCTAssertEqual(JournalPreview(entry).detail, "正文词语")
+        let base = try entry.document()
+        try entry.revise(source + "新稿", basedOn: base.base)
+        let id = try NoteTarget(entry).move(to: box + "/归档")
+        let moved = try Entry(markdown: Entry.root.appending(path: id), relativeID: id)
+        let versions = try moved.revisions()
+        for version in versions {
+            let line = try XCTUnwrap(try version.read().components(separatedBy: "\n").first { $0.hasPrefix("![") })
+            XCTAssertNotNil(ManuscriptBlocks.decode(line, file: version.id))
+            XCTAssertTrue(line.contains("../"))
+        }
+        try moved.revise(versions[0].read(), basedOn: versions[1], restoring: true, source: versions[0].id)
+        XCTAssertEqual(try moved.read(), source.replacingOccurrences(of: "图%201.png", with: "../图%201.png"))
+        XCTAssertNotNil(ManuscriptBlocks.decode(picture, file: shared))
+        let outside = root.appending(path: "outside.png")
+        try Entry.files.createDirectory(at: root, withIntermediateDirectories: true)
+        try data.write(to: outside)
+        let link = folder.appending(path: "escape.png")
+        try Entry.files.createSymbolicLink(at: link, withDestinationURL: outside)
+        XCTAssertNil(ManuscriptBlocks.decode("![图](escape.png)", file: shared))
+        XCTAssertEqual(try Data(contentsOf: shared), Data(source.utf8))
+        XCTAssertThrowsError(try NoteTarget(moved).move(to: box, filename: "另一本.md"))
+        XCTAssertEqual(try Data(contentsOf: shared), Data(source.utf8))
+        try Entry.files.createDirectory(at: root, withIntermediateDirectories: true)
+        let exported = root.appending(path: "导出.md")
+        try JournalOutput.writeExport(moved.read(), from: moved.original, to: exported)
+        let line = try XCTUnwrap(try String(contentsOf: exported, encoding: .utf8)
+            .components(separatedBy: "\n").first { $0.hasPrefix("![") })
+        XCTAssertNotNil(ManuscriptBlocks.decode(line, file: exported))
+        XCTAssertNil(ManuscriptBlocks.decode("![图](../图%201.png)", file: exported))
+        let renamed = try NoteTarget(moved).move(to: box, filename: "手动名称.md")
+        let named = try Entry(markdown: Entry.root.appending(path: renamed), relativeID: renamed)
+        XCTAssertEqual(JournalPreview(named).title, "手动名称")
     }
 
     @MainActor

@@ -204,6 +204,7 @@ enum ManuscriptMarks {
 @MainActor
 enum ManuscriptBlocks {
     static let key = NSAttributedString.Key("SoundCanvas.preview")
+    static let cellText = NSAttributedString.Key("SoundCanvas.cellText")
     enum Kind {
         case rule, separator
         case row([NSAttributedString], [CGFloat], Bool)
@@ -229,11 +230,13 @@ enum ManuscriptBlocks {
 
     nonisolated static func decode(_ line: String, file: URL) -> CGImage? {
         guard let raw = picturePath(line) else { return nil }
-        let path = raw.removingPercentEncoding ?? raw
+        guard let path = raw.removingPercentEncoding, !path.contains("\0") else { return nil }
         let parent = file.deletingLastPathComponent()
+        let root = Entry.root.standardizedFileURL
+        let boundary = file.standardizedFileURL.pathComponents.starts(with: root.pathComponents) ? root : parent
         guard !path.hasPrefix("/"), !path.contains("://"),
-              let url = AudioReference.localFile(parent.appending(path: path), in: parent),
-              ["jpg","jpeg","png","gif","webp","heic","tiff","avif"].contains(url.pathExtension.lowercased()),
+              let url = AudioReference.localFile(parent.appending(path: path), in: boundary),
+              AudioReference.imageExtensions.contains(url.pathExtension.lowercased()),
               let info = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
               let bytes = info.fileSize, bytes < 64_000_000 else { return nil }
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -389,6 +392,23 @@ enum ManuscriptBlocks {
             let anchor = NSMaxRange(text.rangeOfComposedCharacterSequence(at: block.range.location))
             let hidden = NSRange(location: anchor, length: max(0, end - anchor))
             storage.addAttribute(ManuscriptMarks.delimiter, value: true, range: hidden)
+            if case .row(let cells, _, _) = block.kind {
+                let raw = text.substring(with: block.range) as NSString
+                let separators = try! NSRegularExpression(pattern: #"(?<!\\)\|"#)
+                let dividers = separators.matches(in: raw as String, range: NSRange(location: 0, length: raw.length))
+                let offset = (raw as String).trimmingCharacters(in: .whitespaces).hasPrefix("|") ? 1 : 0
+                for (column, cell) in cells.enumerated() {
+                    let boundary = column + offset
+                    guard boundary <= dividers.count else { break }
+                    let start = boundary == 0 ? 0 : NSMaxRange(dividers[boundary - 1].range)
+                    let end = boundary < dividers.count ? dividers[boundary].range.location : raw.length
+                    let range = raw.range(of: cell.string, options: [], range: NSRange(location: start, length: end - start))
+                    if range.location != NSNotFound && range.length > 0 {
+                        storage.addAttribute(cellText, value: column, range: NSRange(
+                            location: block.range.location + range.location, length: range.length))
+                    }
+                }
+            }
         }
     }
 
@@ -415,11 +435,21 @@ enum ManuscriptBlocks {
             case .row(let cells, let fractions, let header):
                 if header { ink.withAlphaComponent(0.06).setFill(); rect.fill() }
                 var x = rect.minX
-                for (cell, fraction) in zip(cells, fractions) {
+                for (column, pair) in zip(cells, fractions).enumerated() {
+                    let (cell, fraction) = pair
                     let box = NSRect(x: x, y: rect.minY, width: rect.width * fraction, height: rect.height)
                     ink.withAlphaComponent(0.18).setStroke()
                     NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5)).stroke()
-                    cell.draw(with: box.insetBy(dx: 9, dy: 6), options: options)
+                    let highlighted = NSMutableAttributedString(attributedString: cell)
+                    storage.enumerateAttribute(cellText, in: block.range) { value, range, _ in
+                        guard value as? Int == column else { return }
+                        for n in 0..<min(cell.length, range.length) {
+                            if let color = lm.temporaryAttribute(.backgroundColor, atCharacterIndex: range.location + n, effectiveRange: nil) {
+                                highlighted.addAttribute(.backgroundColor, value: color, range: NSRange(location: n, length: 1))
+                            }
+                        }
+                    }
+                    highlighted.draw(with: box.insetBy(dx: 9, dy: 6), options: options)
                     x += box.width
                 }
             }

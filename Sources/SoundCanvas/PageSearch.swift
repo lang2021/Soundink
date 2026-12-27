@@ -65,6 +65,7 @@ struct QueryField: NSViewRepresentable {
 
 @MainActor
 final class PageSearch: ObservableObject {
+    var visibleParagraph = ""
     weak var rich: HybridEditor.Coordinator?
     @Published var richActive: [String] = []
     func receiveMatches(_ body: [String: Any]) {
@@ -128,8 +129,8 @@ final class PageSearch: ObservableObject {
             guard found.location != NSNotFound, found.length > 0 else { break }
             // A replace-all in reading mode must never rewrite hidden URLs or delimiters.
             var visible = true
-            textView.textStorage?.enumerateAttribute(ManuscriptMarks.delimiter, in: found) { value, _, stop in
-                if value != nil {
+            textView.textStorage?.enumerateAttribute(ManuscriptMarks.delimiter, in: found) { value, span, stop in
+                if value != nil && textView.textStorage?.attribute(ManuscriptBlocks.cellText, at: span.location, effectiveRange: nil) == nil {
                     visible = false
                     stop.pointee = true
                 }
@@ -159,6 +160,7 @@ final class PageSearch: ObservableObject {
             layout.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: range)
         }
         if !ranges.isEmpty { textView.scrollRangeToVisible(ranges[index]) }
+        textView.needsDisplay = true
     }
 
     func replace(all: Bool) {

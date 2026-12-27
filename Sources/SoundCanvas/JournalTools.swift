@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 enum DiaryAction: Equatable {
     case shortcuts, newNote, newFolder, newRecording, recent, reload, format(MarkdownAction), zoom(Int)
-    case library, find, replace, plain, export, list, settings, save, source
+    case library, find, replace, plain, export, list, settings, save, source, focus, palette, printNote, html
 }
 
 extension Recorder {
@@ -41,6 +41,7 @@ final class LibrarySearch: ObservableObject {
     @Published var showing = false
     @Published var query = ""
     @Published var hits = Set<String>()
+    var headlineHits = Set<String>()
     @Published var searching = false
     @Published var focus = 0
     @Published var listFocus = 0
@@ -219,6 +220,9 @@ final class LibrarySearch: ObservableObject {
             }
             notes = notes.filter { pinned.contains($0.id) } + notes.filter { !pinned.contains($0.id) }
         }
+        if !query.isEmpty {
+            notes = notes.filter { headlineHits.contains($0.id) } + notes.filter { !headlineHits.contains($0.id) }
+        }
         guard browsing else { return notes.map { LibraryItem(id: $0.id, depth: 0, entry: $0) } }
 
         let grouped = Dictionary(grouping: notes) { NoteDirectory.parent(of: $0) }
@@ -248,6 +252,14 @@ final class LibrarySearch: ObservableObject {
         }
         append("", depth: 0)
         return result
+    }
+
+    nonisolated static func headlines(_ query: String, in entries: [Entry], previews: [String: JournalPreview]) -> Set<String> {
+        Set(entries.compactMap { entry -> String? in
+            let preview = previews[entry.id]
+            let fields = [entry.id, entry.started, preview?.title ?? "", preview?.detail ?? ""]
+            return fields.contains { $0.localizedCaseInsensitiveContains(query) } ? entry.id : nil
+        })
     }
 
     nonisolated static func matches(_ query: String, in entries: [Entry]) async -> Set<String> {
@@ -423,6 +435,46 @@ enum JournalOutput {
         try Data(markdown.utf8).write(to: file, options: .atomic)
     }
 
+    static func duplicate(_ entry: Entry, in root: URL = Entry.root) throws -> String {
+        guard let source = entry.current else { throw Failure("没有可复制的正文") }
+        let directory = entry.isExternal ? try NoteFolder.available(root) : source.deletingLastPathComponent()
+        let folder = entry.isExternal ? "" : NoteDirectory.parent(of: entry)
+        let parent = entry.status == "markdown" ? directory : try NoteDirectory.resolve(folder, in: root)
+        let stem = entry.status == "markdown" ? entry.original.deletingPathExtension().lastPathComponent : JournalPreview(entry).title
+        let name = stem.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        let original = try entry.read()
+        let assets = parent.appending(path: "assets-" + UUID().uuidString)
+        do {
+            let text = try AudioReference.copyPictures(original, from: source, to: assets)
+            for n in 1...1000 {
+                let suffix = n == 1 ? "" : "-\(n)"
+                let filename = String(name.prefix(60)) + (entry.isExternal ? "" : " 副本") + suffix + ".md"
+                let file = parent.appending(path: filename)
+                guard !Entry.files.fileExists(atPath: parent.appending(path: ".soundcanvas-history/" + filename).path) else { continue }
+                let copy = AudioReference.relocated(text, from: source, to: file, includePictures: false)
+                do {
+                    try Data(copy.utf8).write(to: file, options: .withoutOverwriting)
+                    return folder.isEmpty ? filename : folder + "/" + filename
+                } catch CocoaError.fileWriteFileExists { continue }
+            }
+            throw Failure("无法分配副本名称")
+        } catch {
+            try? Entry.files.removeItem(at: assets)
+            throw error
+        }
+    }
+
+    static func writeExport(_ markdown: String, from source: URL, to file: URL) throws {
+        let assets = file.deletingLastPathComponent().appending(path: "assets-" + UUID().uuidString)
+        do {
+            let text = try AudioReference.copyPictures(markdown, from: source, to: assets)
+            try write(AudioReference.relocated(text, from: source, to: file, includePictures: false), to: file)
+        } catch {
+            try? Entry.files.removeItem(at: assets)
+            throw error
+        }
+    }
+
     @MainActor
     static func export(_ markdown: String, from source: URL, started: String, window: NSWindow, error: @escaping (String) -> Void) {
         let panel = NSSavePanel()
@@ -431,7 +483,7 @@ enum JournalOutput {
         panel.prompt = "导出"
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let url = panel.url else { return }
-            do { try write(AudioReference.relocated(markdown, from: source, to: url), to: url) }
+            do { try writeExport(markdown, from: source, to: url) }
             catch let failure { error(failure.localizedDescription) }
         }
     }
@@ -514,6 +566,33 @@ struct FolderTarget {
             throw Failure(InterfaceLanguage.current("无法确认文件夹位置。", "Could not verify the folder."))
         }
         self.identity = identity
+    }
+
+    func relocate(to destination: URL) throws {
+        var changes = [(URL, Data, Data)]()
+        for entry in try Entry.list(in: url, ignoring: []) where entry.status != "audio" {
+            for version in try entry.revisions() {
+                let source = version.id
+                let relative = source.pathComponents.dropFirst(url.pathComponents.count).joined(separator: "/")
+                let next = destination.appending(path: relative)
+                let content = try version.read()
+                let relocated = AudioReference.relocated(content, from: source, to: next, movingBundle: url)
+                if content != relocated { changes.append((next, Data(content.utf8), Data(relocated.utf8))) }
+            }
+        }
+        try renameExclusive(url, destination)
+        var count = 0
+        do {
+            for (file, before, after) in changes {
+                guard try Data(contentsOf: file) == before else { throw Failure("文件已变更") }
+                try after.write(to: file, options: .atomic)
+                count += 1
+            }
+        } catch {
+            for (file, before, _) in changes.prefix(count).reversed() { try before.write(to: file, options: .atomic) }
+            try renameExclusive(destination, url)
+            throw error
+        }
     }
 
     func perform(using move: (URL) throws -> Void) throws {

@@ -422,3 +422,48 @@ table.not-prose th > * {
 .prose img { max-width: 100%; height: auto; }
 .prose .selectedCell { background: var(--color-selection); }
 .prose ::selection { background: var(--color-selection); }
+.note-popup {
+  position: fixed;
+  z-index: 5;
+  max-width: calc(100% - 8px);
+  max-height: 70vh;
+  overflow: auto;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  padding: 5px;
+  box-shadow: 0 4px 18px #0002;
+  font-size: 13px;
+}
+.note-popup button, .note-popup input {
+  display: block;
+  padding: 5px 9px;
+  border-radius: 5px;
+  width: 100%;
+  text-align: left;
+}
+.note-popup input { width: 260px; max-width: 100%; background: var(--color-bg-muted); }
+.note-popup button:hover, .note-popup .chosen { background: var(--color-bg-emphasis); }
+
+.code-options { display:flex; align-items:center; justify-content:flex-end; gap:12px; font-size:12px; color:var(--color-text-muted); }
+.code-options select { margin-right:auto; background:var(--color-bg); }
+.prose pre { white-space:pre-wrap; }
+.hljs-keyword { color:var(--color-syntax-keyword); }
+.hljs-string { color:var(--color-syntax-string); }
+.hljs-comment { color:var(--color-syntax-comment); }
+.hljs-number { color:var(--color-syntax-number); }
+dialog.note-popup { margin:auto; width:420px; color:var(--color-text); }
+.note-popup textarea { width:100%; min-height:100px; background:var(--color-bg-muted); padding:10px; }
+@media print {
+  html,body,#root.manuscript { height:auto; overflow:visible; }
+  .code-options,.note-popup { display:none; }
+  .prose table { display:table; width:100%; table-layout:fixed; overflow:visible; }
+  .prose td,.prose th { overflow-wrap:anywhere; }
+  .prose img { max-width:100%; break-inside:avoid; }
+}
+
+#root.manuscript.printing { overflow:visible; height:auto; }
+.printing .code-options { display:none; }
+.printing .prose table { display:table; width:100%; table-layout:fixed; overflow:visible; }
+.printing .prose td,.printing .prose th { overflow-wrap:anywhere; padding:.35em; }
+.printing .prose img { max-width:100%; }

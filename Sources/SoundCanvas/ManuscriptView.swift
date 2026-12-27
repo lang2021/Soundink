@@ -147,7 +147,6 @@ struct ManuscriptView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let text = scroll.documentView as? ManuscriptTextView else { return }
-        text.columnWidth = (liveWidth ?? reading.maxWidth) - 2 * ReadingStyle.gutter
         let coordinator = context.coordinator
         let highlight = selectionColor ?? NSColor.selectedTextBackgroundColor
         if text.selectedTextAttributes[.backgroundColor] as? NSColor != highlight {
@@ -169,6 +168,18 @@ struct ManuscriptView: NSViewRepresentable {
                 anchor = page.mappedSelection(NSRange(location: index, length: 0), toSource: editor.sourceMode).location
             }
         }
+        text.columnWidth = editor.sourceMode ? .infinity : (liveWidth ?? reading.maxWidth) - 2 * ReadingStyle.gutter
+        if scroll.hasHorizontalScroller != editor.sourceMode {
+            scroll.hasHorizontalScroller = editor.sourceMode
+            text.isHorizontallyResizable = editor.sourceMode
+            text.textContainer?.widthTracksTextView = !editor.sourceMode
+            if editor.sourceMode {
+                text.textContainer?.containerSize = NSSize(width: 1_000_000, height: 1_000_000)
+            } else {
+                text.setFrameSize(NSSize(width: scroll.contentSize.width, height: text.frame.height))
+                text.scroll(.zero)
+            }
+        }
         coordinator.sourceMode = editor.sourceMode
         let changed = text.string != value
         let switched = coordinator.editing != editing
@@ -179,6 +190,10 @@ struct ManuscriptView: NSViewRepresentable {
             coordinator.reading = reading
             coordinator.ink = ink
             coordinator.style(text)
+        }
+        if modeChanged, editor.sourceMode, !coordinator.find.visibleParagraph.isEmpty {
+            let range = (value as NSString).range(of: coordinator.find.visibleParagraph)
+            if range.location != NSNotFound { anchor = range.location }
         }
         if let selection {
             text.setSelectedRange(selection)
