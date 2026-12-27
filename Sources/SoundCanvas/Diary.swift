@@ -10,6 +10,8 @@ struct Failure: LocalizedError {
 struct Entry: Identifiable, Encodable {
     let id: String
     let started: String
+    let createdAt: Date
+    let modifiedAt: Date
     let recordingTitle: String?
     let audio: URL
     let original: URL
@@ -37,6 +39,14 @@ struct Entry: Identifiable, Encodable {
               title.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
         return title
     }
+
+    private static let timestamp = {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "zh_CN")
+        format.calendar = Calendar(identifier: .gregorian)
+        format.dateFormat = "yyyy年M月d日 EEEE HH:mm:ss"
+        return format
+    }()
 
     static func create(at date: Date, in root: URL = Entry.root, template: String = NoteFolder.template) throws -> Entry {
         let format = DateFormatter()
@@ -93,6 +103,10 @@ struct Entry: Identifiable, Encodable {
             edits = []
         }
         current = status == "audio" ? nil : edits.last ?? (status == "corrected" ? corrected : original)
+        // Capture dates when scanning, so sorting never reads the disk during a UI update.
+        let dates = try? (current ?? audio).resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
+        createdAt = Self.timestamp.date(from: started) ?? dates?.creationDate ?? .distantPast
+        modifiedAt = dates?.contentModificationDate ?? createdAt
     }
 
     // Scanned IDs are always relative to the library. A Finder-only reference is
@@ -128,10 +142,10 @@ struct Entry: Identifiable, Encodable {
         let folder = Self.backups(for: file)
         corrected = folder.appending(path: "corrected")
         audio = folder.appending(path: "audio.wav")
-        let format = DateFormatter()
-        format.locale = Locale(identifier: "zh_CN")
-        format.dateFormat = "yyyy年M月d日 EEEE HH:mm:ss"
-        started = format.string(from: try file.resourceValues(forKeys: [.creationDateKey]).creationDate ?? .distantPast)
+        let dates = try file.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
+        createdAt = dates.creationDate ?? .distantPast
+        modifiedAt = dates.contentModificationDate ?? createdAt
+        started = Self.timestamp.string(from: createdAt)
         edits = ((try? Self.files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
             .filter { $0.pathExtension == "md" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }

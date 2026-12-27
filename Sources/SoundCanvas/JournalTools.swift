@@ -36,6 +36,14 @@ struct LibraryItem: Identifiable {
     var expanded: Bool?
 }
 
+enum NoteSort: String, Encodable {
+    case modified, created, filename
+}
+
+enum NoteDirection: String, Encodable {
+    case ascending, descending
+}
+
 @MainActor
 final class LibrarySearch: ObservableObject {
     @Published var showing = false
@@ -49,6 +57,12 @@ final class LibrarySearch: ObservableObject {
     private let defaults: UserDefaults
     @Published var recentOnly = false
     @Published var folders: [String] = []
+    @Published var noteSort: NoteSort {
+        didSet { defaults.set(noteSort.rawValue, forKey: "noteSort") }
+    }
+    @Published var noteDirection: NoteDirection {
+        didSet { defaults.set(noteDirection.rawValue, forKey: "noteDirection") }
+    }
     @Published var foldersEnabled: Bool {
         didSet {
             defaults.set(foldersEnabled, forKey: "foldersEnabled")
@@ -162,6 +176,8 @@ final class LibrarySearch: ObservableObject {
 
     init(defaults: UserDefaults = .standard, root: URL = Entry.root) {
         self.defaults = defaults
+        noteSort = NoteSort(rawValue: defaults.string(forKey: "noteSort") ?? "") ?? .modified
+        noteDirection = NoteDirection(rawValue: defaults.string(forKey: "noteDirection") ?? "") ?? .descending
         foldersEnabled = defaults.object(forKey: "foldersEnabled") as? Bool ?? true
         collapsed = Set(defaults.stringArray(forKey: "collapsed:" + root.standardizedFileURL.path) ?? [])
         recentIDs = defaults.stringArray(forKey: "recent:" + root.standardizedFileURL.path) ?? []
@@ -208,17 +224,27 @@ final class LibrarySearch: ObservableObject {
         outline(entries).compactMap(\.entry)
     }
 
+    private func precedes(_ lhs: Entry, _ rhs: Entry) -> Bool {
+        if pinned.contains(lhs.id) != pinned.contains(rhs.id) { return pinned.contains(lhs.id) }
+        let order: ComparisonResult
+        switch noteSort {
+        case .created: order = lhs.createdAt.compare(rhs.createdAt)
+        case .modified: order = lhs.modifiedAt.compare(rhs.modifiedAt)
+        case .filename:
+            order = (lhs.id as NSString).lastPathComponent.localizedStandardCompare(
+                (rhs.id as NSString).lastPathComponent)
+        }
+        if order == .orderedSame { return lhs.id < rhs.id }
+        return order == (noteDirection == .ascending ? .orderedAscending : .orderedDescending)
+    }
+
     func outline(_ entries: [Entry]) -> [LibraryItem] {
         var notes = entries.filter { (recentOnly || !$0.isExternal) && (query.isEmpty || hits.contains($0.id)) }
         if recentOnly {
             let lookup = Dictionary(notes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             notes = recentIDs.compactMap { lookup[$0] }
         } else {
-            if !foldersEnabled && query.isEmpty {
-                // The default order includes parent paths. Compare the numeric date fields across folders.
-                notes.sort { $0.started.compare($1.started, options: .numeric) == .orderedDescending }
-            }
-            notes = notes.filter { pinned.contains($0.id) } + notes.filter { !pinned.contains($0.id) }
+            notes.sort(by: precedes)
         }
         if !query.isEmpty {
             notes = notes.filter { headlineHits.contains($0.id) } + notes.filter { !headlineHits.contains($0.id) }

@@ -39,6 +39,8 @@ export type SettingsState = {
   counter: number;
   ignored: string[];
   foldersEnabled: boolean;
+  noteSort: "modified" | "created" | "filename";
+  noteDirection: "ascending" | "descending";
   canSwitch: boolean;
   style: {
     family: string;

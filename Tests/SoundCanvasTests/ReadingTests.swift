@@ -730,6 +730,23 @@ final class ReadingTests: XCTestCase {
         for _ in 0..<30 where actions.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(actions, [.foldersEnabled(false), .foldersEnabled(true)])
         actions.removeAll()
+        let sort = try await web.evaluateJavaScript("""
+            (() => {
+                const key = document.querySelector('select[aria-label="排序依据"]');
+                const direction = document.querySelector('select[aria-label="排序方向"]');
+                if (key?.value !== 'modified' || direction?.value !== 'descending' ||
+                    key.options.length !== 3 || direction.options.length !== 2) return false;
+                key.value = 'filename';
+                direction.value = 'ascending';
+                for (const select of [key,direction]) select.dispatchEvent(new Event('change',{bubbles:true}));
+                window.webkit.messageHandlers.settings.postMessage({action:'noteSort',value:'unknown'});
+                return true;
+            })()
+            """)
+        XCTAssertEqual(sort as? Bool, true)
+        for _ in 0..<30 where actions.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(actions, [.noteSort(.filename), .noteDirection(.ascending)])
+        actions.removeAll()
         _ = try await web.evaluateJavaScript("document.querySelectorAll('nav button')[4].click()")
         let iconReady = """
             (() => {
