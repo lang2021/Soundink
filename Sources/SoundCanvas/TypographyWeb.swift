@@ -6,7 +6,7 @@ struct TypographyWeb: NSViewRepresentable {
     @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     let dark: Bool
     let editor: JournalEditor
-    let find: PageSearch
+    @ObservedObject var find: PageSearch
     let entry: String
     let fallback: () -> Void
 
@@ -48,7 +48,7 @@ struct TypographyWeb: NSViewRepresentable {
 
         override func render() {
             guard ready, let web else { return }
-            let active = parent.find.textView.map { MarkdownAction.active(in: $0.string, selection: $0.selectedRange()) } ?? []
+            let active = parent.find.rich != nil ? parent.find.richActive : parent.find.textView.map { MarkdownAction.active(in: $0.string, selection: $0.selectedRange()) } ?? []
             let state = Payload(language: parent.ui, dark: parent.dark, active: active, entry: parent.entry)
             guard last?.language != state.language || last?.dark != state.dark ||
                   last?.active != active || last?.entry != state.entry else { return }
@@ -70,8 +70,12 @@ struct TypographyWeb: NSViewRepresentable {
                 let editor = parent.editor
                 guard body["entry"] as? String == parent.entry,
                       editor.document?.entry.id == parent.entry,
-                      let key = body["key"] as? String, let command = MarkdownAction(rawValue: key),
-                      let text = parent.find.textView else { return }
+                      let key = body["key"] as? String, let command = MarkdownAction(rawValue: key) else { return }
+                if let rich = parent.find.rich {
+                    rich.format(command, rows: body["rows"] as? Int ?? 3, cols: body["cols"] as? Int ?? 3)
+                    return
+                }
+                guard let text = parent.find.textView else { return }
                 command.apply(to: text, editor: editor,
                               rows: body["rows"] as? Int ?? 3, cols: body["cols"] as? Int ?? 3)
                 render()

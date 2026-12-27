@@ -134,6 +134,7 @@ struct ManuscriptView: NSViewRepresentable {
         text.setAccessibilityLabel("笔记正文")
         text.delegate = context.coordinator
         text.layoutManager?.delegate = context.coordinator
+        find.rich = nil
         find.textView = text
         context.coordinator.watchClicks(in: scroll)
         return scroll

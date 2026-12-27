@@ -185,6 +185,7 @@ final class Recorder: ObservableObject {
 
     @discardableResult
     func saveEdits() -> Bool {
+        guard find.rich?.composing != true else { return false }
         guard editor.editing else { return true }
         // Let AppKit finish any composition before snapshotting or switching entries.
         if let text = find.textView {

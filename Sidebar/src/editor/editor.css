@@ -1,0 +1,424 @@
+/* Scratch 9a0cf13 App.css · editor rules, MIT (see Sidebar/LICENSE) */
+/* Editor layout - max-width from settings */
+.ProseMirror {
+  max-width: var(--editor-max-width, 48rem) !important;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Editor font customization - simplified */
+.prose {
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-base-font-size);
+  font-weight: 400;
+  line-height: var(--editor-line-height);
+  color: var(--color-text);
+}
+
+/* Ensure prose text color follows theme in dark mode */
+.prose
+  :where(p, li, blockquote, code, pre, td, th):not(
+    :where([class~="not-prose"], [class~="not-prose"] *)
+  ) {
+  color: var(--color-text);
+}
+
+.prose
+  :where(h1, h2, h3, h4, h5, h6):not(
+    :where([class~="not-prose"], [class~="not-prose"] *)
+  ) {
+  color: var(--color-text);
+}
+
+/* Headings - all use the same font family with computed sizes */
+.prose h1 {
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-h1-size);
+  font-weight: var(--editor-bold-weight);
+  line-height: 1.2;
+  margin-top: 1em;
+  margin-bottom: 0.35em;
+}
+
+.prose h2 {
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-h2-size);
+  font-weight: var(--editor-bold-weight);
+  line-height: 1.3;
+  margin-top: 1em;
+  margin-bottom: 0.35em;
+}
+
+.prose h3 {
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-h3-size);
+  font-weight: var(--editor-bold-weight);
+  line-height: 1.3;
+  margin-top: 1em;
+  margin-bottom: 0.5em;
+}
+
+.prose h4 {
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-h4-size);
+  font-weight: var(--editor-bold-weight);
+  line-height: 1.3;
+  margin-top: 1.25em;
+  margin-bottom: 0.5em;
+}
+
+.prose h5,
+.prose h6 {
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-h5-size);
+  font-weight: var(--editor-bold-weight);
+  line-height: 1.3;
+  margin-top: 0.5em;
+  margin-bottom: 0.25em;
+}
+
+/* Bold text uses the same weight as headings */
+.prose strong,
+.prose b {
+  font-weight: var(--editor-bold-weight);
+  color: var(--color-text);
+}
+
+/* Code blocks and inline code */
+.prose :where(code):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+  color: var(--color-code);
+  background-color: var(--color-bg-muted);
+  padding: 0.15em 0.3em;
+  border-radius: 0.25rem;
+  font-size: 0.875em;
+  font-weight: 500;
+}
+
+/* Remove backticks from inline code */
+.prose
+  :where(code):not(
+    :where([class~="not-prose"], [class~="not-prose"] *)
+  )::before,
+.prose
+  :where(code):not(
+    :where([class~="not-prose"], [class~="not-prose"] *)
+  )::after {
+  content: "";
+}
+
+/* Fallback for code blocks not using NodeView (e.g. frontmatter pre) */
+.prose
+  :where(pre):not(
+    :where(
+      .code-block-wrapper pre,
+      [class~="not-prose"],
+      [class~="not-prose"] *
+    )
+  ) {
+  background-color: var(--color-bg-muted);
+  color: var(--color-text);
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+}
+
+.prose
+  :where(pre code):not(
+    :where(
+      .code-block-wrapper pre code,
+      [class~="not-prose"],
+      [class~="not-prose"] *
+    )
+  ) {
+  background-color: transparent;
+  padding: 0;
+  font-size: 0.933em;
+  font-weight: 400;
+}
+
+/* Frontmatter block (YAML metadata) — must follow generic pre rules */
+.prose
+  :where(pre.frontmatter):not(
+    :where([class~="not-prose"], [class~="not-prose"] *)
+  ) {
+  background-color: var(--color-bg-muted);
+  color: var(--color-text-muted);
+  border: 1px dashed var(--color-border);
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+/* Links - solid bottom border, muted at rest */
+.prose :where(a):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+  color: var(--color-text);
+  text-decoration: none;
+  font-weight: 500;
+  border-bottom: 1px solid currentcolor;
+  transition: color 0.15s;
+}
+.prose
+  :where(a):not(:where([class~="not-prose"], [class~="not-prose"] *)):hover {
+  color: var(--color-text-muted);
+}
+
+/* Wikilinks - dashed bottom border to distinguish from external links */
+.prose span[data-wikilink] {
+  color: var(--color-text);
+  text-decoration: none;
+  font-weight: 500;
+  border-bottom: 1px dashed currentcolor;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.prose span[data-wikilink]:hover {
+  color: var(--color-text-muted);
+}
+
+/* Blockquotes */
+.prose
+  :where(blockquote):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+  color: var(--color-text-muted);
+  border-left-color: var(--color-border);
+  border-inline-start-color: var(--color-border);
+}
+
+/* Search match highlighting - uses the selection color */
+.search-match {
+  background-color: color-mix(in srgb, var(--color-selection), transparent 50%);
+}
+.search-match-active {
+  background-color: var(--color-selection);
+}
+
+/* Horizontal rules */
+.prose :where(hr):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+  border-color: color-mix(in srgb, var(--color-text) 15%, transparent);
+  margin-top: 1.75em;
+  margin-bottom: 1.75em;
+}
+
+/* Prose spacing - fixed paragraph spacing */
+.prose p {
+  margin-top: 0;
+  margin-bottom: var(--editor-paragraph-spacing);
+}
+
+.prose ul,
+.prose ol {
+  margin-top: 0;
+  margin-bottom: var(--editor-paragraph-spacing);
+  padding-left: 1.25em;
+  padding-inline-start: 1.25em;
+}
+
+/* Remove extra margins from nested lists */
+.prose li > ul,
+.prose li > ol {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.prose li {
+  margin-top: 0;
+  margin-bottom: 0;
+  padding-left: 0.25em;
+  padding-inline-start: 0.25em;
+}
+
+/* List markers - use muted stone color */
+.prose :where(ul > li)::marker {
+  color: var(--color-text-muted);
+}
+
+.prose :where(ol > li)::marker {
+  color: var(--color-text-muted);
+}
+
+.prose li > p {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.prose > :first-child {
+  margin-top: 0;
+}
+
+.prose > :last-child {
+  margin-bottom: 0;
+}
+
+/* Task list checkbox styles */
+ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0 !important;
+  padding-inline-start: 0 !important;
+  margin-top: 0.5em;
+  margin-bottom: 0.5em;
+}
+
+ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+}
+
+ul[data-type="taskList"] li > label {
+  flex-shrink: 0;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  height: 1.6em; /* Match text line height */
+}
+
+ul[data-type="taskList"] li > label input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  border: 1.5px solid color-mix(in srgb, var(--color-text) 25%, transparent);
+  border-radius: 3px;
+  background-color: transparent;
+  cursor: pointer;
+  position: relative;
+  flex-shrink: 0;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+ul[data-type="taskList"] li > label input[type="checkbox"]:checked {
+  background-color: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+ul[data-type="taskList"] li > label input[type="checkbox"]:checked::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* SVG checkmark for pixel-perfect centering */
+  background: var(--color-text-inverse);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 12 12' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M2.5 6L5 8.5L9.5 3.5' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  -webkit-mask-size: 10px;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 12 12' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M2.5 6L5 8.5L9.5 3.5' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  mask-size: 10px;
+  mask-repeat: no-repeat;
+  mask-position: center;
+}
+
+ul[data-type="taskList"] li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+ul[data-type="taskList"] li > div > p {
+  margin: 0;
+}
+
+ul[data-type="taskList"] li[data-checked="true"] > div {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+/* Task list spacing - breathing room between items */
+ul[data-type="taskList"] > li {
+  padding-top: 0.125em;
+  padding-bottom: 0.125em;
+}
+
+/* Space around nested task lists */
+ul[data-type="taskList"] ul[data-type="taskList"] {
+  margin-top: 0.2em; /* Space between parent text and first child */
+  margin-bottom: 0em; /* Small space after last child */
+}
+
+/* Table styles */
+.prose table,
+table.not-prose {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid color-mix(in srgb, var(--color-text) 15%, transparent);
+  border-radius: 6px;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin-top: 1em;
+  margin-bottom: 1em;
+  font-size: var(--editor-base-font-size);
+  color: var(--color-text);
+  /* Hide scrollbar but keep horizontal scrolling */
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE/Edge */
+}
+
+.prose table::-webkit-scrollbar,
+table.not-prose::-webkit-scrollbar {
+  display: none; /* Chrome/Safari */
+}
+
+.prose table th,
+.prose table td,
+table.not-prose th,
+table.not-prose td {
+  border: 0;
+  border-right: 1px solid color-mix(in srgb, var(--color-text) 15%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-text) 15%, transparent);
+  padding: 0.5em 0.75em;
+  text-align: left;
+  vertical-align: top;
+  min-width: 120px;
+}
+
+/* Avoid double lines with separate border model */
+.prose table th:last-child,
+.prose table td:last-child,
+table.not-prose th:last-child,
+table.not-prose td:last-child {
+  border-right: none;
+}
+
+.prose table tr:last-child th,
+.prose table tr:last-child td,
+table.not-prose tr:last-child th,
+table.not-prose tr:last-child td {
+  border-bottom: none;
+}
+
+.prose table th,
+table.not-prose th {
+  font-weight: var(--editor-bold-weight);
+  background-color: var(--color-bg-muted);
+}
+
+/* Remove all margins inside table cells - cell padding handles spacing */
+.prose table td > *,
+.prose table th > *,
+table.not-prose td > *,
+table.not-prose th > * {
+  margin: 0;
+}
+#root.manuscript { overflow: auto; background: var(--color-bg); }
+.manuscript .prose {
+  padding: 28px 24px 60px;
+  min-height: 100%;
+  outline: none;
+  -webkit-user-select: text;
+  overflow-wrap: anywhere;
+  --editor-paragraph-spacing: .875em;
+}
+.prose :is(pre,blockquote,img) { margin-bottom: .875em; }
+.prose blockquote { border-inline-start-width: 3px; padding-inline-start: 1em; }
+.prose ul:not([data-type]) { list-style-type: disc; }
+.prose ol { list-style-type: decimal; }
+.prose :is(ul:not([data-type]),ol) { padding-inline-start: 1.5em; }
+.prose img { max-width: 100%; height: auto; }
+.prose .selectedCell { background: var(--color-selection); }
+.prose ::selection { background: var(--color-selection); }

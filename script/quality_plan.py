@@ -6,7 +6,7 @@ import subprocess
 
 UI = {
     "App", "CloseGuard", "DiaryView", "DocumentTools", "LibrarySidebar",
-    "LocalWebBridge", "ManuscriptMarks", "ManuscriptView", "MarkdownAction",
+    "HybridEditor", "LocalWebBridge", "ManuscriptMarks", "ManuscriptView", "MarkdownAction",
     "PageSearch", "AudioPanel", "RecordingPlayback", "Waveform", "ReadingStyle", "RevisionSheet", "ScratchSidebar", "SettingsPage",
     "SlimScroller", "TypographyWeb", "ReadingTests", "SidebarTests",
 }

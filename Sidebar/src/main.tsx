@@ -2,6 +2,7 @@ import { type Modifier, DndContext, DragOverlay, PointerSensor, pointerWithin, u
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Language, useText } from "./language";
 import "./sidebar.css";
+import { installEditor } from "./editor/Editor";
 import { DocumentTools, type DocumentState } from "./DocumentTools";
 import { SettingsPage, type SettingsState } from "./SettingsPage";
 import { Typography, type TypographyState } from "./Typography";
@@ -36,6 +37,7 @@ declare global {
   interface Window {
     webkit: { messageHandlers: {
       sidebar: { postMessage: (message: object) => void };
+      manuscript?: { postMessage: (message: object) => void };
       documentTools?: { postMessage: (message: object) => void };
       settings?: { postMessage: (message: object) => void };
       typography?: { postMessage: (message: object) => void };
@@ -320,7 +322,10 @@ window.renderSidebar = (state, updateRows) => {
 const typography = window.webkit.messageHandlers.typography;
 const settings = window.webkit.messageHandlers.settings;
 const tools = window.webkit.messageHandlers.documentTools;
-if (tools) {
+const manuscript = window.webkit.messageHandlers.manuscript;
+if (manuscript) {
+  installEditor(event => manuscript.postMessage(event));
+} else if (tools) {
   window.renderDocumentTools = state => root.render(localized(state, <DocumentTools state={state} post={event => tools.postMessage(event)}/>));
   tools.postMessage({ action: "ready" });
 } else if (settings) {
