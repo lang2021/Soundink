@@ -6,6 +6,21 @@ import XCTest
 
 @MainActor
 final class ReadingTests: XCTestCase {
+    func testColumnDragAndReset() throws {
+        let name = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let prefs = ReadingPreferences(defaults: defaults)
+        for (value, expected) in [(479, 480), (592, 576), (750, 768), (1010, 1024), (1220, 1200)] {
+            let (width, preset) = ColumnHandles.resolve(CGFloat(value), available: 1200)
+            prefs.setWidth(preset, points: Int(width))
+            XCTAssertEqual(ReadingPreferences(defaults: defaults).style.maxWidth, CGFloat(expected))
+        }
+        prefs.change("width", value: "normal")
+        XCTAssertEqual(prefs.style.columnWidth, 720)
+        XCTAssertEqual(ColumnHandles.resolve(770, available: 760).0, 760)
+    }
+
     func testWaveformStylesUseMeasuredLevelsAtBothWidths() {
         for live in [false, true] {
             let size = CGSize(width: live ? 560 : 180, height: live ? 64 : 38)

@@ -82,6 +82,13 @@ final class ReadingPreferences: ObservableObject {
         return ReadingStyle(size: min(24, max(12, size)), letterSpacing: Self.normalizedSpacing(spacing))
     }
 
+    func setWidth(_ preset: ReadingStyle.Width, points: Int) {
+        var next = style
+        next.width = preset
+        if preset == .custom { next.customWidth = min(3840, max(480, points)) }
+        if next != style { style = next }
+    }
+
     func change(_ key: String, value: String) {
         var next = style
         switch key {

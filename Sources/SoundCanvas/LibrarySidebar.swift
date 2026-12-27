@@ -478,26 +478,95 @@ struct SidebarSplit: View {
     let width: CGFloat
     let limit: CGFloat
     @Binding var storedWidth: Double
-    @State private var initial: CGFloat?
-    @State private var hover = false
 
     var body: some View {
-        Rectangle().fill(hover ? ink.secondary.opacity(0.55) : ink.line)
-            .frame(width: 1).frame(width: 8, alignment: .leading)
-            .contentShape(Rectangle())
-            .onHover { inside in
-                guard inside != hover else { return }
-                hover = inside
-                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+        ResizeGrip(color: NSColor(ink.secondary), base: NSColor(ink.line), initial: width,
+                   help: ui("拖动调整侧栏，双击恢复默认宽度", "Drag to resize. Double-click to reset."),
+                   change: { value, _ in storedWidth = min(limit, max(194, value)) },
+                   reset: { storedWidth = 256 })
+            .frame(width: 12)
+    }
+}
+
+/// An AppKit cursor rectangle has a stable owner between WebKit and NSTextView.
+/// Never push/pop a global cursor from a SwiftUI hover callback.
+struct ResizeGrip: NSViewRepresentable {
+    let color: NSColor
+    var base: NSColor = .clear
+    var scale: CGFloat = 1
+    let initial: CGFloat
+    let help: String
+    let change: (CGFloat, Bool) -> Void
+    let reset: () -> Void
+
+    func makeNSView(context: Context) -> Grip { Grip() }
+    func updateNSView(_ view: Grip, context: Context) {
+        view.config = self
+        view.toolTip = help
+        view.needsDisplay = true
+    }
+
+    final class Grip: NSView {
+        var config: ResizeGrip?
+        var start: (CGFloat, CGFloat)?
+        var hovered = false
+        private var area: NSTrackingArea?
+        override func resetCursorRects() {
+            super.resetCursorRects()
+            addCursorRect(visibleRect, cursor: .resizeLeftRight)
+        }
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            guard area == nil else { return }
+            let next = NSTrackingArea(rect: .zero, options: [.activeInKeyWindow, .inVisibleRect, .mouseEnteredAndExited, .mouseMoved, .cursorUpdate],
+                                      owner: self)
+            addTrackingArea(next)
+            area = next
+        }
+        override func cursorUpdate(with event: NSEvent) { NSCursor.resizeLeftRight.set() }
+        override func mouseEntered(with event: NSEvent) {
+            hovered = true
+            needsDisplay = true
+            NSCursor.resizeLeftRight.set()
+        }
+        override func mouseMoved(with event: NSEvent) {
+            // SwiftUI and the adjacent WebKit tracking area may update the cursor
+            // during the same event. Resolve ownership after dispatch, in bounds only.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let window, window.isKeyWindow,
+                      visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) else { return }
+                NSCursor.resizeLeftRight.set()
             }
-            .onDisappear { if hover { NSCursor.pop() } }
-            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                .onChanged { event in
-                    if initial == nil { initial = width }
-                    storedWidth = min(limit, max(194, (initial ?? width) + event.translation.width))
-                }
-                .onEnded { _ in initial = nil })
-            .onTapGesture(count: 2) { storedWidth = 256 }
-            .help(ui("拖动调整侧栏，双击恢复默认宽度", "Drag to resize. Double-click to reset."))
+        }
+        override func mouseExited(with event: NSEvent) { hovered = false; needsDisplay = true }
+        override func draw(_ dirtyRect: NSRect) {
+            guard let config else { return }
+            let active = hovered || start != nil
+            (active ? config.color.withAlphaComponent(0.5) : config.base).setFill()
+            let thickness: CGFloat = active ? 2 : 1
+            NSRect(x: floor(bounds.midX - thickness / 2), y: 0, width: thickness, height: bounds.height).fill()
+        }
+        override func mouseDown(with event: NSEvent) {
+            guard let config else { return }
+            if event.clickCount == 2 { config.reset(); return }
+            start = (event.locationInWindow.x, config.initial)
+        }
+        private func drag(_ event: NSEvent, final: Bool) {
+            guard let (x, initial) = start, let config else { return }
+            let dx = convert(event.locationInWindow, from: nil).x
+                - convert(NSPoint(x: x, y: event.locationInWindow.y), from: nil).x
+            if !final { moved = true; NSCursor.resizeLeftRight.set() }
+            config.change(initial + dx * config.scale, final)
+            needsDisplay = true
+        }
+        override func mouseDragged(with event: NSEvent) { drag(event, final: false) }
+        override func mouseUp(with event: NSEvent) {
+            if let start, start.0 != event.locationInWindow.x || moved { drag(event, final: true) }
+            start = nil
+            needsDisplay = true
+            moved = false
+            window?.invalidateCursorRects(for: self)
+        }
+        private var moved = false
     }
 }

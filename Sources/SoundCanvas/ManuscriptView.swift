@@ -3,6 +3,7 @@ import SwiftUI
 /// A sidebar selection can arrive before SwiftUI attaches the new text view.
 final class ManuscriptTextView: NSTextView {
     private var pendingFocus = false
+    private var reflowPending = false
 
     // Scratch scrolls the entire editor pane and limits only the inner prose.
     // Use the actual clip width so a permanent system scrollbar also fits.
@@ -20,11 +21,22 @@ final class ManuscriptTextView: NSTextView {
         let margin = min(frame.width / 2, max(ReadingStyle.gutter, (frame.width - columnWidth) / 2))
         let inset = NSSize(width: margin, height: 32)
         if textContainerInset != inset { textContainerInset = inset }
+        guard !reflowPending, let coordinator = delegate as? ManuscriptView.Coordinator,
+              !coordinator.blocks.isEmpty, coordinator.previewWidth != frame.width - 2 * margin else { return }
+        reflowPending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.reflowPending = false
+            coordinator.reflow(self)
+        }
     }
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         ManuscriptMarks.draw(in: self, dirtyRect: dirtyRect)
+        if let owner = delegate as? ManuscriptView.Coordinator {
+            ManuscriptBlocks.draw(owner.blocks, in: self, dirty: dirtyRect, ink: owner.ink)
+        }
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -98,6 +110,7 @@ struct ManuscriptView: NSViewRepresentable {
     let ink: NSColor
     var selectionColor: NSColor? = nil
     var reading = ReadingStyle()
+    var liveWidth: CGFloat?
     var leave: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(editor, find, back) }
@@ -128,11 +141,12 @@ struct ManuscriptView: NSViewRepresentable {
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
         coordinator.stopWatching()
+        coordinator.imagesTask?.cancel()
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let text = scroll.documentView as? ManuscriptTextView else { return }
-        text.columnWidth = reading.columnWidth
+        text.columnWidth = (liveWidth ?? reading.maxWidth) - 2 * ReadingStyle.gutter
         let coordinator = context.coordinator
         let highlight = selectionColor ?? NSColor.selectedTextBackgroundColor
         if text.selectedTextAttributes[.backgroundColor] as? NSColor != highlight {
@@ -160,7 +174,7 @@ struct ManuscriptView: NSViewRepresentable {
         if changed { text.string = value }
         if !text.isSelectable { text.isSelectable = true }
         if text.isEditable != editing { text.isEditable = editing }
-        if changed || modeChanged || (switched && !editing) || coordinator.ink != ink || coordinator.reading != reading {
+        if changed || modeChanged || (switched && (!editing || !coordinator.blocks.isEmpty)) || coordinator.ink != ink || coordinator.reading != reading {
             coordinator.reading = reading
             coordinator.ink = ink
             coordinator.style(text)
@@ -280,8 +294,74 @@ struct ManuscriptView: NSViewRepresentable {
             }
         }
 
+        var blocks = [ManuscriptBlocks.Block]()
+        var previewWidth: CGFloat = 0
+        private var revealed: Int?
+        private var styling = false
+        var imagesTask: Task<Void, Never>?
+        private var requested = Set<String>()
+        private var images = [String: NSImage]()
+
+        // A filesystem permission prompt or cloud download must not block
+        // SwiftUI's initial window creation. Cache only this document's images.
+        private func loadImages(_ lines: [String], in text: NSTextView) {
+            guard let file = editor.document?.entry.original, Set(lines) != requested else { return }
+            imagesTask?.cancel()
+            requested = Set(lines)
+            images = images.filter { requested.contains($0.key) }
+            var seen = Set<String>()
+            let pending = lines.filter { images[$0] == nil && seen.insert($0).inserted }
+            guard !pending.isEmpty else { return }
+            imagesTask = Task { [weak self, weak text] in
+                var lastUpdate = ContinuousClock.now
+                for line in pending {
+                    guard !Task.isCancelled else { return }
+                    let bitmap = await Task.detached(priority: .userInitiated) {
+                        ManuscriptBlocks.decode(line, file: file)
+                    }.value
+                    guard !Task.isCancelled, let self, let text, self.find.textView === text,
+                          self.editor.document?.entry.original == file else { return }
+                    if let bitmap {
+                        self.images[line] = NSImage(cgImage: bitmap, size: .zero)
+                        if !self.sourceMode && (self.images.count == 1 || lastUpdate.duration(to: .now) > .milliseconds(120)) {
+                            self.style(text)
+                            text.needsDisplay = true
+                            lastUpdate = .now
+                        }
+                    }
+                }
+                guard let self, let text, !Task.isCancelled, !self.sourceMode,
+                      self.find.textView === text, !self.images.isEmpty else { return }
+                self.style(text)
+                text.needsDisplay = true
+            }
+        }
+
+        func reflow(_ text: NSTextView) {
+            let width = max(1, text.frame.width - 2 * text.textContainerInset.width)
+            guard let storage = text.textStorage, !text.hasMarkedText(), !blocks.isEmpty,
+                  width != previewWidth else { return }
+            previewWidth = width
+            storage.beginEditing()
+            ManuscriptBlocks.layout(blocks, in: storage, width: width, reveal: revealed)
+            storage.endEditing()
+            text.needsDisplay = true
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard !styling, editor.editing, let text = notification.object as? NSTextView,
+                  text.string == editor.draft, !blocks.isEmpty else { return }
+            let caret = text.selectedRange().location
+            if blocks.firstIndex(where: { NSLocationInRange(caret, $0.range) }) != revealed { style(text) }
+        }
+
         func style(_ text: NSTextView) {
             guard let storage = text.textStorage, !text.hasMarkedText() else { return }
+            guard !styling else { return }
+            styling = true
+            defer { styling = false }
+            blocks = []
+            revealed = nil
             let size = reading.pointSize
             var body: [NSAttributedString.Key: Any] = [
                 .font: JournalFonts.base(reading, size: size, heading: false),
@@ -330,9 +410,69 @@ struct ManuscriptView: NSViewRepresentable {
                                       style: reading, size: size, heading: false)
             ManuscriptMarks.apply(to: storage, style: reading, ink: ink,
                                   editingAt: editor.editing ? text.selectedRange().location : nil)
+            var references = [String]()
+            blocks = ManuscriptBlocks.parse(storage, style: reading, ink: ink) { line in
+                references.append(line)
+                return images[line]
+            }
+            loadImages(references, in: text)
+            if editor.editing {
+                revealed = blocks.firstIndex { NSLocationInRange(text.selectedRange().location, $0.range) }
+            }
+            previewWidth = max(1, text.frame.width - 2 * text.textContainerInset.width)
+            ManuscriptBlocks.layout(blocks, in: storage, width: previewWidth, reveal: revealed)
             storage.endEditing()
             text.typingAttributes = body
             text.insertionPointColor = ink
         }
+    }
+}
+
+/// Scratch EditorWidthHandle.tsx: symmetric drag, 20-point snap, persist on release.
+struct ColumnHandles: View {
+    @ObservedObject var reading: ReadingPreferences
+    @Binding var liveWidth: CGFloat?
+    let color: NSColor
+    @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
+
+    static func resolve(_ value: CGFloat, available: CGFloat) -> (CGFloat, ReadingStyle.Width) {
+        let width = max(480, min(value, available, 3840))
+        for preset in [ReadingStyle.Width.narrow, .normal, .wide] {
+            let target = ReadingStyle(width: preset).maxWidth
+            if target <= available && abs(width - target) < 20 { return (target, preset) }
+        }
+        return (width.rounded(), .custom)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let available = geo.size.width
+            let width = min(liveWidth ?? reading.style.maxWidth, available)
+            if available > 480 {
+                // Keep both handles reachable even when the column fills the pane.
+                let margin = max(15, (available - width) / 2)
+                ForEach([false, true], id: \.self) { right in
+                    ResizeGrip(color: color, base: liveWidth == nil ? .clear : color.withAlphaComponent(0.35),
+                               scale: right ? 2 : -2, initial: width,
+                               help: ui("拖动调整正文宽度，双击还原", "Drag to resize text. Double-click to reset."),
+                               change: { value, final in
+                                   let (resolved, preset) = Self.resolve(value, available: available)
+                                   if final {
+                                       reading.setWidth(preset, points: Int(resolved))
+                                       liveWidth = nil
+                                   } else { liveWidth = resolved }
+                               }, reset: { liveWidth = nil; reading.change("width", value: "normal") })
+                        .frame(width: 12, height: geo.size.height)
+                        .position(x: right ? available - max(27, margin + 6) : margin, y: geo.size.height / 2)
+                }
+            }
+            if let liveWidth {
+                Text("\(Int(liveWidth)) px").font(.caption.monospacedDigit())
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+                    .position(x: available / 2, y: 22).allowsHitTesting(false)
+            }
+        }
+        .onDisappear { liveWidth = nil }
     }
 }
