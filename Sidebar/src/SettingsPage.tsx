@@ -3,7 +3,6 @@ import { useText } from "./language";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowLeftIcon,
-  GithubIcon,
   FolderIcon,
   IntegrationsIcon,
   SwatchIcon,
@@ -57,6 +56,7 @@ export type SettingsState = {
   cli: boolean;
   cliPath: string;
   notice: string;
+  version: string;
   initialTab: number;
 };
 
@@ -107,6 +107,7 @@ export function SettingsPage({ state, post }: { state: SettingsState; post: (eve
               <ArrowLeftIcon className="size-4.5 stroke-[1.5]" />
             </IconButton>
             <h1 className="text-base font-medium">{t("设置")}</h1>
+            <span className="ml-auto text-xs tabular-nums text-text-muted">{state.version}</span>
           </header>
           <nav className="flex flex-1 flex-col gap-1 p-2">
             {tabs.map(([label, Icon], i) => (
@@ -152,20 +153,16 @@ export function SettingsPage({ state, post }: { state: SettingsState; post: (eve
               <section>
                 <div className="mb-3 flex items-center gap-3">
                   <img src={appIcon} width={64} height={64} alt="" />
-                  <h2>{t("关于")} SoundCanvas</h2>
+                  <div>
+                    <h2>SoundCanvas</h2>
+                    <p className="text-text-muted tabular-nums">{state.version}</p>
+                  </div>
                 </div>
-                <p className="hint">{t("用声音记录想法。录音和实时转录在这台 Mac 上完成，笔记以 Markdown 保存。")}</p>
-                <p className="hint">
-                  {t("界面沿用 Scratch 的开源组件。语音识别使用 whisper.cpp 或 Apple 本地语音服务。只有主动运行 AI 校对时才会把文字交给外部工具。")}
-                </p>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    className="gap-1.5"
-                    onClick={() => post({ action: "link", value: "scratch" })}
-                  >
-                    <GithubIcon />
-                    {t("Scratch 源码")}
+                <p className="hint">{t("录音时，SoundCanvas 会在这台 Mac 上实时转写你的语音。")}</p>
+                <p className="hint">{t("笔记保存为 Markdown 文件。你可以边听录音边修改文字，也可以把新录音追加到同一篇笔记。")}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button variant="outline" onClick={() => post({ action: "copyVersion" })}>
+                    {t("复制版本信息")}
                   </Button>
                   <Button variant="ghost" onClick={() => post({ action: "licenses" })}>
                     {t("开源许可")}
