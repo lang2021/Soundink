@@ -17,7 +17,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleExecutable</key><string>SoundCanvas</string>
 <key>CFBundleIdentifier</key><string>local.soundcanvas.diary</string>
-<key>CFBundleName</key><string>SoundCanvas</string>
+<key>CFBundleName</key><string>Soundink</string>
+<key>CFBundleDisplayName</key><string>Soundink</string>
 <key>CFBundleIconFile</key><string>AppIcon.icns</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleVersion</key><string>$build</string>

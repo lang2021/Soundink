@@ -1,4 +1,6 @@
-# SoundCanvas 开发协议
+# Soundink 开发协议（中文审阅稿）
+
+[正式英文版](AGENTS.en.md)
 
 ## 开发前查错题本，交付前回填
 
@@ -22,7 +24,7 @@
 | --- | --- |
 | 文档和验收图 | Git 差异检查 |
 | 合并钩子、CI、门禁脚本 | Shell 和 YAML 语法、门禁选择测试 |
-| 本机 CD、打包脚本、Makefile、SoundCanvas.command 与部署钩子 | 门禁语法、应用包与隔离升级、运行保护和回退测试，不操作真实安装 |
+| 本机 CD、打包脚本、Makefile、Soundink.command 与部署钩子 | 门禁语法、应用包与隔离升级、运行保护和回退测试，不操作真实安装 |
 | 应用图标 | 复用界面检查的构建产物，在隔离目录检查签名、图标声明与十份图标资源 |
 | 混合编辑器、侧栏、顶栏、滚动条、声音控件与回放、排版或设置 | 前端构建、WebKit、日记与历史 |
 | 稿件编辑、搜索、历史 | 对应 Swift 稿件测试 |
@@ -37,6 +39,8 @@
 
 ## 本机 CD
 
-- 发布目标为这台 Mac 上的 `~/Applications/SoundCanvas.app`。[部署和升级指南](docs/Local-CD.md) 列出命令与失败处理。桌面发版在 `Sidebar/package.json` 维护 version 和递增的 macBuild，同步 package-lock.json 根版本。
+- 只保留一份当前安装包 `dist/releases/current/Soundink.zip` 和一个正式应用。仅在主仓库 main 发布。新包校验通过后替换旧包，清理经清单和哈希确认的旧发布包。临时预览使用独立标识，退出后清理。回退数据用普通文件保存。验收时核对 ZIP 数量、系统登记的应用、签名和 CLI。
+
+- 发布目标为这台 Mac 上的 `~/Applications/Soundink.app`。[部署和升级指南](docs/Local-CD.md) 列出命令与失败处理。桌面发版在 `Sidebar/package.json` 维护 version 和递增的 macBuild，同步 package-lock.json 根版本。
 - 主仓库启用本机 CD 后，正常合并会自动检查和打包。用 `make status` 确认安装结果，应用正在运行时只备好发布包。手动执行 `make deploy` 完成升级，禁止强退、直接覆盖正在使用的包或重写笔记目录。
 - 只有基线、文件树与检查记录一致时才复用合并门禁。Git 合并成功不代表部署成功，发布前还应核对版本、签名、自检与回退点。

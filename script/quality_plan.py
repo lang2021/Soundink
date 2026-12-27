@@ -15,7 +15,7 @@ AUDIO = {"AppleCaptions", "AudioCapture", "Captions", "LiveTranscriber", "Speech
          "FinishTests", "ReplayTests"}
 GATE = {"script/quality_gate.sh", "script/quality_plan.py", "Tests/quality_plan_test.py",
         ".github/workflows/quality.yml", ".githooks/pre-merge-commit"}
-CD = {"SoundCanvas.command", "script/cd.py", "script/build_and_run.sh", "script/package_app.sh", "Tests/cd_test.py", "Makefile", ".githooks/post-merge"}
+CD = {"Soundink.command", "SoundCanvas.command", "script/cd.py", "script/build_and_run.sh", "script/package_app.sh", "Tests/cd_test.py", "Makefile", ".githooks/post-merge"}
 FULL = {"cd", "full", "gate", "bundle", "ui", "journal", "audio", "cli", "transcript"}
 
 

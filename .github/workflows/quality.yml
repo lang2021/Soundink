@@ -1,4 +1,4 @@
-name: SoundCanvas
+name: Soundink
 on:
   pull_request:
   workflow_dispatch:

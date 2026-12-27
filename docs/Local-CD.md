@@ -1,6 +1,8 @@
-# SoundCanvas 本机 CD
+# Soundink 本机 CD（中文审阅稿）
 
-适用目标为当前这台 Mac。双击主仓库的 [SoundCanvas.command](../SoundCanvas.command)，先查看已安装版本、上一版和当前提交的发布包，再按数字选择操作。也可以在仓库根目录使用 Make。
+[正式英文版](Local-CD.en.md)
+
+适用目标为当前这台 Mac。双击主仓库的 [Soundink.command](../Soundink.command)，先查看已安装版本、上一版和当前提交的发布包，再按数字选择操作。也可以在仓库根目录使用 Make。
 
 | 操作 | 命令 | 结果 |
 | --- | --- | --- |
@@ -21,9 +23,11 @@
 
 1. 在 [Sidebar/package.json](../Sidebar/package.json) 设置 version 和严格递增的 macBuild，更新 package-lock.json 中的项目版本。发布前提交代码，避免将未提交的修改混入带提交号的包。临时调试使用 `./script/build_and_run.sh`。
 2. 仅当合并前检查的父提交、结果文件树一致时复用质量门禁。界面构建结果还需匹配记录的文件哈希。缺少门禁记录时从父提交可达的上个版本标签按差异检查，找不到基线时才运行全套。
-3. 用 Swift Release 配置构建，签名后执行 `--help` 检查动态库加载，在 `dist/releases/` 中按版本、架构和提交号存放 ZIP 与含 SHA-256 的清单。相同提交重复执行时验证并复用已有包。包损坏时移动该版本产物目录留作排查，再次打包。
-4. 升级先校验 ZIP、应用标识、提交号、签名、资源与 CLI。安装目标是 `~/Applications/SoundCanvas.app`。在同一文件系统内原子交换目录，安装后自检失败会换回原版。上一版保存在 `~/Library/Application Support/SoundCanvas-CD/previous.bundle`。回退仅交换程序，不恢复或覆盖笔记、录音、偏好和模型。
-5. 首次安装仅在 CLI 路径空闲时创建 `~/.local/bin/soundcanvas`。升级不会重新启用已关闭的 CLI。旧的 `./script/build_and_run.sh --install` 同样经过部署检查，默认打开应用。
+3. 用 Swift Release 配置构建，签名后执行 `--help` 检查动态库加载，只在主仓库 main 发布，固定保存 `dist/releases/current/Soundink.zip` 及其清单。清单包含版本、架构、提交号与 SHA-256。同一提交验证后复用。发布新包前先校验，再原子替换当前目录，清理清单和哈希匹配的旧版 ZIP。包损坏时将当前目录移出发布目录后重新打包。
+4. 升级先校验 ZIP、应用标识、提交号、签名、资源与 CLI。安装目标是 `~/Applications/Soundink.app`。在同一文件系统内原子交换目录，安装后自检失败会换回原版。上一版保存在 `~/Library/Application Support/SoundCanvas-CD/previous.dat`。回退数据以普通文件保存。回退仅交换程序，不恢复或覆盖笔记、录音、偏好和模型。
+5. 首次安装仅在 CLI 路径空闲时创建 `~/.local/bin/soundcanvas`。升级不会重新启用已关闭的 CLI。`./script/build_and_run.sh --install` 同样经过部署检查，默认打开应用。
+
+6. 首次升级会迁移旧版 SoundCanvas 应用及指向它的 CLI 链接。保留应用标识和默认笔记目录。开发预览采用独立标识，退出后清理。验收检查单一 ZIP、系统登记的应用、签名和 CLI。
 
 ## 本机条件
 

@@ -1,3 +1,4 @@
+import { useText } from "../../language";
 import * as React from "react";
 import { type ButtonHTMLAttributes, type ReactNode } from "react";
 import { cn } from "../../lib/utils";
@@ -106,6 +107,21 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
 );
 IconButton.displayName = "IconButton";
 
+function NoteIcon({ recorded }: { recorded: boolean }) {
+  const t = useText();
+  const label = t(recorded ? "录音笔记" : "文本笔记");
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.45"
+         strokeLinecap="round" strokeLinejoin="round" role="img" aria-label={label}
+         className="size-4.5 shrink-0 text-text-muted" data-note-kind={recorded ? "recording" : "text"}>
+      <title>{label}</title>
+      <path d="M5 2.5h6.5L16 7v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 4 16V4a1.5 1.5 0 0 1 1-1.5Z M11.5 2.5V7H16"/>
+      {recorded ? <path d="M6.6 10.5v1m2.2-2.8v4.6m2.4-3.6v2.6m2.2-1.8v1M7 15h6"/> :
+        <path d="M7 8h2M7 11.5h6M7 14.5h4"/>}
+    </svg>
+  );
+}
+
 // List item for sidebar
 interface ListItemProps {
   title: string;
@@ -114,7 +130,7 @@ interface ListItemProps {
   isSelected?: boolean;
   isPinned?: boolean;
   onClick?: () => void;
-  /** Optional status icon to display next to meta */
+  hasRecording?: boolean;
 }
 
 export function ListItem({
@@ -123,6 +139,7 @@ export function ListItem({
   meta,
   isSelected = false,
   isPinned = false,
+  hasRecording = false,
   onClick,
   onContextMenu,
 }: ListItemProps & { onContextMenu?: (e: React.MouseEvent) => void }) {
@@ -150,6 +167,7 @@ export function ListItem({
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1 min-w-0">
+          <NoteIcon recorded={hasRecording} />
           {isPinned && (
             <PinIcon className="w-4.25 h-4.25 stroke-[1.6] fill-current text-text-muted shrink-0" />
           )}

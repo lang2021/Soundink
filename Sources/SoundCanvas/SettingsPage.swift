@@ -198,7 +198,7 @@ struct SettingsPage: View {
         case .reading(let key, let value): reading.change(key, value: value)
         case .color(let mode, let key, let value): reading.color(mode: mode, key: key, hex: value)
         case .copyVersion:
-            let version = "SoundCanvas " + SettingsState.appVersion()
+            let version = "Soundink " + SettingsState.appVersion()
             notice = JournalOutput.copy(version) ? ui("已复制版本信息", "Version copied") : ui("复制失败", "Copy failed")
         case .copyCLI: notice = JournalOutput.copy(Integrations.cliURL.path) ? ui("已复制命令路径", "Command path copied") : ui("复制失败", "Copy failed")
         case .toggleCLI:

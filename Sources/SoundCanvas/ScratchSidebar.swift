@@ -12,6 +12,7 @@ struct SidebarState: Encodable, Equatable {
         var depth = 0
         var expanded: Bool?
         var movable = true
+        var hasRecording = false
     }
 
     var rows: [Row]

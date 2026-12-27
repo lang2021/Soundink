@@ -195,7 +195,8 @@ struct LibrarySidebar: View {
             return SidebarState.Row(id: entry.id, title: paused ? ui("已暂停 · 可继续录音", "Paused · Resume recording") : preview?.title == entry.started ? ui.date(entry.started) : preview?.title ?? ui.date(entry.started),
                                     detail: paused ? "" : preview?.detail ?? "",
                                     time: entry.status == "markdown" ? entry.original.lastPathComponent : ui.date(entry.shortTime),
-                                    pinned: library.pinned.contains(entry.id), depth: item.depth, movable: canTrash(entry))
+                                    pinned: library.pinned.contains(entry.id), depth: item.depth, movable: canTrash(entry),
+                                    hasRecording: paused || entry.status == "audio" || preview?.hasRecording == true)
         }
         let state = SidebarState(rows: items, selected: selected, active: active, dark: ink.dark,
                                  locked: locked, showing: library.showing, query: library.query,
@@ -370,6 +371,7 @@ struct LibrarySidebar: View {
                                     HStack(spacing: 6) {
                                         Image(systemName: item.expanded == true ? "chevron.down" : "chevron.right")
                                             .font(.caption).frame(width: 14)
+                                        Image(systemName: "folder")
                                         Text((item.id as NSString).lastPathComponent).lineLimit(1)
                                         Spacer(minLength: 0)
                                         if library.pinned.contains(item.id) {
@@ -448,11 +450,14 @@ private struct LibraryRow: View {
         } label: {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 5) {
+                    let recorded = entry.status == "audio" || preview?.hasRecording == true || active != nil
+                    Image(systemName: recorded ? "waveform" : "doc.text")
+                        .foregroundStyle(ink.secondary)
+                        .accessibilityLabel(recorded ? ui("录音笔记", "Recorded note") : ui("文本笔记", "Text note"))
                     if pinned {
                         Image(systemName: "pin.fill").font(.caption2).foregroundStyle(ink.secondary)
                     }
                     if let active {
-                        Image(systemName: "waveform").foregroundStyle(ink.signal)
                         Text(active)
                     } else {
                         Text(verbatim: preview?.title == entry.started ? ui.date(entry.started) : preview?.title ?? ui.date(entry.started))
