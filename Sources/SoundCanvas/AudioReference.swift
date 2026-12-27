@@ -167,7 +167,8 @@ struct AudioReference {
            path.hasPrefix("../../") {
             return String(path.dropFirst(6))
         }
-        if origin.deletingLastPathComponent().lastPathComponent == ".soundcanvas-history",
+        let isPicture = Self.imageExtensions.contains(((path.removingPercentEncoding ?? path) as NSString).pathExtension.lowercased())
+        if isPicture, origin.deletingLastPathComponent().lastPathComponent == ".soundcanvas-history",
            folder.deletingLastPathComponent().lastPathComponent == ".soundcanvas-history",
            path.hasPrefix("../../") {
             let oldParent = origin.deletingLastPathComponent().deletingLastPathComponent()
@@ -176,7 +177,7 @@ struct AudioReference {
                 return String(repeating: "../", count: newParent.pathComponents.count - oldParent.pathComponents.count) + path
             }
         }
-        if folder.pathComponents.starts(with: origin.pathComponents),
+        if isPicture, folder.pathComponents.starts(with: origin.pathComponents),
            !path.hasPrefix("/"), !path.contains("://") {
             return String(repeating: "../", count: folder.pathComponents.count - origin.pathComponents.count) + path
         }
