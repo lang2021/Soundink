@@ -43,6 +43,8 @@ struct SettingsState: Encodable, Equatable {
     var counter = NoteFolder.nextCounter(in: Entry.root)
     var ignored = NoteFolder.ignored
     var foldersEnabled = true
+    var noteSort: NoteSort = .modified
+    var noteDirection: NoteDirection = .descending
     var canSwitch = true
     var language: InterfaceLanguage = .zh
     var cli = false
@@ -101,6 +103,7 @@ struct SettingsPage: View {
                                   size: reading.style.size, letterSpacing: reading.style.letterSpacing,
                                   style: reading.style, colors: reading.colors, fonts: JournalFonts.chineseFamilies,
                                   initialTab: initialTab, template: template, foldersEnabled: library.foldersEnabled,
+                                  noteSort: library.noteSort, noteDirection: library.noteDirection,
                                   canSwitch: recorder.state == .idle && NoteFolder.override == nil,
                                   language: ui, cli: cli, cliPath: Integrations.cliURL.path, notice: notice)
         ZStack(alignment: .top) {
@@ -134,6 +137,15 @@ struct SettingsPage: View {
                     }
                     Toggle(ui("使用侧栏", "Use sidebar"), isOn: $scratch)
                     Toggle(ui("显示文件夹树", "Show folder tree"), isOn: $library.foldersEnabled)
+                    Picker(ui("笔记排序", "Sort notes by"), selection: $library.noteSort) {
+                        Text(ui("修改时间", "Date modified")).tag(NoteSort.modified)
+                        Text(ui("创建时间", "Date created")).tag(NoteSort.created)
+                        Text(ui("文件名", "Filename")).tag(NoteSort.filename)
+                    }
+                    Picker(ui("排序方向", "Order"), selection: $library.noteDirection) {
+                        Text(ui("升序", "Ascending")).tag(NoteDirection.ascending)
+                        Text(ui("降序", "Descending")).tag(NoteDirection.descending)
+                    }
                     Button(ui("打开文件夹", "Open folder")) { handle(.folder) }
                     Button(ui("更换文件夹", "Change folder")) { handle(.chooseFolder) }.disabled(!state.canSwitch)
                     Text(notice).font(.caption)
@@ -219,6 +231,8 @@ struct SettingsPage: View {
         case .waveform(let value): waveform = value
         case .language(let value): ui = value
         case .scratch(let value): scratch = value
+        case .noteSort(let value): library.noteSort = value
+        case .noteDirection(let value): library.noteDirection = value
         case .foldersEnabled(let value): library.foldersEnabled = value
         case .size(let size): reading.setSize(size)
         case .letterSpacing(let spacing): reading.setLetterSpacing(spacing)
@@ -232,6 +246,7 @@ struct SettingsWeb: NSViewRepresentable {
         case language(InterfaceLanguage)
         case size(Int), letterSpacing(Double), waveform(WaveformStyle)
         case foldersEnabled(Bool)
+        case noteSort(NoteSort), noteDirection(NoteDirection)
         case chooseFolder, defaultFolder, template(String), ignore(String, Bool), resetIgnored
         case reading(String, String), color(String, String, String)
         case copyVersion, copyCLI, toggleCLI, licenses
@@ -292,6 +307,10 @@ struct SettingsWeb: NSViewRepresentable {
                 if let n = body["value"] as? Double, (-1...4).contains(n), (n * 2).rounded() == n * 2 {
                     parent.perform(.letterSpacing(n))
                 }
+            case "noteSort":
+                if let sort = NoteSort(rawValue: value) { parent.perform(.noteSort(sort)) }
+            case "noteDirection":
+                if let direction = NoteDirection(rawValue: value) { parent.perform(.noteDirection(direction)) }
             case "foldersEnabled":
                 if let enabled = body["value"] as? Bool { parent.perform(.foldersEnabled(enabled)) }
             case "chooseFolder": parent.perform(.chooseFolder)

@@ -476,11 +476,15 @@ final class JournalToolsTests: XCTestCase {
         library.toggle(b.id)
         try b.revise("# 新标题", basedOn: b.document().base)
         let reopened = LibrarySearch(defaults: defaults, root: root)
-        let fresh = [a, try Entry(b.original.deletingLastPathComponent()), entries[2]]
+        for (index, entry) in [a, entries[2], try Entry(b.original.deletingLastPathComponent())].enumerated() {
+            let date = Date(timeIntervalSince1970: Double(1000 + index * 60))
+            try Entry.files.setAttributes([.modificationDate: date], ofItemAtPath: XCTUnwrap(entry.current).path)
+        }
+        let fresh = try [a, b, c].map { try Entry($0.original.deletingLastPathComponent()) }
         XCTAssertEqual(reopened.visible(fresh).map(\.id), [b.id, c.id, a.id])
         reopened.toggle(c.id)
         reopened.toggle(b.id)
-        XCTAssertEqual(reopened.visible(fresh).map(\.id), entries.map(\.id))
+        XCTAssertEqual(reopened.visible(fresh).map(\.id), [b.id, c.id, a.id])
     }
 
     @MainActor
@@ -757,6 +761,66 @@ final class JournalToolsTests: XCTestCase {
         XCTAssertEqual(reopened.recentIDs, ["B","A"])
     }
 
+    @MainActor
+    func testNoteSortingAndRecentIndependence() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let library = LibrarySearch(defaults: defaults, root: root)
+        let folder = root.appending(path: "A")
+        try Entry.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let names = ["A/笔记10.md", "A/笔记2.md", "A/笔记1.md"]
+        for (i, name) in names.enumerated() {
+            let file = root.appending(path: name)
+            try Data("# 同一标题".utf8).write(to: file)
+            let created = Date(timeIntervalSince1970: TimeInterval(1000 + i * 10))
+            let modified = Date(timeIntervalSince1970: TimeInterval(3000 - i * 10))
+            try Entry.files.setAttributes([.creationDate: created, .modificationDate: modified], ofItemAtPath: file.path)
+        }
+        let entries = try Entry.list(in: root)
+        let order = { library.visible(entries).map(\.id) }
+        XCTAssertEqual(library.noteSort, .modified)
+        XCTAssertEqual(library.noteDirection, .descending)
+        XCTAssertEqual(order(), names)
+        library.noteDirection = .ascending
+        XCTAssertEqual(order(), names.reversed())
+        library.noteSort = .created
+        XCTAssertEqual(order(), names)
+        library.noteDirection = .descending
+        XCTAssertEqual(order(), names.reversed())
+        library.noteSort = .filename
+        XCTAssertEqual(order(), names)
+        library.noteDirection = .ascending
+        XCTAssertEqual(order(), names.reversed())
+        library.toggle(names[0])
+        XCTAssertEqual(order(), [names[0], names[2], names[1]])
+        library.foldersEnabled = false
+        XCTAssertEqual(order(), [names[0], names[2], names[1]])
+        let restored = LibrarySearch(defaults: defaults, root: root)
+        XCTAssertEqual(restored.noteSort, .filename)
+        XCTAssertEqual(restored.noteDirection, .ascending)
+        for id in names { library.opened(id) }
+        library.recentOnly = true
+        XCTAssertEqual(order(), names.reversed())
+        library.noteSort = .modified
+        library.noteDirection = .descending
+        XCTAssertEqual(order(), names.reversed())
+        library.recentOnly = false
+        library.toggle(names[0])
+        let edited = try XCTUnwrap(entries.first { $0.id == names[2] })
+        try edited.revise("新的内容", basedOn: edited.document().base)
+        XCTAssertEqual(library.visible(try Entry.list(in: root)).first?.id, edited.id)
+
+        let recording = try fixture("录音", "第一稿")
+        try recording.revise("第二稿", basedOn: recording.document().base)
+        let saved = try Entry(root.appending(path: "录音"))
+        let revisionDate = Date(timeIntervalSince1970: 5000)
+        try Entry.files.setAttributes([.modificationDate: revisionDate], ofItemAtPath: XCTUnwrap(saved.current).path)
+        let reopened = try Entry(root.appending(path: "录音"))
+        XCTAssertEqual(reopened.modifiedAt, revisionDate)
+        XCTAssertEqual(reopened.createdAt, recording.createdAt)
+    }
+
     func testScanMarkdownAndIgnoreFoldersWithoutDuplicatingRecording() throws {
         let entry = try fixture("A", "甲")
         let dir = root.appending(path: "projects")
@@ -793,6 +857,7 @@ final class JournalToolsTests: XCTestCase {
         let new = try fixture("A/newer", "新笔记")
         try "2026年9月1日 星期二 16:00:00".write(to: old.original.deletingLastPathComponent().appending(path: "started"),
                                              atomically: true, encoding: .utf8)
+        library.noteSort = .created
         let entries = try Entry.list(in: root)
         library.toggleFolder("A")
         library.browse("Z")

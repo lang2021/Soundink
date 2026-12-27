@@ -1,3 +1,7 @@
+# V0.16.0 · 2026-12-27
+
+- Settings → Folder now offers note sorting by modified date, creation date or filename in either direction. The default is most recently modified first. Pinned notes come first. Folder view sorts notes within each folder. Recent retains opening order. Build 47.
+
 # V0.15.0 · 2026-12-27
 
 - Renamed the app to Soundink. Existing note locations, the bundle identifier and the soundcanvas command remain in use.
