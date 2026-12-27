@@ -546,6 +546,8 @@ struct ResizeGrip: NSViewRepresentable {
             let thickness: CGFloat = active ? 2 : 1
             NSRect(x: floor(bounds.midX - thickness / 2), y: 0, width: thickness, height: bounds.height).fill()
         }
+        // A first drag in a background window should resize it immediately.
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func mouseDown(with event: NSEvent) {
             guard let config else { return }
             if event.clickCount == 2 { config.reset(); return }

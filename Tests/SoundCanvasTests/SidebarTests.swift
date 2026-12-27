@@ -14,6 +14,53 @@ final class SidebarTests: XCTestCase {
                             locked: locked, showing: showing, query: "", searching: false, focus: 1, listFocus: 0)
     }
 
+    func testSidebarFollowsEveryDragWithoutMovingDesktopPointer() throws {
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 440),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSView(frame: window.contentView!.bounds)
+        window.contentView = host
+        defer { window.contentView = nil }
+        var width = 256.0
+        let binding = Binding(get: { width }, set: { width = $0 })
+        func split() -> SidebarSplit {
+            SidebarSplit(ink: Ink(dark: false), width: width, limit: 426, storedWidth: binding)
+        }
+        let view = NSHostingView(rootView: split())
+        view.sizingOptions = []
+        host.addSubview(view)
+        func layout() {
+            view.rootView = split()
+            view.frame = NSRect(x: width - 6, y: 0, width: 12, height: 440)
+            view.layoutSubtreeIfNeeded()
+        }
+        layout()
+        func event(_ type: NSEvent.EventType, _ x: Int, clicks: Int = 1) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 220), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 1, clickCount: clicks, pressure: 1))
+        }
+        let grip = try XCTUnwrap(host.hitTest(NSPoint(x: 256, y: 220)) as? ResizeGrip.Grip)
+        XCTAssertTrue(grip.acceptsFirstMouse(for: try event(.leftMouseDown, 256)))
+        for x in 252...260 {
+            XCTAssertTrue(host.hitTest(NSPoint(x: x, y: 220)) === grip)
+            grip.mouseMoved(with: try event(.mouseMoved, x))
+            XCTAssertEqual(width, 256)
+        }
+        grip.mouseDown(with: try event(.leftMouseDown, 256))
+        for x in [263, 284, 305, 321, 297, 255, 231, 209, 224, 256, 480, 180, 267] {
+            grip.mouseDragged(with: try event(.leftMouseDragged, x))
+            XCTAssertEqual(width, Double(min(426, max(194, x))))
+            layout()
+            XCTAssertTrue(host.hitTest(NSPoint(x: width, y: 220)) === grip)
+        }
+        grip.mouseUp(with: try event(.leftMouseUp, 267))
+        grip.mouseMoved(with: try event(.mouseMoved, 250))
+        XCTAssertEqual(width, 267)
+        grip.mouseDown(with: try event(.leftMouseDown, 267, clicks: 2))
+        XCTAssertEqual(width, 256)
+    }
+
     func testOnlyCurrentVisibleEntriesAndKnownCommandsAreAccepted() async {
         let valid: [String: Any] = ["action": "enter", "value": "id-2", "epoch": 0]
         XCTAssertEqual(sample().validate(valid)?.1, "id-2")
