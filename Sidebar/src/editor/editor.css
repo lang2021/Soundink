@@ -422,6 +422,7 @@ table.not-prose th > * {
 .prose img { max-width: 100%; height: auto; }
 .prose .selectedCell { background: var(--color-selection); }
 .prose ::selection { background: var(--color-selection); }
+.prose mark::selection, .prose mark ::selection { background: #94baff; color: #182840; }
 .note-popup {
   position: fixed;
   z-index: 5;
@@ -467,3 +468,22 @@ dialog.note-popup { margin:auto; width:420px; color:var(--color-text); }
 .printing .prose table { display:table; width:100%; table-layout:fixed; overflow:visible; }
 .printing .prose td,.printing .prose th { overflow-wrap:anywhere; padding:.35em; }
 .printing .prose img { max-width:100%; }
+
+.prose mark { background: #fff0ad; color: inherit; border-radius: 3px; }
+.dark .prose mark { background: #594b24; }
+.dark .prose [data-ink=red] { color: #ff9b94 !important; }
+.dark .prose [data-ink=blue] { color: #8bb9ff !important; }
+.dark .prose [data-ink=green] { color: #77dfa7 !important; }
+.prose [data-ink] :is(a,strong,em) { color: inherit; }
+
+.text-menu { min-width: min(154px, 45vw); color: var(--color-text); user-select: none; }
+.text-menu hr { margin: 4px; border: 0; border-top: 1px solid var(--color-border); }
+.text-menu button { display: flex; align-items: center; gap: 9px; min-height: 29px; }
+.text-menu button:disabled { opacity: .42; background: transparent; }
+.text-menu [aria-haspopup]::after { content: "›"; margin-left: auto; font: 18px/1 system-ui; }
+.text-menu [aria-expanded=true] { background: var(--color-bg-emphasis); }
+.text-menu [role=menuitemradio]::before {
+  content: ""; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--swatch, currentColor);
+}
+.text-menu [aria-checked=true]::after { content: "✓"; margin-left: auto; }

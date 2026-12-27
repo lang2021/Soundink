@@ -45,7 +45,10 @@ struct JournalPage {
             return line[i] == "." && (next == line.endIndex || line[next].isWhitespace)
         }
         var split = end.map { line.index(after: $0) } ?? line.endIndex
-        if !explicitTitle, line[..<split].count > 42,
+        // Never insert a display-only line break inside a color tag or highlight.
+        let marked = line.contains("<span style=") || line.contains("==")
+        if marked { split = line.endIndex }
+        if !marked, !explicitTitle, line[..<split].count > 42,
            let pause = line.prefix(42).lastIndex(where: { "，,：:".contains($0) }) {
             split = line.index(after: pause)
         }
@@ -176,7 +179,8 @@ struct JournalPreview {
             title = manual || heading.isEmpty ? filename : String(heading.prefix(100))
             body = prose.filter { $0 != heading && $0 != filename }.joined(separator: "\n")
         } else {
-            title = entry.recordingTitle ?? (page.title.isEmpty ? entry.started : String(page.title.prefix(page.showsHeading ? 100 : 24)))
+            let visibleTitle = JournalOutput.unmarked(page.title)
+            title = entry.recordingTitle ?? (visibleTitle.isEmpty ? entry.started : String(visibleTitle.prefix(page.showsHeading ? 100 : 24)))
         }
         let preview = JournalOutput.plain(String(body.prefix(320)))
         detail = String(preview.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(100))

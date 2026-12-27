@@ -1,5 +1,6 @@
+import { contextMenu } from "./ContextMenu";
 import type { Editor } from "@tiptap/core";
-import { closeHistory } from "@tiptap/pm/history";
+
 
 type Item = { key: string; title: string; folder: string };
 type Post = (action: string, data?: object) => void;
@@ -110,27 +111,7 @@ export function interactions(editor: Editor, post: Post) {
     if (event.metaKey) post("open",{key:anchor.getAttribute("href")});
     else link();
   });
-  root.addEventListener("contextmenu", event => {
-    const target = event.target as Element;
-    if (!target.closest("td,th")) return;
-    event.preventDefault();
-    hide();
-    const position = editor.view.posAtCoords({left:event.clientX,top:event.clientY});
-    if (position) editor.commands.setTextSelection(position.pos);
-    const commands = editor.commands;
-    for (const [label, action] of [
-      ["下方插行",commands.addRowAfter], ["删除行",commands.deleteRow],
-      ["右侧插列",commands.addColumnAfter], ["删除列",commands.deleteColumn],
-      ["切换表头",commands.toggleHeaderRow]
-    ] as const) {
-      button(label,() => {
-        editor.view.dispatch(closeHistory(editor.state.tr));
-        action();
-        editor.commands.focus();
-      });
-    }
-    show(event.clientX,event.clientY);
-  });
+  contextMenu(editor,post,hide);
   root.addEventListener("keydown",event => {
     if (event.isComposing || popup.hidden) return;
     if (event.key === "Escape") hide();

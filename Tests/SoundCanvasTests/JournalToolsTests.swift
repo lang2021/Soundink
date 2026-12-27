@@ -519,6 +519,12 @@ final class JournalToolsTests: XCTestCase {
     }
 
     func testPlainTextKeepsParagraphs() {
+        let marked = ##"<span style="color:#175CD3">==预算还没确认==</span>。明天回电。"##
+        XCTAssertEqual(JournalOutput.plain(marked), "预算还没确认。明天回电。")
+        XCTAssertEqual(JournalOutput.plain("\u{60}==示例==\u{60}"), "==示例==")
+        let page = JournalPage(markdown: marked, started: "测试")
+        XCTAssertEqual(page.text, marked)
+        XCTAssertEqual(page.markdown(for: page.text), marked)
         let md = "# 海岸\n\n- **上海** and *hello*\n1. [走走](https://example.com)\n\n再见！\n"
         XCTAssertEqual(JournalOutput.plain(md), "海岸\n\n上海 and hello\n走走\n\n再见！\n")
     }

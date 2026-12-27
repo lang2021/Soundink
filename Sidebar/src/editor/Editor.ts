@@ -14,9 +14,10 @@ import { Frontmatter } from "./Frontmatter";
 import { Wikilink } from "./Wikilink";
 import "./editor.css";
 import { blocks } from "./Blocks";
+import { markedContent, textMarks, withoutPaletteTags } from "./TextMarks";
 import { interactions } from "./Interactions";
 
-type Appearance = { dark: boolean; width: number; reading: {
+type Appearance = { language: string; dark: boolean; width: number; reading: {
   family: string; chinese: string; size: number; weight: number; lineHeight: number;
   direction: string; letterSpacing: number;
 }};
@@ -30,8 +31,9 @@ const Picture = Image.extend({
   },
 });
 
-function appearance({ dark, width, reading: r }: Appearance, root: HTMLElement) {
+function appearance({ language, dark, width, reading: r }: Appearance, root: HTMLElement) {
   document.documentElement.classList.toggle("dark", dark);
+  root.lang = language;
   root.dir = r.direction;
   const family = r.family === "system-sans" ? "-apple-system" : r.family;
   const set = (key: string, value: string | number) => root.style.setProperty("--editor-" + key, String(value));
@@ -63,7 +65,7 @@ function rewriteTable(editor: Editor, before: Node, after: Node, raw: string) {
       if (a.eq(b)) continue;
       const value = cells[i+offset];
       if (value === undefined) return;
-      const inline = (n: Node) => md.serialize({type:"doc",content:[n.firstChild!.toJSON()]});
+      const inline = (n: Node) => md.serialize({type:"doc",content:[markedContent(n.firstChild!.toJSON())]});
       const previous = inline(a), updated = inline(b);
       const start = previous.length;
       let left = 0, right = 0;
@@ -128,7 +130,7 @@ function writer(editor: Editor, original: string) {
       if (block) output += block.raw;
       else if (node.type.name !== "paragraph" || node.content.size)
         output += (blocks[i] && i < initial.childCount && rewriteTable(editor,initial.child(i),node,blocks[i].raw))
-          || md.serialize({type:"doc",content:[node.toJSON()]});
+          || md.serialize({type:"doc",content:[markedContent(node.toJSON())]});
       if (i+1 < doc.childCount) {
         const next = positions.get(doc.child(i+1));
         const sameSlot = doc.childCount === initial.childCount && (pos === i || next === i+1);
@@ -210,20 +212,20 @@ export function installEditor(post: (event: object) => void) {
     }
   }
   function load(text: string) {
-    if (/<[!/?a-zA-Z][^>\n]*>|^ {0,3}\[[^\]]+\]:|!\[\[|\r(?!\n)/m.test(text)) throw Error("native syntax");
+    if (/<[!/?a-zA-Z][^>\n]*>|^ {0,3}\[[^\]]+\]:|!\[\[|\r(?!\n)/m.test(withoutPaletteTags(text))) throw Error("native syntax");
     editor?.destroy();
     hits = [];
     editor = new Editor({
       element: root,
       extensions: [StarterKit.configure({codeBlock:false,link:{openOnClick:false,autolink:false},trailingNode:false}),
         ...blocks(send,() => editor), Picture,TaskList,TaskItem.configure({nested:true}),TableKit.configure({table:{resizable:false}}),
-        Frontmatter,Wikilink,Markdown,search],
+        Frontmatter,Wikilink,...textMarks,Markdown,search],
       content: "",
       editorProps: { attributes:{class:"prose",spellcheck:"false"},
         handleDOMEvents: { copy: (view, event) => {
           if (view.state.selection.empty || !event.clipboardData) return false;
           const content = view.state.selection.content().content.toJSON();
-          const text = editor.markdown!.serialize({type:"doc",content});
+          const text = editor.markdown!.serialize(markedContent({type:"doc",content}));
           event.clipboardData.setData("text/plain",text);
           event.preventDefault();
           return true;
