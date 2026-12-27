@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 
 /// Foundation supplies Markdown semantics. Only decorate verified source ranges:
 /// no HTML load, document conversion, or serialization on the editing path.
@@ -193,6 +194,230 @@ enum ManuscriptMarks {
                 let x = origin.x + line.minX + baseline.x - font.pointSize * 0.5 - size.width
                 let y = origin.y + line.minY + baseline.y - font.ascender
                 marker.draw(at: NSPoint(x: x, y: y), withAttributes: attrs)
+            }
+        }
+    }
+}
+
+// Block previews use the original paragraph ranges. No replacement characters
+// are inserted, so search, undo, source mode and saves share UTF-16 offsets.
+@MainActor
+enum ManuscriptBlocks {
+    static let key = NSAttributedString.Key("SoundCanvas.preview")
+    enum Kind {
+        case rule, separator
+        case row([NSAttributedString], [CGFloat], Bool)
+        case image(NSImage)
+    }
+
+    struct Block {
+        let range: NSRange
+        let kind: Kind
+    }
+
+    nonisolated private static let picture = try! NSRegularExpression(pattern: #"^!\[[^\]\n]*\]\((?:<([^>]+)>|(.+?))(?:\s+"[^"]*")?\)$"#)
+    private static let frontmatter = try! NSRegularExpression(pattern: #"^\uFEFF?---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)"#)
+    private static let clippedBold = try! NSRegularExpression(pattern: #"\*\*([^\s*][^*\r\n]*?\S)[ \t]+\*\*"#)
+    private static let divider = try! NSRegularExpression(pattern: #"^:?-+:?$"#)
+    private static let fence = try! NSRegularExpression(pattern: #"^(\x60{3,}|~{3,})"#)
+
+    nonisolated static func decode(_ line: String, file: URL) -> CGImage? {
+        let text = line as NSString
+        guard let m = picture.firstMatch(in: line, range: NSRange(location: 0, length: text.length)) else { return nil }
+        let raw = text.substring(with: m.range(at: m.range(at: 1).location == NSNotFound ? 2 : 1))
+        let path = raw.removingPercentEncoding ?? raw
+        let parent = file.deletingLastPathComponent()
+        guard !path.hasPrefix("/"), !path.contains("://"),
+              let url = AudioReference.localFile(parent.appending(path: path), in: parent),
+              ["jpg","jpeg","png","gif","webp","heic","tiff","avif"].contains(url.pathExtension.lowercased()),
+              let info = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+              let bytes = info.fileSize, bytes < 64_000_000 else { return nil }
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let bitmap = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceThumbnailMaxPixelSize: 1800
+              ] as CFDictionary) else { return nil }
+        return bitmap
+    }
+
+    private static func cells(_ text: String) -> [String] {
+        guard text.contains("|") else { return [] }
+        var fields = [""]
+        var escaped = false
+        for c in text {
+            if c == "|" && !escaped { fields.append("") }
+            else { fields[fields.count - 1].append(c) }
+            escaped = c == "\\" && !escaped
+        }
+        if fields.last == "" { fields.removeLast() }
+        if fields.first == "" { fields.removeFirst() }
+        return fields.map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+
+    static func parse(_ storage: NSMutableAttributedString, style: ReadingStyle, ink: NSColor, image: (String) -> NSImage?) -> [Block] {
+        let string = storage.string
+        let source = string as NSString
+        var blocks = [Block]()
+        var location = 0
+        if let match = frontmatter.firstMatch(in: string, range: NSRange(location: 0, length: source.length)) {
+            location = NSMaxRange(match.range)
+            let font = NSFont.monospacedSystemFont(ofSize: style.pointSize * 0.86, weight: .regular)
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.headIndent = 10
+            paragraph.firstLineHeadIndent = 10
+            paragraph.minimumLineHeight = ceil(font.pointSize * 1.55)
+            paragraph.lineBreakMode = .byCharWrapping
+            storage.setAttributes([.font: font, .paragraphStyle: paragraph,
+                                   .foregroundColor: ink.withAlphaComponent(0.75),
+                                   .backgroundColor: ink.withAlphaComponent(0.055)], range: match.range)
+            for pos in [0, location - 1] {
+                blocks.append(Block(range: source.lineRange(for: NSRange(location: pos, length: 0)), kind: .separator))
+            }
+        }
+        var lines = [(range: NSRange, text: String)]()
+        while location < source.length {
+            let range = source.lineRange(for: NSRange(location: location, length: 0))
+            lines.append((range, source.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)))
+            location = NSMaxRange(range)
+        }
+        var closing: String?
+        var i = 0
+        while i < lines.count {
+            let (range, line) = lines[i]
+            i += 1
+            if let marker = closing {
+                if line.hasPrefix(marker), line.allSatisfy({ $0 == marker.first }) { closing = nil }
+                continue
+            }
+            if let m = fence.firstMatch(in: line, range: NSRange(location: 0, length: line.utf16.count)) {
+                closing = (line as NSString).substring(with: m.range)
+                continue
+            }
+            // Clipped articles can leave a space inside the closing strong
+            // marker. Accept this in prose only, never in inline code.
+            if line.contains(" **") {
+                for match in clippedBold.matches(in: string, range: range) {
+                    guard storage.attribute(.backgroundColor, at: match.range.location, effectiveRange: nil) == nil else { continue }
+                    let bold = JournalFonts.base(style, size: style.pointSize, heading: true)
+                    storage.addAttribute(.font, value: bold, range: match.range(at: 1))
+                    for pos in [match.range.location, NSMaxRange(match.range) - 2] {
+                        storage.addAttribute(ManuscriptMarks.delimiter, value: true, range: NSRange(location: pos, length: 2))
+                    }
+                }
+            }
+            if line.hasPrefix("!["), let preview = image(line) {
+                blocks.append(Block(range: range, kind: .image(preview)))
+            } else if ["---", "***", "___"].contains(line) {
+                blocks.append(Block(range: range, kind: .rule))
+            } else if line.contains("|"), i < lines.count {
+                let head = cells(line)
+                let align = cells(lines[i].text)
+                guard !head.isEmpty, head.count == align.count,
+                      align.allSatisfy({ divider.firstMatch(in: $0, range: NSRange(location: 0, length: $0.utf16.count)) != nil }) else { continue }
+                var rows = [(range, head)]
+                let separator = lines[i].range
+                i += 1
+                while i < lines.count {
+                    let fields = cells(lines[i].text)
+                    guard fields.count == head.count else { break }
+                    rows.append((lines[i].range, fields))
+                    i += 1
+                }
+                let weights = head.indices.map { col in
+                    CGFloat(min(32, max(6, rows.map { $0.1[col].count }.max() ?? 0)))
+                }
+                let fractions = weights.map { $0 / weights.reduce(0, +) }
+                for (index, row) in rows.enumerated() {
+                    let attributed = row.1.enumerated().map { col, cell -> NSAttributedString in
+                        let para = NSMutableParagraphStyle()
+                        if align[col].hasSuffix(":") { para.alignment = align[col].hasPrefix(":") ? .center : .right }
+                        let font = JournalFonts.base(style, size: style.pointSize * 0.94, heading: index == 0)
+                        let rich = (try? AttributedString(markdown: cell, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(cell)
+                        let result = NSMutableAttributedString(string: String(rich.characters), attributes: [
+                            .font: font, .foregroundColor: ink, .paragraphStyle: para
+                        ])
+                        var offset = 0
+                        for run in rich.runs {
+                            let length = String(rich.characters[run.range]).utf16.count
+                            if run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true {
+                                result.addAttribute(.font, value: JournalFonts.base(style, size: font.pointSize, heading: true),
+                                                    range: NSRange(location: offset, length: length))
+                            }
+                            offset += length
+                        }
+                        return result
+                    }
+                    blocks.append(Block(range: row.0, kind: .row(attributed, fractions, index == 0)))
+                    if index == 0 { blocks.append(Block(range: separator, kind: .separator)) }
+                }
+            }
+        }
+        return blocks
+    }
+
+    private static let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
+
+    static func layout(_ blocks: [Block], in storage: NSMutableAttributedString, width: CGFloat, reveal: Int?) {
+        let text = storage.string as NSString
+        for (index, block) in blocks.enumerated() where index != reveal && NSMaxRange(block.range) <= storage.length {
+            let height: CGFloat
+            switch block.kind {
+            case .separator: height = 1
+            case .rule: height = 18
+            case .image(let image):
+                height = ceil(min(width, image.size.width) * image.size.height / image.size.width)
+            case .row(let cells, let fractions, _):
+                height = 14 + max(18, zip(cells, fractions).map { cell, fraction in
+                    ceil(cell.boundingRect(with: NSSize(width: max(1, width * fraction - 18), height: .greatestFiniteMagnitude),
+                                           options: options).height)
+                }.max() ?? 0)
+            }
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.minimumLineHeight = height
+            paragraph.maximumLineHeight = height
+            var end = 0
+            text.getLineStart(nil, end: nil, contentsEnd: &end, for: NSRange(location: block.range.location, length: 0))
+            storage.setAttributes([.paragraphStyle: paragraph, .font: NSFont.systemFont(ofSize: 1),
+                                   .foregroundColor: NSColor.clear, key: index], range: block.range)
+            // Keep a transparent anchor glyph. TextKit can associate a leading
+            // null glyph with the preceding paragraph and its line height.
+            let anchor = NSMaxRange(text.rangeOfComposedCharacterSequence(at: block.range.location))
+            let hidden = NSRange(location: anchor, length: max(0, end - anchor))
+            storage.addAttribute(ManuscriptMarks.delimiter, value: true, range: hidden)
+        }
+    }
+
+    static func draw(_ blocks: [Block], in text: NSTextView, dirty: NSRect, ink: NSColor) {
+        guard !blocks.isEmpty, let storage = text.textStorage, let lm = text.layoutManager, let container = text.textContainer else { return }
+        let origin = text.textContainerOrigin
+        let glyphs = lm.glyphRange(forBoundingRect: dirty.offsetBy(dx: -origin.x, dy: -origin.y), in: container)
+        let visible = lm.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        storage.enumerateAttribute(key, in: visible) { value, _, _ in
+            guard let index = value as? Int, blocks.indices.contains(index) else { return }
+            let block = blocks[index]
+            guard NSMaxRange(block.range) <= storage.length else { return }
+            let glyph = lm.glyphIndexForCharacter(at: NSMaxRange(block.range) - 1)
+            let line = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            let rect = line.offsetBy(dx: origin.x, dy: origin.y)
+            ink.withAlphaComponent(0.2).set()
+            switch block.kind {
+            case .separator: break
+            case .rule: NSRect(x: rect.minX, y: rect.midY, width: rect.width, height: 1).fill()
+            case .image(let image):
+                let width = min(rect.width, image.size.width)
+                image.draw(in: NSRect(x: rect.midX - width / 2, y: rect.minY, width: width, height: rect.height),
+                           from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            case .row(let cells, let fractions, let header):
+                if header { ink.withAlphaComponent(0.06).setFill(); rect.fill() }
+                var x = rect.minX
+                for (cell, fraction) in zip(cells, fractions) {
+                    let box = NSRect(x: x, y: rect.minY, width: rect.width * fraction, height: rect.height)
+                    ink.withAlphaComponent(0.18).setStroke()
+                    NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5)).stroke()
+                    cell.draw(with: box.insetBy(dx: 9, dy: 6), options: options)
+                    x += box.width
+                }
             }
         }
     }

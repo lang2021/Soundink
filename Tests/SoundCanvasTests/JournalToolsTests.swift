@@ -273,6 +273,94 @@ final class JournalToolsTests: XCTestCase {
     }
 
     @MainActor
+    func testArticleBlocksPreserveMarkdownAndReflow() async throws {
+        let dir = root.appending(path: "attachments")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = root.appending(path: "article.md")
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 800, pixelsHigh: 400,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0))
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: dir.appending(path: "图 1.png"))
+        let markdown = """
+        ---
+        title: "文章"
+        tags: [x]
+        ---
+
+        ## 测试🌊
+
+        ![封面](attachments/图%201.png)
+
+        | 项目 | 说明 |
+        | --- | :---: |
+        | **第一批** | 甲\\|乙 |
+
+        ---
+
+        - **Understanding gap. **正文
+
+        ![不存在](missing.jpg)
+
+        ![远程](https://example.com/image.png)
+
+        ```md
+        ![代码](attachments/图%201.png)
+        | 表 | 格 |
+        | -- | -- |
+        ```
+        """.replacingOccurrences(of: "\n", with: "\r\n")
+        try Data(markdown.utf8).write(to: file)
+        let storage = NSMutableAttributedString(string: markdown)
+        let style = ReadingStyle()
+        ManuscriptMarks.apply(to: storage, style: style, ink: .labelColor)
+        let blocks = ManuscriptBlocks.parse(storage, style: style, ink: .labelColor) { line in
+            ManuscriptBlocks.decode(line, file: file).map { NSImage(cgImage: $0, size: .zero) }
+        }
+        XCTAssertEqual(blocks.count, 7)
+        let rows = blocks.compactMap { block -> [String]? in
+            guard case .row(let cells, _, _) = block.kind else { return nil }
+            return cells.map(\.string)
+        }
+        XCTAssertEqual(rows, [["项目", "说明"], ["第一批", "甲|乙"]])
+        func offset(_ token: String) -> Int { (markdown as NSString).range(of: token).location }
+        let font = try XCTUnwrap(storage.attribute(.font, at: offset("title:"), effectiveRange: nil) as? NSFont)
+        XCTAssertLessThan(font.pointSize, style.pointSize)
+        XCTAssertNotNil(storage.attribute(ManuscriptMarks.delimiter, at: offset("**Understanding"), effectiveRange: nil))
+        for width: CGFloat in [600, 440] {
+            ManuscriptBlocks.layout(blocks, in: storage, width: width, reveal: nil)
+            let para = storage.attribute(.paragraphStyle, at: offset("![封面]"), effectiveRange: nil) as? NSParagraphStyle
+            XCTAssertEqual(para?.minimumLineHeight, width / 2)
+            for token in ["![不存在]", "![远程]", "![代码]", "| 表 |"] {
+                XCTAssertNil(storage.attribute(ManuscriptBlocks.key, at: offset(token), effectiveRange: nil))
+            }
+        }
+        XCTAssertEqual(storage.string, markdown)
+        let editor = JournalEditor()
+        try editor.open(Entry.openedMarkdown(file))
+        let find = PageSearch()
+        let host = NSHostingView(rootView: ManuscriptView(editor: editor, find: find, back: {}, ink: .labelColor))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 620),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let text = try XCTUnwrap(find.textView)
+        let coordinator = try XCTUnwrap(text.delegate as? ManuscriptView.Coordinator)
+        await coordinator.imagesTask?.value
+        let live = try XCTUnwrap(text.textStorage)
+        XCTAssertNotNil(live.attribute(ManuscriptBlocks.key, at: offset("![封面]"), effectiveRange: nil))
+        XCTAssertEqual(text.string, markdown)
+        editor.toggleSource()
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertNil(live.attribute(ManuscriptBlocks.key, at: offset("| 项目"), effectiveRange: nil))
+        XCTAssertEqual(text.string, markdown)
+        editor.toggleSource()
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertNotNil(live.attribute(ManuscriptBlocks.key, at: offset("![封面]"), effectiveRange: nil))
+        XCTAssertEqual(try Data(contentsOf: file), Data(markdown.utf8))
+    }
+
+    @MainActor
     func testRenderedMarkdownStylesAndLinkEditing() throws {
         let sample = "## **沿途🌊** ##\r\n\r\n> 引用\r\n\r\n1. 记录\r\n2. 照片\r\n\r\n- [x] 完成\r\n\r\n[路线](map.md) 和 ~~旧~~\r\n\r\n\\# 文本"
         let source = sample as NSString

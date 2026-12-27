@@ -18,6 +18,7 @@ struct DiaryView: View {
     @State private var settingsOpen = false
     @State private var settingsTab = 0
     @State private var toolbarFailed = false
+    @State private var liveWidth: CGFloat?
     @State private var focusBody: String?
     @State private var selectNewTitle = false
     private enum Naming {
@@ -112,7 +113,11 @@ struct DiaryView: View {
                                    settings: { perform(.settings) }, select: recorder.select,
                                    newNote: { perform(.newNote) }, newFolder: { perform(.newFolder) },
                                    move: recorder.moveNote)
-                        .frame(width: width)
+                        .frame(width: width - 6)
+                    // Keep the grip outside both WebKit's tracking area and
+                    // the text view's I-beam rectangle, including the scrollbar.
+                    SidebarSplit(ink: ink, width: width, limit: limit, storedWidth: $storedWidth)
+                        .background { HStack(spacing: 0) { ink.sidebar; ink.paper } }
                 }
                 VStack(spacing: 0) {
                     topBar(compact: proxy.size.width - (hidden ? 85 : width) < 620)
@@ -162,13 +167,6 @@ struct DiaryView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .background(ink.paper)
-            }
-            .overlay(alignment: .leading) {
-                if !hidden {
-                    // Keep the resize handle on the editor side of the scrollbar.
-                    SidebarSplit(ink: ink, width: width, limit: limit, storedWidth: $storedWidth)
-                        .offset(x: width)
-                }
             }
         }
         .opacity(settingsOpen ? 0 : 1)
@@ -335,8 +333,11 @@ struct DiaryView: View {
         } else if let entry = recorder.selected {
             if editor.page != nil {
                 ManuscriptView(editor: editor, find: find, back: { perform(.list) },
-                               ink: NSColor(ink.text), selectionColor: ink.override("selection").map(NSColor.init), reading: reading.style,
+                               ink: NSColor(ink.text), selectionColor: ink.override("selection").map(NSColor.init), reading: reading.style, liveWidth: liveWidth,
                                leave: { if !discard && editor.saveError == nil { recorder.saveEdits() } })
+                    .overlay {
+                        ColumnHandles(reading: reading, liveWidth: $liveWidth, color: NSColor(ink.secondary))
+                    }
                     .id(entry.original)
                     .task(id: focusBody) {
                         guard !Task.isCancelled, focusBody == entry.id,
