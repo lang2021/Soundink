@@ -89,6 +89,10 @@ export function contextMenu(editor: Editor, post:(action:string,data:object)=>vo
     if (!cell || selection) clipboard();
     if (selection?.valid) {
       menu.append(document.createElement("hr"));
+      const {from,to} = editor.state.selection;
+      const text = editor.state.doc.textBetween(from,to,"\n").trim();
+      if (text && !text.includes("\n") && Array.from(text).length <= 80)
+        item(menu,"addTerm",en ? "Add to glossary":"添加到个人术语库",()=>post("addTerm",{text}));
       const label = selection.highlighted ? (en ? "Remove highlight":"取消高亮") : (en ? "Highlight":"高亮");
       item(menu,"highlight",label,()=>selection.apply("highlight"));
       opener = item(menu,"ink",en ? "Text color":"文字颜色",expand);

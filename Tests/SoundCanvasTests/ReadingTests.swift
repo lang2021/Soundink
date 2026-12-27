@@ -226,9 +226,10 @@ final class ReadingTests: XCTestCase {
         let entry = try Entry.openedMarkdown(file)
         try editor.open(entry, root: folder)
         var fallback = false
+        var addedTerm = ""
         let view = HybridEditor(resource: URL(fileURLWithPath: path), editor: editor, find: find,
                                 entry: entry.id, dark: false, reading: ReadingStyle(), liveWidth: nil,
-                                leave: {}, back: {}, fallback: { fallback = true }, notes: [entry])
+                                leave: {}, back: {}, fallback: { fallback = true }, notes: [entry], addTerm: { addedTerm = $0 })
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 700, height: 540),
                               styleMask: .borderless, backing: .buffered, defer: false)
         let host = NSHostingView(rootView: view)
@@ -457,7 +458,7 @@ final class ReadingTests: XCTestCase {
                 })()
                 """)
             try await waitFor("!!document.querySelector('[data-command=highlight]')")
-            if key != "highlight" {
+            if key != "highlight" && key != "addTerm" {
                 _ = try await web.evaluateJavaScript("document.querySelector('[data-command=ink]').dispatchEvent(new MouseEvent('mouseenter'))")
                 try await waitFor("document.querySelectorAll('.text-menu').length === 2 && !getSelection().isCollapsed")
             }
@@ -466,6 +467,9 @@ final class ReadingTests: XCTestCase {
         }
         editor.draft = "今天**确认预算**。"
         try await waitFor("document.querySelector('strong')?.textContent === '确认预算'")
+        try await markSelection("strong","addTerm")
+        try await waitFor("true") { addedTerm == "确认预算" }
+        XCTAssertEqual(editor.draft, "今天**确认预算**。")
         try await markSelection("strong","highlight")
         try await waitFor("document.querySelector('mark')?.textContent === '确认预算'") { editor.draft.contains("==") }
         let highlighted = editor.draft
@@ -708,7 +712,7 @@ final class ReadingTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(40))
         }
         let folder = try await web.evaluateJavaScript("""
-            document.querySelectorAll('nav button').length===5 &&
+            document.querySelectorAll('nav button').length===6 &&
             document.querySelector('header').textContent.includes('V9.8.7 (123)') &&
             document.querySelector('[role=status]').textContent.includes('设置操作失败') &&
             document.body.textContent.includes('忽略文件夹') &&
@@ -794,6 +798,15 @@ final class ReadingTests: XCTestCase {
         XCTAssertEqual(actions, [.noteSort(.filename), .noteDirection(.ascending)])
         actions.removeAll()
         _ = try await web.evaluateJavaScript("document.querySelectorAll('nav button')[4].click()")
+        for _ in 0..<40 {
+            if try await web.evaluateJavaScript("!!document.querySelector('#new-term')") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        _ = try await web.evaluateJavaScript("document.querySelector('#new-term').click()")
+        for _ in 0..<30 where actions.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(actions, [.glossary("new", nil)])
+        actions.removeAll()
+        _ = try await web.evaluateJavaScript("document.querySelectorAll('nav button')[5].click()")
         let iconReady = """
             (() => {
                 const icon = document.querySelector('.preferences section img');

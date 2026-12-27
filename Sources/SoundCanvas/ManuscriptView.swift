@@ -2,6 +2,22 @@ import SwiftUI
 
 /// A sidebar selection can arrive before SwiftUI attaches the new text view.
 final class ManuscriptTextView: NSTextView {
+    var addTerm: (String) -> Void = { _ in }
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let menu = super.menu(for: event) else { return nil }
+        let selection = (string as NSString).substring(with: selectedRange())
+        if !selection.isEmpty && selection.count <= 80 && !selection.contains(where: \.isNewline) {
+            let item = NSMenuItem(title: InterfaceLanguage.current("添加到个人术语库", "Add to glossary"),
+                                  action: #selector(addSelectedTerm(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = selection
+            menu.insertItem(item, at: 0)
+        }
+        return menu
+    }
+    @objc private func addSelectedTerm(_ item: NSMenuItem) {
+        if let text = item.representedObject as? String { addTerm(text) }
+    }
     private var pendingFocus = false
     private var reflowPending = false
 
@@ -111,6 +127,7 @@ struct ManuscriptView: NSViewRepresentable {
     var selectionColor: NSColor? = nil
     var reading = ReadingStyle()
     var liveWidth: CGFloat?
+    var addTerm: (String) -> Void = { _ in }
     var leave: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(editor, find, back) }
@@ -148,6 +165,7 @@ struct ManuscriptView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let text = scroll.documentView as? ManuscriptTextView else { return }
         let coordinator = context.coordinator
+        text.addTerm = addTerm
         let highlight = selectionColor ?? NSColor.selectedTextBackgroundColor
         if text.selectedTextAttributes[.backgroundColor] as? NSColor != highlight {
             text.selectedTextAttributes[.backgroundColor] = highlight

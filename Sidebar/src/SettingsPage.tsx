@@ -1,3 +1,4 @@
+import { Glossary } from "./settings/Glossary";
 import appIcon from "../../Assets/AppIcon.svg";
 import { useText } from "./language";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -8,6 +9,7 @@ import {
   SwatchIcon,
   KeyboardIcon,
   InfoIcon,
+  BracketsIcon,
 } from "./components/icons";
 import { Button, IconButton, SettingsSelect, TooltipProvider } from "./components/ui";
 import { FolderSettings } from "./settings/FolderSettings";
@@ -21,6 +23,7 @@ const tabs = [
   ["集成", IntegrationsIcon],
   ["外观", SwatchIcon],
   ["快捷键", KeyboardIcon],
+  ["个人术语库", BracketsIcon],
   ["关于", InfoIcon],
 ] as const;
 export type SettingsState = {
@@ -60,6 +63,12 @@ export type SettingsState = {
   notice: string;
   version: string;
   initialTab: number;
+  refinerReady: boolean;
+  dictionary: {
+    automatic: boolean; remember: boolean;
+    words: {id:string; term:string; aliases:string[]; enabled:boolean}[];
+    history: {id:string; date:number; before:string; after:string}[];
+  };
 };
 
 export function SettingsPage({ state, post }: { state: SettingsState; post: (event: object) => void }) {
@@ -78,7 +87,7 @@ export function SettingsPage({ state, post }: { state: SettingsState; post: (eve
       if (e.key === "Escape") {
         e.preventDefault();
         post({ action: "back" });
-      } else if ((e.metaKey || e.ctrlKey) && /^[1-5]$/.test(e.key)) {
+      } else if ((e.metaKey || e.ctrlKey) && /^[1-6]$/.test(e.key)) {
         e.preventDefault();
         setActive(Number(e.key) - 1);
       }
@@ -151,7 +160,8 @@ export function SettingsPage({ state, post }: { state: SettingsState; post: (eve
               </Appearance>
             )}
             {active === 3 && <Shortcuts />}
-            {active === 4 && (
+            {active === 4 && <Glossary state={state} post={post} />}
+            {active === 5 && (
               <section>
                 <div className="mb-3 flex items-center gap-3">
                   <img src={appIcon} width={64} height={64} alt="" />

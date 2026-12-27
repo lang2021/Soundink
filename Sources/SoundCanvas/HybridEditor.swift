@@ -20,6 +20,7 @@ struct HybridEditor: NSViewRepresentable {
     var select: (String) -> Void = { _ in }
     var report: (String) -> Void = { _ in }
 
+    var addTerm: (String) -> Void = { _ in }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> WKWebView {
         let bridge = context.coordinator
@@ -226,6 +227,8 @@ struct HybridEditor: NSViewRepresentable {
             guard current, body["generation"] as? Int == generation else { return }
             let editor = parent.editor, find = parent.find
             switch body["action"] as? String {
+            case "addTerm":
+                if let term = body["text"] as? String { parent.addTerm(term) }
             case "clipboardCommand":
                 guard let command = body["key"] as? String, ["copy", "cut", "paste"].contains(command),
                       let web, web.window?.isKeyWindow == true else { return }

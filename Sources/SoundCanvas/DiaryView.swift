@@ -15,6 +15,7 @@ struct DiaryView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var focused = false
     @State private var palette = false
+    @State private var proofSheet: ProofReview?
     @State private var sheet: DocumentSheet?
     @State private var discard = false
     @State private var copied = false
@@ -97,7 +98,7 @@ struct DiaryView: View {
 
     private var modal: Bool { recorder.quitPhase == .confirm || recorder.prompt != nil || recorder.removal != nil || naming != nil }
 
-    var body: some View {
+    private var workspace: some View {
         GeometryReader { proxy in
             let limit = max(194, min(460, proxy.size.width - 474))
             let width = min(limit, max(194, storedWidth))
@@ -158,6 +159,7 @@ struct DiaryView: View {
                         .foregroundStyle(ink.secondary).padding(.horizontal, 20).padding(.vertical, 8)
                     }
                     cards.frame(maxWidth: reading.style.columnWidth).padding(.horizontal, ReadingStyle.gutter)
+                    if idle { ProofStrip(recorder: recorder, presented: $proofSheet) }
                     if !recorder.message.isEmpty {
                         Text(recorder.message).textSelection(.enabled)
                             .foregroundStyle(.orange).padding(.horizontal, 20).padding(.top, 10)
@@ -212,6 +214,10 @@ struct DiaryView: View {
                 RecordingPromptView(recorder: recorder, prompt: prompt, choice: choice, ink: ink)
             }
         }
+    }
+
+    var body: some View {
+        workspace
         .onChange(of: recorder.quitPhase) {
             if recorder.quitPhase == .confirm {
                 naming = nil
@@ -242,7 +248,10 @@ struct DiaryView: View {
             recorder.checkForUpdates()
         }
         .onChange(of: editor.raw) { copied = false; find.close(restore: false) }
-        .onChange(of: editor.draft) { copied = false }
+        .onChange(of: editor.draft) {
+            copied = false
+            if editor.dirty { recorder.cancelProof() }
+        }
         .task(id: editor.draft) {
             guard editor.dirty, let id = editor.document?.id else { return }
             do {
@@ -287,6 +296,12 @@ struct DiaryView: View {
                     else if let action { perform(action) }
                 }
             }
+        }
+        .sheet(item: $recorder.termEditor) { term in
+            TermEditor(recorder: recorder, word: term)
+        }
+        .sheet(item: $proofSheet) { review in
+            ProofSheet(recorder: recorder, review: review)
         }
         .sheet(item: $sheet) { document in
             RevisionSheet(document: document) {
@@ -336,6 +351,10 @@ struct DiaryView: View {
                             .disabled(recorder.state != .idle)
                             .help(recorder.state == .paused ? ui("请先结束暂停的录音", "Finish the paused recording first") : ui("转录", "Transcribe"))
                     } else if editor.document != nil || !idle {
+                        ToolButton(ui("本地校对", "Local review"), "text.badge.checkmark") {
+                            if let review = recorder.review { proofSheet = review }
+                            else { recorder.proofreadLocally() }
+                        }.disabled(editor.raw || recorder.state != .idle || recorder.proofJob != nil || recorder.changedExternally)
                         ToolButton(copied ? ui("已复制", "Copied") : ui("复制", "Copy"), copied ? "checkmark" : "doc.on.doc") {
                             if let snapshot = editor.snapshot { copy(snapshot) }
                         }
@@ -380,11 +399,11 @@ struct DiaryView: View {
                                      reading: reading.style, liveWidth: liveWidth,
                                      leave: { if !discard && editor.saveError == nil { recorder.saveEdits() } },
                                      back: { perform(.list) }, fallback: { fallbackID = entry.id },
-                                     notes: recorder.entries, select: recorder.select, report: { recorder.message = $0 })
+                                     notes: recorder.entries, select: recorder.select, report: { recorder.message = $0 }, addTerm: recorder.addTerm)
                     } else {
                         ManuscriptView(editor: editor, find: find, back: { perform(.list) },
                                        ink: NSColor(ink.text), selectionColor: ink.override("selection").map(NSColor.init),
-                                       reading: reading.style, liveWidth: liveWidth,
+                                       reading: reading.style, liveWidth: liveWidth, addTerm: recorder.addTerm,
                                        leave: { if !discard && editor.saveError == nil { recorder.saveEdits() } })
                     }
                 }

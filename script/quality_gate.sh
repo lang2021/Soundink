@@ -13,6 +13,10 @@ if has gate; then
     ruby -ryaml -e 'YAML.parse_file(ARGV.fetch(0))' .github/workflows/quality.yml
     python3 -B Tests/quality_plan_test.py
 fi
+if has refiner; then
+    bash -n script/install_refiner.sh
+    python3 -B Tests/refiner_test.py
+fi
 if has website; then
     npm ci --prefer-offline --ignore-scripts --no-audit --no-fund
     npm run build -- --outDir .build/site
@@ -29,6 +33,7 @@ if has ui; then
     export SOUNDCANVAS_TEST_SIDEBAR="$PWD/Sidebar/dist/Sidebar.html"
     suites+=(ReadingTests SidebarTests)
 fi
+if has refiner; then suites+=(LocalProofTests); fi
 if has journal; then suites+=(JournalTests JournalToolsTests RevisionTests); fi
 if has transcript; then suites+=(TranscriptTests); fi
 if has audio; then suites+=(FinishTests ReplayTests); fi
@@ -52,6 +57,7 @@ if has bundle; then
     icon="$(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")"
     resource="$app/Contents/Resources/$icon"
     cmp Assets/AppIcon.icns "$resource"
+    cmp Refiner/refine.py "$app/Contents/Resources/refine.py"
     iconutil -c iconset "$resource" -o "$SOUNDCANVAS_DIR/AppIcon.iconset"
     for size in 16 32 128 256 512; do
         for scale in '' '@2x'; do

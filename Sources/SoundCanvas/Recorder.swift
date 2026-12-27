@@ -18,6 +18,23 @@ extension AVAudioEngine: RecordingInput {
 @MainActor
 final class Recorder: ObservableObject {
     enum State { case idle, requesting, recording, paused, transcribing, correcting }
+    @Published var dictionary = PersonalDictionary()
+    @Published var termEditor: PersonalTerm?
+    @Published var review: ProofReview?
+    @Published var proofJob: LocalProof?
+    @Published var proofNotice = ""
+    var dictionaryError: String?
+
+    func addTerm(_ selection: String) {
+        let text = selection.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.count <= 80, !text.contains(where: \.isNewline) else { return }
+        if let existing = dictionary.words.first(where: {
+            $0.term.localizedCaseInsensitiveCompare(text) == .orderedSame ||
+            $0.aliases.contains(where: { $0.localizedCaseInsensitiveCompare(text) == .orderedSame })
+        }) { termEditor = existing }
+        else { termEditor = PersonalTerm(aliases: [text]) }
+    }
+
     @Published var state = State.idle
     @Published var entries: [Entry] = []
     // The recorder owns its entry even when the editor is displaying a different one.
@@ -39,9 +56,11 @@ final class Recorder: ObservableObject {
     let find = PageSearch()
     @Published private(set) var changedExternally = false
     @Published private(set) var generation = 0
+    func markProofSaved() { generation += 1 }
     @Published private(set) var retranscribing = false
     @Published var selected: Entry? {
         didSet {
+            cancelProof()
             changedExternally = false
             find.close(restore: false)
             do { try editor.open(selected) }
@@ -86,6 +105,8 @@ final class Recorder: ObservableObject {
     private let terminate: @MainActor () -> Void
 
     init(preloadModel: Bool = true, terminate: @escaping @MainActor () -> Void = { NSApp.terminate(nil) }) {
+        do { dictionary = try PersonalDictionary.load() }
+        catch { dictionaryError = error.localizedDescription }
         self.terminate = terminate
         self.preloadModel = preloadModel
         if preloadModel { preload() }
@@ -102,6 +123,7 @@ final class Recorder: ObservableObject {
 
     // Release the GPU context before ggml tears down its Metal device at exit.
     func unloadModel() async {
+        cancelProof()
         let pending = loading
         loading = nil
         _ = await pending?.result
@@ -515,6 +537,7 @@ final class Recorder: ObservableObject {
         stopPlayback()
         let started = Date()
         let target = Entry.root
+        cancelProof()
         state = .requesting
         message = ""
         Task {
@@ -684,6 +707,7 @@ final class Recorder: ObservableObject {
         // Hold the audio lock until the manuscript is saved. A CLI client must
         // not race the last caption by treating the recording as abandoned.
         recordingEntry = nil
+        var saved = false
         return Task {
             defer {
                 recordingLock = nil
@@ -691,6 +715,9 @@ final class Recorder: ObservableObject {
                 refresh(destination?.id ?? entry.id)
                 if let selected { library.opened(selected.id) }
                 state = .idle
+                if saved && dictionary.automatic && quitPhase == .none && selected?.id == (destination?.id ?? entry.id) {
+                    proofreadLocally(latest: true)
+                }
                 if preloadModel && quitPhase != .saving && loading == nil { preload() }
             }
             do {
@@ -705,6 +732,7 @@ final class Recorder: ObservableObject {
                     retranscribing = true
                     loading = nil
                 }
+                saved = true
                 message = reused ? "" : InterfaceLanguage.current("实时字幕不完整，已用 Whisper 重新转录。", "Whisper filled in incomplete live captions.")
                 return true
             } catch is Entry.TranscriptionFailed {
@@ -730,6 +758,7 @@ final class Recorder: ObservableObject {
             captions = Captions()
             retranscribing = true
         }
+        cancelProof()
         state = correction ? .correcting : .transcribing
         Task {
             do {
@@ -742,6 +771,9 @@ final class Recorder: ObservableObject {
             retranscribing = false
             refresh(entry.id)
             state = .idle
+            if !correction && message.isEmpty && dictionary.automatic && selected?.id == entry.id {
+                proofreadLocally(latest: true)
+            }
             if preloadModel && quitPhase != .saving && loading == nil { preload() }
         }
     }
