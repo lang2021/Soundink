@@ -26,6 +26,7 @@ Select the smallest sufficient set based on features and dependencies. Reproduce
 | App icon | Reuse UI artifacts and verify signature, declarations and ten icon resources in isolation |
 | Hybrid editor, sidebar, toolbar, scrolling, audio controls and playback, typography or settings | Frontend build, WebKit, journal and history |
 | Manuscript editing, search or history | Relevant Swift manuscript tests |
+| Local review and glossary | Offline protection checks, Swift review and history tests, WebKit and bundled helper. On the deployment Mac set SOUNDINK_TEST_REFINER to the absolute path of Refiner/refine.py for real inference. |
 | Captions | UI and caption logic with small VAD, without the large model |
 | Recording, transcription and recognition bridge | Caption logic and replay, plus CLI for shared storage or bridge |
 | Audio storage and Markdown references | History, replay and CLI, plus UI for display changes |

@@ -9,6 +9,7 @@ export function useText() {
 // Only UI labels pass through this dictionary. Never translate user text or storage keys.
 const english: Record<string, string> = {
   "默认排版 · 系统无衬线 · 15 号 · 1.6 倍行距 · 标准宽度": "Default · System sans · 15 pt · 1.6 line height · Normal width",
+  "个人术语库": "Glossary",
   "显示文件夹树": "Show folder tree",
   "开启后可将笔记拖入文件夹。关闭后，所有笔记平铺显示。": "Drag notes into folders when on. When off, all notes appear in a flat list.",
   "笔记排序": "Note sorting",

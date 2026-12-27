@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import SwiftUI
 import WebKit
 
@@ -50,6 +51,8 @@ struct SettingsState: Encodable, Equatable {
     var cli = false
     var cliPath = ""
     var notice = ""
+    var dictionary = PersonalDictionary()
+    var refinerReady = LocalProof.ready
     var version = SettingsState.appVersion()
 
     static func appVersion(_ bundle: Bundle = .main) -> String {
@@ -105,7 +108,8 @@ struct SettingsPage: View {
                                   initialTab: initialTab, template: template, foldersEnabled: library.foldersEnabled,
                                   noteSort: library.noteSort, noteDirection: library.noteDirection,
                                   canSwitch: recorder.state == .idle && NoteFolder.override == nil,
-                                  language: ui, cli: cli, cliPath: Integrations.cliURL.path, notice: notice)
+                                  language: ui, cli: cli, cliPath: Integrations.cliURL.path, notice: recorder.dictionaryError ?? notice,
+                                  dictionary: recorder.dictionary)
         ZStack(alignment: .top) {
             if failed {
                 VStack(alignment: .leading, spacing: 24) {
@@ -171,9 +175,63 @@ struct SettingsPage: View {
         } catch { notice = error.localizedDescription }
     }
 
+    private func glossary(_ command: String, id: UUID?) throws {
+        switch command {
+        case "new": recorder.termEditor = PersonalTerm()
+        case "edit": recorder.termEditor = recorder.dictionary.words.first { $0.id == id }
+        case "learn":
+            guard let edit = recorder.dictionary.history.first(where: { $0.id == id }) else { return }
+            recorder.termEditor = edit.draft
+        case "import":
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = [.json]
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            guard data.count <= 2_000_000 else { throw Failure(ui("词表过大。", "Glossary too large.")) }
+            let incoming = try JSONDecoder().decode([PersonalTerm].self, from: data)
+            try recorder.updateDictionary { dictionary in
+                for var term in incoming.reversed() {
+                    if dictionary.words.contains(where: {
+                        $0.term == term.term && $0.aliases == term.aliases && $0.context == term.context &&
+                        $0.avoid == term.avoid && $0.enabled == term.enabled
+                    }) { continue }
+                    term.id = UUID()
+                    try dictionary.put(term)
+                }
+            }
+            notice = ui("词表已导入。", "Glossary imported.")
+        case "export":
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = "Soundink-Glossary.json"
+            panel.allowedContentTypes = [.json]
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(recorder.dictionary.words).write(to: url, options: .atomic)
+        default:
+            try recorder.updateDictionary { dict in
+                switch command {
+                case "auto": dict.automatic.toggle()
+                case "remember": dict.remember.toggle()
+                case "clear": dict.history.removeAll()
+                case "forget": dict.history.removeAll { $0.id == id }
+                case "delete": dict.words.removeAll { $0.id == id }
+                case "toggle":
+                    if let i = dict.words.firstIndex(where: { $0.id == id }) { dict.words[i].enabled.toggle() }
+                default: break
+                }
+            }
+        }
+    }
+
     private func handle(_ action: SettingsWeb.Action) {
         guard recorder.quitPhase == .none else { return }
         switch action {
+        case .glossary(let command, let id):
+            do {
+                notice = ""
+                try glossary(command, id: id)
+            } catch { notice = error.localizedDescription }
         case .back: back()
         case .folder:
             do {
@@ -250,6 +308,7 @@ struct SettingsWeb: NSViewRepresentable {
         case chooseFolder, defaultFolder, template(String), ignore(String, Bool), resetIgnored
         case reading(String, String), color(String, String, String)
         case copyVersion, copyCLI, toggleCLI, licenses
+        case glossary(String, UUID?)
     }
 
     var resource = Bundle.main.url(forResource: "Sidebar", withExtension: "html")
@@ -291,6 +350,7 @@ struct SettingsWeb: NSViewRepresentable {
         override func receive(_ body: [String: Any]) {
             let value = body["value"] as? String ?? ""
             switch body["action"] as? String {
+            case "glossary": parent.perform(.glossary(value, UUID(uuidString: body["id"] as? String ?? "")))
             case "engine":
                 if let engine = SubtitleEngine(rawValue: value) { parent.perform(.engine(engine)) }
             case "theme":

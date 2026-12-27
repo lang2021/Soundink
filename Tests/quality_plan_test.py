@@ -40,6 +40,10 @@ class QualityPlanTests(unittest.TestCase):
         self.assertEqual(plan(["Sources/SoundCanvas/AudioReference.swift"]), "audio cli journal model swift transcript")
         self.assertIn("audio", plan(["Sources/WhisperBridge/WhisperBridge.c"]))
 
+    def test_refiner(self):
+        for f in ["Refiner/refine.py", "Sources/SoundCanvas/LocalProof.swift", "Tests/refiner_test.py"]:
+            self.assertEqual(plan([f]), "bundle journal node refiner swift ui")
+
     def test_gate_and_web_are_independent(self):
         self.assertEqual(plan([".github/workflows/quality.yml", "script/quality_gate.sh"]), "gate")
         self.assertEqual(plan(["src/main.js"]), "node website")
@@ -47,7 +51,7 @@ class QualityPlanTests(unittest.TestCase):
     def test_unknown_code_and_explicit_full(self):
         for paths in [["Package.swift"], ["Sources/SoundCanvas/New.swift"], ["Tests/new.py"]]:
             self.assertEqual(plan(paths), plan([], full=True))
-        self.assertEqual(plan(["README.md"], full=True), "audio bundle cd cli full gate journal model node swift transcript ui")
+        self.assertEqual(plan(["README.md"], full=True), "audio bundle cd cli full gate journal model node refiner swift transcript ui")
 
     @patch("quality_plan.subprocess.run")
     @patch("quality_plan.git")
