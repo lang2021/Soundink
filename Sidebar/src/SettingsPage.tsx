@@ -9,7 +9,7 @@ import {
   KeyboardIcon,
   InfoIcon,
 } from "./components/icons";
-import { Button, IconButton, Select, TooltipProvider } from "./components/ui";
+import { Button, IconButton, SettingsSelect, TooltipProvider } from "./components/ui";
 import { FolderSettings } from "./settings/FolderSettings";
 import { Appearance } from "./settings/Appearance";
 import { Integrations } from "./settings/Integrations";
@@ -87,17 +87,17 @@ export function SettingsPage({ state, post }: { state: SettingsState; post: (eve
     return () => window.removeEventListener("keydown", key);
   }, [post]);
   const picker = (id: "engine" | "theme" | "waveform", options: string[], label: string) => (
-    <Select
+    <SettingsSelect
       className="w-40"
       aria-label={t(label)}
       value={state[id]}
       id={id}
-      onChange={(e) => post({ action: id, value: e.target.value })}
+      onChange={value => post({ action: id, value })}
     >
       {options.map((option) => (
         <option key={option} value={option}>{t(option)}</option>
       ))}
-    </Select>
+    </SettingsSelect>
   );
   return (
     <TooltipProvider>

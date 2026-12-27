@@ -6,7 +6,7 @@ import { Tooltip } from "./Tooltip";
 import { PinIcon } from "../icons";
 
 export { TooltipProvider } from "./Tooltip";
-export { Select } from "./Select";
+export { Select, SettingsSelect } from "./Select";
 export { Button } from "./Button";
 export { Input } from "./Input";
 
