@@ -689,9 +689,11 @@ final class ReadingTests: XCTestCase {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 760, height: 550),
                               styleMask: .borderless, backing: .buffered, defer: false)
-        let state = SettingsState(engine: SubtitleEngine.whisper.rawValue, dark: true, theme: "深色",
+        var state = SettingsState(engine: SubtitleEngine.whisper.rawValue, dark: true, theme: "深色",
                                   waveform: WaveformStyle.bars.rawValue, scratch: true,
                                   size: 17, letterSpacing: 1.5)
+        state.version = "V9.8.7 (123)"
+        state.notice = "设置操作失败"
         var actions: [SettingsWeb.Action] = []
         let settings = SettingsWeb(resource: URL(fileURLWithPath: path), state: state,
                                    perform: { actions.append($0) }, fallback: { XCTFail("WebKit fallback") })
@@ -706,6 +708,8 @@ final class ReadingTests: XCTestCase {
         }
         let folder = try await web.evaluateJavaScript("""
             document.querySelectorAll('nav button').length===5 &&
+            document.querySelector('header').textContent.includes('V9.8.7 (123)') &&
+            document.querySelector('[role=status]').textContent.includes('设置操作失败') &&
             document.body.textContent.includes('忽略文件夹') &&
             document.body.textContent.includes('默认笔记名称') &&
             !document.body.textContent.includes('日记文件夹') &&
@@ -740,6 +744,21 @@ final class ReadingTests: XCTestCase {
         }
         let aboutIcon = try await web.evaluateJavaScript(iconReady)
         XCTAssertEqual(aboutIcon as? Bool, true)
+        let about = try await web.evaluateJavaScript("""
+            (() => {
+                const section = document.querySelector('.preferences section');
+                const buttons = [...section.querySelectorAll('button')];
+                if (!section.textContent.includes('V9.8.7 (123)') || section.textContent.includes('Scratch') ||
+                    buttons.length !== 2 || buttons[0].textContent !== '复制版本信息') return false;
+                buttons[0].click();
+                window.webkit.messageHandlers.settings.postMessage({action:'link',value:'scratch'});
+                return true;
+            })()
+            """)
+        XCTAssertEqual(about as? Bool, true)
+        for _ in 0..<30 where actions.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(actions, [.copyVersion])
+        actions.removeAll()
         _ = try await web.evaluateJavaScript("document.querySelectorAll('nav button')[1].click()")
         for _ in 0..<60 {
             if try await web.evaluateJavaScript("!!document.querySelector('#engine')") as? Bool == true { break }

@@ -48,12 +48,18 @@ struct SettingsState: Encodable, Equatable {
     var cli = false
     var cliPath = ""
     var notice = ""
+    var version = SettingsState.appVersion()
+
+    static func appVersion(_ bundle: Bundle = .main) -> String {
+        guard let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else {
+            return "—"
+        }
+        let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        return "V" + version + (build.map { " (\($0))" } ?? "")
+    }
 }
 
 enum Integrations {
-    static let urls = [
-        "scratch": "https://github.com/erictli/scratch"
-    ]
     static let cliURL = Entry.home.appending(path: ".local/bin/soundcanvas")
     static var installedCLI: Bool {
         guard let executable = Bundle.main.executableURL else { return false }
@@ -101,7 +107,13 @@ struct SettingsPage: View {
             if failed {
                 VStack(alignment: .leading, spacing: 24) {
                     Button(ui("返回笔记", "Back to notes"), systemImage: "arrow.left", action: back)
-                    Text(ui("设置", "Settings")).font(.title2)
+                    HStack {
+                        Text(ui("设置", "Settings")).font(.title2)
+                        Text(state.version).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text(ui("设置页面加载失败，已切换到简易设置。", "Settings failed to load. Showing basic settings."))
+                        .font(.callout)
+                    Button(ui("复制版本信息", "Copy version")) { handle(.copyVersion) }
                     Picker(ui("转录模型", "Transcription model"), selection: $choice) {
                         ForEach(SubtitleEngine.allCases, id: \.self) { Text($0.rawValue) }
                     }
@@ -185,8 +197,9 @@ struct SettingsPage: View {
         case .resetIgnored: switchTo(Entry.root, ignoring: NoteFolder.defaultIgnored)
         case .reading(let key, let value): reading.change(key, value: value)
         case .color(let mode, let key, let value): reading.color(mode: mode, key: key, hex: value)
-        case .link(let name):
-            if let path = Integrations.urls[name], let url = URL(string: path) { NSWorkspace.shared.open(url) }
+        case .copyVersion:
+            let version = "SoundCanvas " + SettingsState.appVersion()
+            notice = JournalOutput.copy(version) ? ui("已复制版本信息", "Version copied") : ui("复制失败", "Copy failed")
         case .copyCLI: notice = JournalOutput.copy(Integrations.cliURL.path) ? ui("已复制命令路径", "Command path copied") : ui("复制失败", "Copy failed")
         case .toggleCLI:
             do {
@@ -195,8 +208,11 @@ struct SettingsPage: View {
                 notice = cli ? ui("命令行工具已安装", "Command line tool installed") : ui("已移除命令行快捷方式", "Command line shortcut removed")
             } catch { notice = error.localizedDescription }
         case .licenses:
-            if let url = Bundle.main.url(forResource: "Sidebar-Licenses", withExtension: "txt") {
-                NSWorkspace.shared.open(url)
+            if let url = Bundle.main.url(forResource: "Sidebar-Licenses", withExtension: "txt"),
+               NSWorkspace.shared.open(url) {
+                notice = ""
+            } else {
+                notice = ui("无法打开开源许可文件。", "Could not open the license file.")
             }
         case .engine(let value): choice = value
         case .theme(let value): theme = value
@@ -218,7 +234,7 @@ struct SettingsWeb: NSViewRepresentable {
         case foldersEnabled(Bool)
         case chooseFolder, defaultFolder, template(String), ignore(String, Bool), resetIgnored
         case reading(String, String), color(String, String, String)
-        case link(String), copyCLI, toggleCLI, licenses
+        case copyVersion, copyCLI, toggleCLI, licenses
     }
 
     var resource = Bundle.main.url(forResource: "Sidebar", withExtension: "html")
@@ -297,8 +313,7 @@ struct SettingsWeb: NSViewRepresentable {
                 if let key = body["key"] as? String, let mode = body["mode"] as? String {
                     parent.perform(.color(mode, key, value))
                 }
-            case "link":
-                if Integrations.urls[value] != nil { parent.perform(.link(value)) }
+            case "copyVersion": parent.perform(.copyVersion)
             case "copyCLI": parent.perform(.copyCLI)
             case "toggleCLI": parent.perform(.toggleCLI)
             case "licenses": parent.perform(.licenses)
