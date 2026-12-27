@@ -692,6 +692,7 @@ final class ReadingTests: XCTestCase {
         var state = SettingsState(engine: SubtitleEngine.whisper.rawValue, dark: true, theme: "深色",
                                   waveform: WaveformStyle.bars.rawValue, scratch: true,
                                   size: 17, letterSpacing: 1.5)
+        state.fonts = (1...24).map { .init(name: "font\($0)", label: "字体\($0)") }
         state.version = "V9.8.7 (123)"
         state.notice = "设置操作失败"
         var actions: [SettingsWeb.Action] = []
@@ -730,20 +731,65 @@ final class ReadingTests: XCTestCase {
         for _ in 0..<30 where actions.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(actions, [.foldersEnabled(false), .foldersEnabled(true)])
         actions.removeAll()
+        func pick(_ selector: String, index: Int, count: Int, cancel: Bool = false) async throws {
+            _ = try await web.evaluateJavaScript("""
+                document.querySelector('\(selector)').dispatchEvent(new PointerEvent('pointerdown',
+                  {bubbles:true, cancelable:true, button:0, pointerType:'mouse'}))
+                """)
+            let aligned = """
+                (() => {
+                   const trigger = document.querySelector('\(selector)').getBoundingClientRect();
+                   const menu = document.querySelector('.settings-options');
+                   if (!menu) return false;
+                   const box = menu.getBoundingClientRect();
+                   return Math.abs(box.top - trigger.bottom - 5) < 1 && Math.abs(box.left - trigger.left) < 1 &&
+                     box.bottom <= innerHeight && box.right <= innerWidth && box.height > 0 &&
+                     menu.querySelectorAll('[role=menuitemradio]').length === \(count) &&
+                     menu.querySelectorAll('[aria-checked=true]').length === 1;
+                })()
+                """
+            for _ in 0..<40 {
+                if try await web.evaluateJavaScript(aligned) as? Bool == true { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let positioned = try await web.evaluateJavaScript(aligned)
+            if positioned as? Bool != true {
+                let state = try await web.evaluateJavaScript("""
+                    JSON.stringify([innerWidth, innerHeight, document.querySelector('\(selector)').getBoundingClientRect(),
+                    document.querySelector('.settings-options')?.getBoundingClientRect(),document.querySelector('.preferences').scrollTop])
+                    """)
+                XCTFail("Menu position \(selector) \(String(describing: state))")
+                return
+            }
+            if count > 10 {
+                let scrollable = try await web.evaluateJavaScript("""
+                    (() => {
+                        const menu = document.querySelector('.settings-options');
+                        menu.scrollTop = menu.scrollHeight;
+                        return menu.scrollTop > 0 && menu.lastElementChild.lastElementChild.getBoundingClientRect().bottom
+                            <= menu.getBoundingClientRect().bottom;
+                    })()
+                    """)
+                XCTAssertEqual(scrollable as? Bool, true)
+            }
+            let action = cancel
+                ? "document.querySelector('.settings-options').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))"
+                : "document.querySelectorAll('[role=menuitemradio]')[\(index)].click()"
+            _ = try await web.evaluateJavaScript(action)
+            for _ in 0..<40 {
+                if try await web.evaluateJavaScript("!document.querySelector('.settings-options')") as? Bool == true { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
         let sort = try await web.evaluateJavaScript("""
-            (() => {
-                const key = document.querySelector('select[aria-label="排序依据"]');
-                const direction = document.querySelector('select[aria-label="排序方向"]');
-                if (key?.value !== 'modified' || direction?.value !== 'descending' ||
-                    key.options.length !== 3 || direction.options.length !== 2) return false;
-                key.value = 'filename';
-                direction.value = 'ascending';
-                for (const select of [key,direction]) select.dispatchEvent(new Event('change',{bubbles:true}));
-                window.webkit.messageHandlers.settings.postMessage({action:'noteSort',value:'unknown'});
-                return true;
-            })()
+            document.querySelector('[aria-label="排序依据"]').value === 'modified' &&
+            document.querySelector('[aria-label="排序方向"]').value === 'descending'
             """)
         XCTAssertEqual(sort as? Bool, true)
+        try await pick("[aria-label=排序依据]", index: 2, count: 3)
+        try await pick("[aria-label=排序方向]", index: 0, count: 2)
+        try await pick("[aria-label=排序方向]", index: 0, count: 2, cancel: true)
+        _ = try await web.evaluateJavaScript("void window.webkit.messageHandlers.settings.postMessage({action:'noteSort',value:'unknown'})")
         for _ in 0..<30 where actions.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(actions, [.noteSort(.filename), .noteDirection(.ascending)])
         actions.removeAll()
@@ -781,13 +827,12 @@ final class ReadingTests: XCTestCase {
             if try await web.evaluateJavaScript("!!document.querySelector('#engine')") as? Bool == true { break }
             try await Task.sleep(for: .milliseconds(40))
         }
+        try await pick("#engine", index: 2, count: SubtitleEngine.allCases.count)
         let initial = try await web.evaluateJavaScript("""
             (() => {
                 const engine = document.querySelector('#engine');
                 if (document.body.textContent.includes('AI 服务') || !document.body.textContent.includes('命令行工具')) return 'integration';
                 const initial = engine.value;
-                engine.value = engine.options[2].value;
-                engine.dispatchEvent(new Event('change', {bubbles:true}));
                 window.webkit.messageHandlers.settings.postMessage({ action:'engine', value:'unrecognized' });
                 document.querySelectorAll('nav button')[2].click();
                 return initial;
@@ -827,14 +872,23 @@ final class ReadingTests: XCTestCase {
             })()
             """)
         XCTAssertEqual(scrolled as? Bool, true)
+        window.setContentSize(.init(width: 520, height: 400))
+        host.layoutSubtreeIfNeeded()
+        for _ in 0..<40 {
+            if try await web.evaluateJavaScript("window.innerWidth === 520") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try await Task.sleep(for: .milliseconds(120))
+        _ = try await web.evaluateJavaScript("document.querySelector('#width').scrollIntoView({block:'end'})")
+        try await pick("#width", index: 1, count: 5, cancel: true)
+        _ = try await web.evaluateJavaScript("document.querySelector('#chinese').scrollIntoView({block:'end'})")
+        try await pick("#chinese", index: 0, count: 25, cancel: true)
+        _ = try await web.evaluateJavaScript("document.querySelector('#language').scrollIntoView({block:'center'})")
+        try await pick("#language", index: 1, count: 2)
+        _ = try await web.evaluateJavaScript("document.querySelector('#waveform').scrollIntoView({block:'center'})")
+        try await pick("#waveform", index: WaveformStyle.allCases.firstIndex(of: .trace)!, count: WaveformStyle.allCases.count)
         _ = try await web.evaluateJavaScript("""
-            const language = document.querySelector('#language');
-            language.value = 'en';
-            language.dispatchEvent(new Event('change', {bubbles:true}));
             window.webkit.messageHandlers.settings.postMessage({action:'language',value:'invalid'});
-            const style = document.querySelector('#waveform');
-            style.value = '脉冲曲线';
-            style.dispatchEvent(new Event('change', {bubbles:true}));
             window.webkit.messageHandlers.settings.postMessage({action:'waveform',value:'unknown'});
             document.querySelector('[aria-label=增大正文字号]').click();
             document.querySelector('[aria-label=减小字间距]').click();

@@ -1,7 +1,7 @@
 import { useText } from "../language";
 import { useState } from "react";
 import { EyeIcon, MinusIcon, PlusIcon } from "../components/icons";
-import { Button, Input, Select, ToolbarButton } from "../components/ui";
+import { Button, Input, SettingsSelect, ToolbarButton } from "../components/ui";
 import { type Props, divider, chevron } from "./shared";
 
 function PointControl({
@@ -98,13 +98,13 @@ export function Appearance({ state, post, children }: Props) {
   const picker = (key: keyof typeof style, label: string, options: (readonly [string, string])[]) => (
     <div className="row">
       <label htmlFor={key}>{t(label)}</label>
-      <Select id={key} value={style[key]} className="w-40" onChange={(e) => change(key, e.target.value)}>
+      <SettingsSelect id={key} value={style[key]} className="w-40" onChange={value => change(key, value)}>
         {options.map(([value, name]) => (
           <option key={value} value={value}>
             {t(name)}
           </option>
         ))}
-      </Select>
+      </SettingsSelect>
     </div>
   );
   const family = {
@@ -117,11 +117,11 @@ export function Appearance({ state, post, children }: Props) {
       <section>
         <div className="row mb-6">
           <label htmlFor="language">{t("界面语言")}</label>
-          <Select id="language" className="w-40" value={state.language}
-                  onChange={(e) => post({ action: "language", value: e.target.value })}>
+          <SettingsSelect id="language" className="w-40" value={state.language}
+                  onChange={value => post({ action: "language", value })}>
             <option value="zh">简体中文</option>
             <option value="en">English</option>
-          </Select>
+          </SettingsSelect>
         </div>
         <h2>{t("主题")}</h2>
         <div className="mt-3 flex gap-2 rounded-[10px] border border-border p-1" id="theme">

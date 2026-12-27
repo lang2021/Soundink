@@ -1,3 +1,7 @@
+# V0.16.1 · 2026-12-27
+
+- Settings dropdowns now open five points below the left edge of the trigger. Long lists scroll within the menu. Escape dismisses the menu. Build 48.
+
 # V0.16.0 · 2026-12-27
 
 - Settings → Folder now offers note sorting by modified date, creation date or filename in either direction. The default is most recently modified first. Pinned notes come first. Folder view sorts notes within each folder. Recent retains opening order. Build 47.

@@ -1,7 +1,7 @@
 import { useText } from "../language";
 import { useState } from "react";
 import { FolderIcon, FoldersIcon, XIcon } from "../components/icons";
-import { Button, Input, Select } from "../components/ui";
+import { Button, Input, SettingsSelect } from "../components/ui";
 import { type Props, divider, chevron } from "./shared";
 
 function nameTokens(counter: number) {
@@ -108,17 +108,17 @@ export function FolderSettings({ state, post }: Props) {
         <h2>{t("笔记排序")}</h2>
         <p className="hint">{t("置顶笔记优先。开启文件夹树时，每个文件夹单独排序。最近打开仍按打开顺序排列。")}</p>
         <div className="flex flex-wrap gap-2">
-          <Select aria-label={t("排序依据")} value={state.noteSort}
-                  onChange={e => post({ action: "noteSort", value: e.target.value })}>
+          <SettingsSelect aria-label={t("排序依据")} value={state.noteSort}
+                  onChange={value => post({ action: "noteSort", value })}>
             <option value="modified">{t("修改时间")}</option>
             <option value="created">{t("创建时间")}</option>
             <option value="filename">{t("文件名")}</option>
-          </Select>
-          <Select aria-label={t("排序方向")} value={state.noteDirection}
-                  onChange={e => post({ action: "noteDirection", value: e.target.value })}>
+          </SettingsSelect>
+          <SettingsSelect aria-label={t("排序方向")} value={state.noteDirection}
+                  onChange={value => post({ action: "noteDirection", value })}>
             <option value="ascending">{t("升序")}</option>
             <option value="descending">{t("降序")}</option>
-          </Select>
+          </SettingsSelect>
         </div>
       </section>
       {divider}
