@@ -210,6 +210,8 @@ final class SidebarTests: XCTestCase {
                 if (getComputedStyle(footer).borderTopWidth !== '1px' ||
                     list.getBoundingClientRect().bottom !== edge || footer.querySelectorAll('button').length !== 1) return 'footer';
                 if (footer.textContent.trim() || footer.querySelectorAll('button svg').length !== 1) return 'labels';
+                if (!footer.querySelector('[aria-label=设置][data-hint]') ||
+                    !document.querySelector('header button[aria-label^=新建笔记][data-hint]')) return 'missing hint';
                 const settings = footer.querySelector('[aria-label=设置]').getBoundingClientRect();
                 if (list.getBoundingClientRect().bottom + 8 > settings.top) return 'overlap';
                 if (getComputedStyle(document.documentElement).colorScheme !== 'dark') return 'theme';

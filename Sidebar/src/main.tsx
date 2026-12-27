@@ -1,3 +1,4 @@
+import { installButtonHints } from "./buttonHints";
 import { type Modifier, DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Language, useText } from "./language";
@@ -209,7 +210,7 @@ function Sidebar({ state }: { state: State }) {
       <main className="relative flex h-full flex-col" onKeyDown={navigate} onContextMenu={showMenu}>
         <Heading nested={!!drag?.row.depth}>
           <button type="button" className="flex shrink-0 items-center gap-1 rounded-md text-[15px] font-semibold hover:text-text-muted"
-                  aria-label={state.recent ? t("切换到笔记") : t("切换到最近打开")} title={state.recent ? t("切换到笔记") : t("切换到最近打开")}
+                  aria-label={state.recent ? t("切换到笔记") : t("切换到最近打开")} data-hint
                   disabled={state.locked} onClick={() => send("mode")}>
             {state.recent ? t("最近打开") : t("笔记")}
             <svg className="size-3.5 text-text-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -220,7 +221,7 @@ function Sidebar({ state }: { state: State }) {
             {state.count ?? state.rows.length}
           </span>
           <div className="grow"/>
-          <ToolbarButton title={t("搜索全部笔记") + " " + shortcut(shift, mod, "F")} isActive={state.showing}
+          <ToolbarButton data-hint aria-label={t("搜索全部笔记") + " " + shortcut(shift, mod, "F")} isActive={state.showing}
                          disabled={state.locked} tabIndex={0} onClick={() => send("search")}>
             <SearchIcon className="size-4.5 stroke-[1.65]"/>
           </ToolbarButton>
@@ -228,7 +229,7 @@ function Sidebar({ state }: { state: State }) {
             <DropdownMenu.Root modal={false} open={!state.locked && menuEpoch === state.epoch}
                                onOpenChange={open => setMenuEpoch(open ? state.epoch : null)}>
               <DropdownMenu.Trigger asChild>
-                <IconButton variant="ghost" aria-label={t("新建笔记或文件夹")} tabIndex={0}
+                <IconButton variant="ghost" data-hint aria-label={t("新建笔记或文件夹")} tabIndex={0}
                             disabled={state.locked} className="data-[state=open]:bg-bg-muted">
                   <PlusIcon className="w-5.25 h-5.25 stroke-[1.4]" />
                 </IconButton>
@@ -253,7 +254,7 @@ function Sidebar({ state }: { state: State }) {
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
           ) : (
-            <IconButton variant="ghost" aria-label={t("新建笔记")} tabIndex={0}
+            <IconButton variant="ghost" data-hint aria-label={t("新建笔记")} tabIndex={0}
                         disabled={state.locked} onClick={() => send("newNote")}>
               <PlusIcon className="w-5.25 h-5.25 stroke-[1.4]" />
             </IconButton>
@@ -267,7 +268,7 @@ function Sidebar({ state }: { state: State }) {
               onCompositionEnd={e => { composing.current = false; send("query", e.currentTarget.value); }}
               onBlur={() => { composing.current = false; }}
               onChange={e => { if (!composing.current) send("query", e.currentTarget.value); }}/>
-            <IconButton title={t("清空或退出搜索")} className="absolute right-0.5 top-0.5"
+            <IconButton data-hint aria-label={t("清空或退出搜索")} className="absolute right-0.5 top-0.5"
                         onClick={() => send("escape")} tabIndex={0}><XIcon className="size-3.5"/></IconButton>
           </div>
         )}
@@ -317,7 +318,7 @@ function Sidebar({ state }: { state: State }) {
         <footer className="shrink-0 border-t border-border">
           <div className="pl-4 pr-3 pt-2 pb-2.5 flex items-center justify-end">
             <IconButton tabIndex={0} disabled={state.locked} onClick={() => send("settings")}
-                        aria-label={t("设置")}>
+                        data-hint aria-label={t("设置")}>
               <SettingsIcon className="w-4.5 h-4.5 stroke-[1.5]" />
             </IconButton>
           </div>
@@ -348,6 +349,7 @@ const typography = window.webkit.messageHandlers.typography;
 const settings = window.webkit.messageHandlers.settings;
 const tools = window.webkit.messageHandlers.documentTools;
 const manuscript = window.webkit.messageHandlers.manuscript;
+if (!manuscript) installButtonHints(tools ?? typography ?? settings ?? window.webkit.messageHandlers.sidebar);
 if (manuscript) {
   installEditor(event => manuscript.postMessage(event));
 } else if (tools) {

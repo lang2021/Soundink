@@ -43,12 +43,10 @@ export function FormatBar({ active, send }: { active: string[]; send: (action: o
     </> : groups.map(group =>
       <div className="format-group" key={group[0][0]}>
         {group.map(([key, label, Icon]) =>
-          <ToolbarButton key={key} tabIndex={0} aria-label={t(label)} isActive={active.includes(key)}
+          <ToolbarButton data-hint key={key} tabIndex={0} aria-label={t(label)} isActive={active.includes(key)}
                          aria-pressed={active.includes(key)} onMouseDown={e => e.preventDefault()}
                          onClick={() => key === "table" ? setTable(true) : send({ key })}>
-            <span title={t(label)} className="flex size-full items-center justify-center">
-              <Icon className="w-4.5 h-4.5 stroke-[1.5]"/>
-            </span>
+            <Icon className="w-4.5 h-4.5 stroke-[1.5]"/>
           </ToolbarButton>)}
       </div>)}
   </div>;

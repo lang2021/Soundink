@@ -114,7 +114,7 @@ export function SettingsPage({ state, post }: { state: SettingsState; post: (eve
         <aside className="settings-nav flex h-full w-64 shrink-0 select-none flex-col border-r border-border bg-bg-secondary">
           <div className="h-11 shrink-0" />
           <header className="flex shrink-0 items-center gap-1 border-b border-border px-3 pb-2">
-            <IconButton tabIndex={0} onClick={() => post({ action: "back" })} title={t("返回笔记")}>
+            <IconButton tabIndex={0} onClick={() => post({ action: "back" })} data-hint aria-label={t("返回笔记")}>
               <ArrowLeftIcon className="size-4.5 stroke-[1.5]" />
             </IconButton>
             <h1 className="text-base font-medium">{t("设置")}</h1>

@@ -565,6 +565,82 @@ final class ReadingTests: XCTestCase {
         XCTAssertEqual(editor.attachments.count, 1)
     }
 
+    func testButtonHintsAcrossNativeAndWebControls() async throws {
+        _ = NSApplication.shared
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 370, height: 180),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        let tools = DocumentToolsWeb(resource: URL(filePath: path),
+            state: .init(entry: "hint", dark: false, windowPinned: false, source: false, finding: false, status: .saved),
+            toggleWindowPin: { XCTFail("Hover must not toggle pin") },
+            perform: { _ in XCTFail("Hover must not run a command") }, fallback: { XCTFail("WebKit fallback") })
+        let host = NSHostingView(rootView: HStack {
+            ToolButton("开始录音", "mic") { XCTFail("Unexpected recording") }
+            ToolButton("本地校对", "text.badge.checkmark") { XCTFail("Unexpected review") }
+            tools.frame(width: 144, height: 28)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).overlay { ButtonHintLayer().allowsHitTesting(false) })
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        func targets(_ view: NSView) -> [HintTarget] {
+            if let target = view as? HintTarget { return [target] }
+            return view.subviews.flatMap { targets($0) }
+        }
+        let web = try XCTUnwrap(webView(in: host))
+        for _ in 0..<100 {
+            if try await web.evaluateJavaScript("!!document.querySelector('[data-action=export] svg')") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        let record = try XCTUnwrap(targets(host).first { $0.text == "开始录音" })
+        let review = try XCTUnwrap(targets(host).first { $0.text == "本地校对" })
+        XCTAssertEqual(record.bounds.size, NSSize(width: 28, height: 28))
+        XCTAssertNil(record.hitTest(.zero))
+        record.updateTrackingAreas()
+        XCTAssertTrue(record.trackingAreas.contains { $0.options.contains([.mouseEnteredAndExited, .inVisibleRect]) })
+        let enter = try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [],
+            timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+        let exit = try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseExited, location: .zero, modifierFlags: [],
+            timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, trackingNumber: 0, userData: nil))
+        let hint = try XCTUnwrap(ButtonHint.inWindow(window))
+        XCTAssertNil(hint.hitTest(.zero))
+        defer { hint.leave(web); hint.leave(review); hint.leave(record) }
+        record.mouseEntered(with: enter)
+        record.mouseExited(with: exit)
+        try await Task.sleep(for: .milliseconds(190))
+        XCTAssertNil(hint.visibleText)
+        let started = Date()
+        record.mouseEntered(with: enter)
+        XCTAssertNil(hint.visibleText)
+        for _ in 0..<50 where hint.visibleText == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(hint.visibleText, "开始录音")
+        let first = Date()
+        review.mouseEntered(with: enter)
+        record.mouseExited(with: exit)
+        for _ in 0..<10 where hint.visibleText != "本地校对" { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(hint.visibleText, "本地校对")
+        print("hint latency in seconds, first and switch sampled after", first.timeIntervalSince(started), Date().timeIntervalSince(first))
+        review.mouseExited(with: exit)
+        XCTAssertNil(hint.visibleText)
+        _ = try await web.evaluateJavaScript("""
+            const icon = document.querySelector('[data-action=export] svg');
+            icon.dispatchEvent(new PointerEvent('pointerover',{bubbles:true}));
+            icon.dispatchEvent(new PointerEvent('pointerout',{bubbles:true,relatedTarget:icon.parentElement}));
+            """)
+        for _ in 0..<30 where hint.visibleText == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(hint.visibleText, "导出 Markdown…")
+        let bubble = try XCTUnwrap(hint.subviews.last)
+        XCTAssertTrue(hint.bounds.contains(bubble.frame))
+        XCTAssertFalse(web.convert(web.bounds, to: hint).intersects(bubble.frame))
+        XCTAssertNil(bubble.hitTest(.zero))
+        _ = try await web.evaluateJavaScript("icon.dispatchEvent(new PointerEvent('pointerout',{bubbles:true}))")
+        for _ in 0..<30 where hint.visibleText != nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertNil(hint.visibleText)
+        record.mouseEntered(with: enter)
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        try await Task.sleep(for: .milliseconds(190))
+        XCTAssertNil(hint.visibleText)
+    }
+
     func testRealControlsAndSingleRowAtMinimumWidth() async throws {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
         _ = NSApplication.shared
@@ -597,7 +673,8 @@ final class ReadingTests: XCTestCase {
                   return getComputedStyle(bar).scrollbarWidth === 'none' && getComputedStyle(bar).overflowX === 'auto' &&
                     bar.scrollWidth <= bar.clientWidth && new Set(buttons.map(b => b.getBoundingClientRect().y)).size === 1 &&
                     buttons[0].ariaLabel === '粗体' && buttons[18].ariaLabel === '插入表格' &&
-                    buttons.length === 19 && !document.querySelector('select, input, .size-control');
+                    buttons.length === 19 && buttons.every(b => b.hasAttribute('data-hint')) &&
+                    !document.querySelector('select, input, .size-control, [title]');
                 })()
                 """)
             XCTAssertEqual(layout as? Bool, true, "width " + String(width))
@@ -624,7 +701,7 @@ final class ReadingTests: XCTestCase {
         let web = try XCTUnwrap(webView(in: host))
         func waitFor(_ title: String) async throws {
             for _ in 0..<100 {
-                if try await web.evaluateJavaScript("document.querySelector('[role=status]')?.title || ''") as? String == title {
+                if try await web.evaluateJavaScript("document.querySelector('[role=status]')?.ariaLabel || ''") as? String == title {
                     return
                 }
                 try await Task.sleep(for: .milliseconds(30))
@@ -634,6 +711,7 @@ final class ReadingTests: XCTestCase {
         try await waitFor("所有更改已保存")
         let layout = try await web.evaluateJavaScript("""
             document.querySelectorAll('svg').length === 5 &&
+            document.querySelectorAll('[data-hint]').length === 5 && !document.querySelector('[title]') &&
             document.querySelector('[role=group]').scrollWidth === 144 &&
             document.querySelector('[data-action=export]').getBoundingClientRect().right === 144 &&
             document.querySelector('[data-action=pin]').ariaPressed === 'false' &&

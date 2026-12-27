@@ -1,3 +1,7 @@
+# V0.17.1 · 2026-12-27
+
+- Unified [button hints](docs/Button-Hints.en.md) with a 150 ms first delay and immediate switching between nearby controls. Added missing sidebar hints for creation and settings. Build 50.
+
 # V0.17.0 · 2026-12-27
 
 - Added [local review](docs/Local-Proofreading.en.md) with the 0.6B model and a personal glossary after transcription. Add selected terms, manage settings, approve passages, restore revisions and inspect accepted edits. Build 49.
