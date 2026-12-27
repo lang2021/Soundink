@@ -59,7 +59,7 @@ struct AudioPanel: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(playback.playing ? ui("暂停播放", "Pause playback") : ui("播放录音", "Play recording"))
-                        .help(playback.playing ? ui("暂停播放", "Pause playback") : ui("播放录音", "Play recording"))
+                        .buttonHint(playback.playing ? ui("暂停播放", "Pause playback") : ui("播放录音", "Play recording"))
                         timeline
                         HStack(spacing: 5) {
                             Text(elapsed)

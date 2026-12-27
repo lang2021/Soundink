@@ -47,7 +47,7 @@ struct DocumentTools: View {
     var body: some View {
         if failed {
             HStack(spacing: 1) {
-                Image(systemName: status.indicator.icon).help(status.indicator.name)
+                Image(systemName: status.indicator.icon).buttonHint(status.indicator.name)
                     .accessibilityLabel(status.indicator.name).frame(width: 28)
                     .opacity(status == .unavailable ? 0.36 : 1)
                 WindowPinButton(windowPinned: $windowPinned)

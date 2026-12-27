@@ -58,6 +58,7 @@ class LocalWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     }
 
     final func detach(_ web: WKWebView) {
+        ButtonHint.inWindow(web.window)?.leave(web)
         self.web = nil
         web.navigationDelegate = nil
         web.configuration.userContentController.removeAllScriptMessageHandlers()
@@ -67,7 +68,18 @@ class LocalWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     final func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let web, message.frameInfo.isMainFrame, message.webView === web,
               let body = message.body as? [String: Any] else { return }
-        if ready { receive(body) }
+        if ready, body["action"] as? String == "buttonHint" {
+            guard let text = body["text"] as? String, !text.isEmpty, text.count <= 120,
+                  let x = body["x"] as? Double, let y = body["y"] as? Double,
+                  let width = body["width"] as? Double, let height = body["height"] as? Double,
+                  [x, y, width, height].allSatisfy(\.isFinite), width > 0, height > 0 else {
+                ButtonHint.inWindow(web.window)?.leave(web)
+                return
+            }
+            let rect = NSRect(x: x, y: web.isFlipped ? y : web.bounds.height - y - height,
+                              width: width, height: height).intersection(web.bounds)
+            ButtonHint.inWindow(web.window)?.enter(web, text: text, rect: rect)
+        } else if ready { receive(body) }
         else if body["action"] as? String == "ready" {
             ready = true
             applyColors()
@@ -89,7 +101,8 @@ class LocalWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
                  withError error: Error) { fail() }
 
     func fail() {
-        guard web != nil else { return }
+        guard let view = web else { return }
+        ButtonHint.inWindow(view.window)?.leave(view)
         web = nil
         fallback()
     }

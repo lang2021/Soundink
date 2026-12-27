@@ -216,7 +216,7 @@ struct DiaryView: View {
         }
     }
 
-    var body: some View {
+    private var themedWorkspace: some View {
         workspace
         .onChange(of: recorder.quitPhase) {
             if recorder.quitPhase == .confirm {
@@ -229,8 +229,13 @@ struct DiaryView: View {
         .foregroundStyle(ink.text)
         .background(ink.paper)
         .modifier(InterfaceZoom(percent: reading.style.zoom))
+        .overlay { ButtonHintLayer().allowsHitTesting(false).accessibilityHidden(true) }
         .ignoresSafeArea(.container, edges: .top)
         .preferredColorScheme(theme.scheme)
+    }
+
+    var body: some View {
+        themedWorkspace
         .onChange(of: useTipTap) { fallbackID = nil }
         .onChange(of: recorder.selected?.id) {
             fallbackID = nil
@@ -349,7 +354,7 @@ struct DiaryView: View {
                     if idle && entry.status == "audio" {
                         Button(ui("转录", "Transcribe")) { recorder.process(entry, correction: false) }.buttonStyle(.plain)
                             .disabled(recorder.state != .idle)
-                            .help(recorder.state == .paused ? ui("请先结束暂停的录音", "Finish the paused recording first") : ui("转录", "Transcribe"))
+                            .buttonHint(recorder.state == .paused ? ui("请先结束暂停的录音", "Finish the paused recording first") : ui("转录", "Transcribe"))
                     } else if editor.document != nil || !idle {
                         ToolButton(ui("本地校对", "Local review"), "text.badge.checkmark") {
                             if let review = recorder.review { proofSheet = review }

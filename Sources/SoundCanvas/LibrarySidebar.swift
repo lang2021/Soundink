@@ -56,7 +56,7 @@ struct ToolButton: View {
                 .background(.primary.opacity(hovered ? 0.065 : 0), in: RoundedRectangle(cornerRadius: 5))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(name).accessibilityLabel(name)
+        .buttonStyle(.plain).buttonHint(name).accessibilityLabel(name)
         .onHover { hovered = $0 }
     }
 }
@@ -305,7 +305,7 @@ struct LibrarySidebar: View {
                     Text(library.recentOnly ? ui("最近打开", "Recent") : ui("笔记", "Notes")).font(.system(size: 15, weight: .semibold))
                     Image(systemName: "arrow.up.arrow.down").font(.system(size: 10))
                 }.fixedSize()
-            }.buttonStyle(.plain).disabled(locked).help(library.recentOnly ? ui("切换到笔记", "Show notes") : ui("切换到最近打开", "Show recent notes"))
+            }.buttonStyle(.plain).disabled(locked).buttonHint(library.recentOnly ? ui("切换到笔记", "Show notes") : ui("切换到最近打开", "Show recent notes"))
             Text("\(library.browsing ? entries.count : visible.count)").monospacedDigit().font(.system(size: 12, weight: .medium))
                     .foregroundStyle(ink.secondary).padding(.horizontal, 5).padding(.vertical, 2)
                     .background(ink.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 4))

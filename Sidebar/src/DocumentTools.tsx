@@ -23,12 +23,12 @@ export function DocumentTools({ state, post }: { state: DocumentState; post: (ev
   const t = useText();
   const [label, icon] = statuses[state.status];
   const button = (action: string, name: string, child: ReactNode, pressed?: boolean) =>
-    <IconButton disabled={action !== "pin" && state.status === "unavailable"} tabIndex={0} className="disabled:opacity-[0.36]" aria-label={t(name)} aria-pressed={pressed} data-action={action}
+    <IconButton data-hint disabled={action !== "pin" && state.status === "unavailable"} tabIndex={0} className="disabled:opacity-[0.36]" aria-label={t(name)} aria-pressed={pressed} data-action={action}
                 onClick={() => post({ action, entry: state.entry })}>
-      <span title={t(name)} className="flex size-full items-center justify-center">{child}</span>
+      {child}
     </IconButton>;
   return <div role="group" aria-label={t("稿件工具")} className="flex h-full items-center gap-px bg-bg">
-    <div role="status" aria-live="polite" aria-label={t(label)} title={t(label)}
+    <div role="status" aria-live="polite" aria-label={t(label)} data-hint
          className={cn("flex size-7 shrink-0 items-center justify-center rounded-full", state.status === "unavailable" && "opacity-[0.36]")}>{icon}</div>
     {button("pin", state.windowPinned ? "取消窗口置顶" : "窗口置顶",
       <PinIcon className={cn("size-5 stroke-[1.3]", state.windowPinned && "fill-current text-text")}/>, state.windowPinned)}
