@@ -41,6 +41,7 @@ struct HybridEditor: NSViewRepresentable {
     @MainActor final class Coordinator: LocalWebBridge {
         struct Appearance: Codable, Equatable {
             let reading: ReadingStyle
+            let language: InterfaceLanguage
             let dark: Bool
             let width: CGFloat
         }
@@ -107,7 +108,7 @@ struct HybridEditor: NSViewRepresentable {
                 loadImages(text, file: doc.base.id)
                 if parent.find.showing { search() }
             }
-            let style = Appearance(reading: parent.reading, dark: parent.dark,
+            let style = Appearance(reading: parent.reading, language: .current, dark: parent.dark,
                                    width: min(parent.liveWidth ?? parent.reading.maxWidth, 100_000))
             if style != lastStyle {
                 lastStyle = style
@@ -225,6 +226,11 @@ struct HybridEditor: NSViewRepresentable {
             guard current, body["generation"] as? Int == generation else { return }
             let editor = parent.editor, find = parent.find
             switch body["action"] as? String {
+            case "clipboardCommand":
+                guard let command = body["key"] as? String, ["copy", "cut", "paste"].contains(command),
+                      let web, web.window?.isKeyWindow == true else { return }
+                web.window?.makeFirstResponder(web)
+                _ = web.tryToPerform(NSSelectorFromString(command + ":"), with: nil)
             case "copy", "html":
                 guard let value = body["text"] as? String else { return }
                 let type: NSPasteboard.PasteboardType = body["action"] as? String == "html" ? .html : .string

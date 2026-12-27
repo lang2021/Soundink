@@ -435,6 +435,88 @@ final class ReadingTests: XCTestCase {
             })()
             """)
         XCTAssertEqual(selection as? String, "**粗体词语**")
+        func markSelection(_ selector: String, _ key: String, prefix: Int = 0) async throws {
+            _ = try await web.evaluateJavaScript("""
+                (() => {
+                  const node = document.querySelector('\(selector)');
+                  document.querySelector('.ProseMirror').focus();
+                  const range = document.createRange();
+                  range.selectNodeContents(node);
+                  if (\(prefix)) range.setEnd(node.firstChild,\(prefix));
+                  getSelection().removeAllRanges();
+                  getSelection().addRange(range);
+                  document.dispatchEvent(new Event('selectionchange'));
+                })()
+                """)
+            try await Task.sleep(for: .milliseconds(80))
+            _ = try await web.evaluateJavaScript("""
+                (() => {
+                  const rect = getSelection().getRangeAt(0).getBoundingClientRect();
+                  document.querySelector('\(selector)').dispatchEvent(new MouseEvent('contextmenu',
+                    {bubbles:true,cancelable:true,clientX:rect.left+3,clientY:rect.top+4}));
+                })()
+                """)
+            try await waitFor("!!document.querySelector('[data-command=highlight]')")
+            if key != "highlight" {
+                _ = try await web.evaluateJavaScript("document.querySelector('[data-command=ink]').dispatchEvent(new MouseEvent('mouseenter'))")
+                try await waitFor("document.querySelectorAll('.text-menu').length === 2 && !getSelection().isCollapsed")
+            }
+            _ = try await web.evaluateJavaScript("document.querySelector('[data-command=\(key)]').click()")
+            try await waitFor("!document.querySelector('.text-menu')")
+        }
+        editor.draft = "今天**确认预算**。"
+        try await waitFor("document.querySelector('strong')?.textContent === '确认预算'")
+        try await markSelection("strong","highlight")
+        try await waitFor("document.querySelector('mark')?.textContent === '确认预算'") { editor.draft.contains("==") }
+        let highlighted = editor.draft
+        try await markSelection("mark","blue")
+        try await waitFor("document.querySelector('[data-ink=blue]')?.textContent === '确认预算'") {
+            editor.draft.contains("#175CD3")
+        }
+        let marked = editor.draft
+        _ = try await web.evaluateJavaScript("""
+            document.querySelector('.ProseMirror').dispatchEvent(new KeyboardEvent('keydown',
+                {key:'z',code:'KeyZ',metaKey:true,bubbles:true,cancelable:true}))
+            """)
+        try await waitFor("!document.querySelector('[data-ink]')") { editor.draft == highlighted }
+        editor.draft = "切换"
+        try await waitFor("document.querySelector('p')?.textContent === '切换'")
+        editor.draft = marked
+        try await waitFor("""
+            document.querySelector('p')?.textContent === '今天确认预算。' &&
+            ['mark','strong','[data-ink=blue]'].every(s=>document.querySelector(s)?.textContent === '确认预算')
+            """)
+        try await markSelection("[data-ink=blue]","red")
+        try await waitFor("!!document.querySelector('[data-ink=red]')") { !editor.draft.contains("#175CD3") }
+        try await markSelection("[data-ink=red]","default")
+        try await waitFor("!document.querySelector('[data-ink]')") { editor.draft == highlighted }
+        try await markSelection("mark","highlight")
+        try await waitFor("!document.querySelector('mark')") { editor.draft == "今天**确认预算**。" }
+        editor.draft = ##"<span style="color:#175CD3">==预算还没确认==</span>。明天回电。"##
+        try await waitFor("document.querySelector('[data-ink=blue]')?.textContent === '预算还没确认' && !!document.querySelector('mark')")
+        editor.draft = "| A | B |\n| :--- | ---: |\n| [报价](https://example.org) | 已确认 |"
+        try await waitFor("document.querySelector('td a')?.textContent === '报价'")
+        try await markSelection("td a","green")
+        try await waitFor("!!document.querySelector('td [data-ink=green]')") { editor.draft.contains("#087443") }
+        let tableInk = editor.draft
+        XCTAssertTrue(tableInk.contains("| :--- | ---: |"))
+        XCTAssertTrue(tableInk.contains("https://example.org"))
+        editor.draft = "切换"
+        try await waitFor("document.querySelector('p')?.textContent === '切换'")
+        editor.draft = tableInk
+        try await waitFor("document.querySelector('td a')?.textContent === '报价' && !!document.querySelector('td [data-ink=green]')")
+        editor.draft = "==工作计划=="
+        try await waitFor("document.querySelector('mark')?.textContent === '工作计划'")
+        try await markSelection("mark","blue",prefix: 2)
+        try await waitFor("document.querySelector('[data-ink=blue]')?.textContent === '工作'") { editor.draft.contains("#175CD3") }
+        let partial = editor.draft
+        editor.draft = "切换"
+        try await waitFor("document.querySelector('p')?.textContent === '切换'")
+        editor.draft = partial
+        try await waitFor("""
+            document.querySelector('[data-ink=blue]')?.textContent === '工作' &&
+            [...document.querySelectorAll('mark')].map(el=>el.textContent).join('') === '工作计划'
+            """)
         editor.draft = "<details>raw</details>"
         for _ in 0..<100 where !fallback { try await Task.sleep(for: .milliseconds(25)) }
         XCTAssertTrue(fallback)

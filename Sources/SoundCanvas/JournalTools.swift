@@ -394,6 +394,19 @@ enum JournalOutput {
         }
     }
 
+    // Preserve literal examples in inline code. Strip only the fixed palette
+    // written by the editor and paired highlights from reader-facing text.
+    static func unmarked(_ line: String) -> String {
+        guard line.contains("==") || line.contains("<span") else { return line }
+        return line.split(separator: "\u{60}", omittingEmptySubsequences: false).enumerated().map { i, fragment in
+            if !i.isMultiple(of: 2) { return String(fragment) }
+            return String(fragment)
+                .replacingOccurrences(of: ##"<span style="color:#(?:B42318|175CD3|087443)">(.+?)</span>"##,
+                                      with: "$1", options: .regularExpression)
+                .replacingOccurrences(of: #"(?<![=\\])==([^=\n]+?)==(?!=)"#, with: "$1", options: .regularExpression)
+        }.joined(separator: "\u{60}")
+    }
+
     static func plain(_ markdown: String) -> String {
         let marker = try! NSRegularExpression(pattern: #"^\s*(?:>\s*)*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)?"#)
         var fenced = false
@@ -403,7 +416,7 @@ enum JournalOutput {
             if fenced { return line }
             let body = marker.stringByReplacingMatches(in: line, range: NSRange(line.startIndex..., in: line),
                                                        withTemplate: "")
-            guard let formatted = try? AttributedString(markdown: body, options: .init(
+            guard let formatted = try? AttributedString(markdown: unmarked(body), options: .init(
                 interpretedSyntax: .inlineOnlyPreservingWhitespace)) else { return body }
             return String(formatted.characters)
         }.joined(separator: "\n")
