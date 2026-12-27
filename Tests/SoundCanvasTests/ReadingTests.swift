@@ -167,6 +167,157 @@ final class ReadingTests: XCTestCase {
         return nil
     }
 
+    func testHybridEditorRoundTrip() async throws {
+        _ = NSApplication.shared
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "example.md")
+        let source = """
+        ---
+        title: 复盘
+        ---
+
+        # 标题
+
+        [[笔记]] 与 _今天_
+
+        ![图](sample.png)
+
+        | A | B |
+        | --- | --- |
+        | 阳光 | 海浪 |
+
+        - [ ] 检查
+
+        ![录音](./audio.wav)
+        """
+        try source.write(to: file, atomically: true, encoding: .utf8)
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0))
+        try bitmap.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "sample.png"))
+        let editor = JournalEditor(), find = PageSearch()
+        let entry = try Entry.openedMarkdown(file)
+        try editor.open(entry, root: folder)
+        var fallback = false
+        let view = HybridEditor(resource: URL(fileURLWithPath: path), editor: editor, find: find,
+                                entry: entry.id, dark: false, reading: ReadingStyle(), liveWidth: nil,
+                                leave: {}, back: {}, fallback: { fallback = true })
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 700, height: 540),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: view)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let web = try XCTUnwrap(webView(in: host))
+        func waitFor(_ condition: String, check: () -> Bool = { true }) async throws {
+            for _ in 0..<100 {
+                if fallback { XCTFail("fallback " + condition); throw Failure("unexpected native fallback: " + condition) }
+                if check(), try await web.evaluateJavaScript(condition) as? Bool == true { return }
+                try await Task.sleep(for: .milliseconds(35))
+            }
+            XCTFail("timeout: " + condition)
+            throw Failure("timeout: " + condition)
+        }
+        try await waitFor("""
+            document.querySelector('pre.frontmatter') !== null && !!document.querySelector('[data-wikilink]') &&
+            document.querySelectorAll('td').length === 2 && document.querySelector('img[data-path]')?.naturalWidth === 4
+            """)
+        XCTAssertFalse(editor.dirty)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), source)
+        _ = try await web.evaluateJavaScript("document.querySelector('input[type=checkbox]').click()")
+        try await waitFor("true") { editor.draft.contains("[x]") }
+        XCTAssertTrue(editor.draft.contains("[[笔记]] 与 _今天_"))
+        find.open(replace: true)
+        find.query = "海浪"
+        try await waitFor("!!document.querySelector('td .search-match-active')") { find.ranges.count == 1 }
+        find.replacement = "明月"
+        find.replace(all: true)
+        try await waitFor("true") { editor.draft.contains("明月") }
+        find.close(restore: false)
+        try editor.save()
+        try editor.open(entry, root: folder)
+        editor.toggleSource()
+        let saved = try XCTUnwrap(editor.displayedText)
+        for fragment in ["title: 复盘", "_今天_", "![图](sample.png)", "明月", "[x]", AudioReference.recording] {
+            XCTAssertTrue(saved.contains(fragment), saved)
+        }
+        XCTAssertFalse(saved.contains("海浪"))
+        editor.toggleSource()
+        editor.edit()
+        editor.draft = """
+        # 访谈笔记
+
+        这是一篇保存在本地的 **Markdown 笔记**，下方有表格和任务。
+
+        ## 问题和跟进
+
+        | 主题 | 反馈 |
+        | --- | --- |
+        | 录音 | 暂停后继续 |
+        | 文章 | 调整阅读宽度 |
+
+        - [x] 检查标题
+        - [ ] 查看 [[录音记录]]
+
+        > 记录这一次谈话的重点。
+        """
+        try await waitFor("document.querySelector('blockquote')?.textContent === '记录这一次谈话的重点。'")
+        let rich = try XCTUnwrap(find.rich)
+        rich.focus(title: true)
+        rich.format(.bold)
+        try await waitFor("!!document.querySelector('h1 strong')") { editor.draft.contains("**访谈笔记**") }
+        _ = try await web.evaluateJavaScript("""
+            document.querySelector('.ProseMirror').dispatchEvent(new KeyboardEvent('keydown',
+                {key:'z', code:'KeyZ', metaKey:true, bubbles:true, cancelable:true}))
+            """)
+        try await waitFor("!document.querySelector('h1 strong')") { editor.draft.hasPrefix("# 访谈笔记\n") }
+        editor.draft = "<details>raw</details>"
+        for _ in 0..<100 where !fallback { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertTrue(fallback)
+        XCTAssertEqual(editor.draft, "<details>raw</details>")
+    }
+
+    func testHybridRecordingKeepsTimestampAndAudio() async throws {
+        _ = NSApplication.shared
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let stamp = "2026年12月26日 星期六 10:25:31"
+        let original = "# \(stamp)\n\n\(AudioReference.recording)\n\n上午的记录。下午见到朋友。\n"
+        try Data(stamp.utf8).write(to: folder.appending(path: "started"))
+        try Data("audio".utf8).write(to: folder.appending(path: "audio.wav"))
+        try Data(original.utf8).write(to: folder.appending(path: "original.md"))
+        let entry = try Entry(folder)
+        let editor = JournalEditor(), find = PageSearch()
+        try editor.open(entry, root: folder)
+        let view = HybridEditor(resource: URL(fileURLWithPath: path), editor: editor, find: find,
+                                entry: entry.id, dark: false, reading: ReadingStyle(), liveWidth: 540,
+                                leave: {}, back: {}, fallback: { XCTFail("native fallback") })
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 700, height: 540),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: view)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let web = try XCTUnwrap(webView(in: host))
+        editor.edit()
+        find.open(replace: true)
+        find.query = "朋友"
+        for _ in 0..<100 where find.ranges.isEmpty { try await Task.sleep(for: .milliseconds(35)) }
+        XCTAssertEqual(find.ranges.count, 1)
+        let heading = try await web.evaluateJavaScript("document.querySelector('h1')?.textContent")
+        XCTAssertEqual(heading as? String, "上午的记录。")
+        find.replacement = "同学"
+        find.replace(all: false)
+        for _ in 0..<100 where !editor.dirty { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertEqual(editor.snapshot, original.replacingOccurrences(of: "朋友", with: "同学"))
+        XCTAssertEqual(editor.attachments.count, 1)
+    }
+
     func testRealControlsAndSingleRowAtMinimumWidth() async throws {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
         _ = NSApplication.shared

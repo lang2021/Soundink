@@ -221,10 +221,14 @@ enum ManuscriptBlocks {
     private static let divider = try! NSRegularExpression(pattern: #"^:?-+:?$"#)
     private static let fence = try! NSRegularExpression(pattern: #"^(\x60{3,}|~{3,})"#)
 
-    nonisolated static func decode(_ line: String, file: URL) -> CGImage? {
+    nonisolated static func picturePath(_ line: String) -> String? {
         let text = line as NSString
         guard let m = picture.firstMatch(in: line, range: NSRange(location: 0, length: text.length)) else { return nil }
-        let raw = text.substring(with: m.range(at: m.range(at: 1).location == NSNotFound ? 2 : 1))
+        return text.substring(with: m.range(at: m.range(at: 1).location == NSNotFound ? 2 : 1))
+    }
+
+    nonisolated static func decode(_ line: String, file: URL) -> CGImage? {
+        guard let raw = picturePath(line) else { return nil }
         let path = raw.removingPercentEncoding ?? raw
         let parent = file.deletingLastPathComponent()
         guard !path.hasPrefix("/"), !path.contains("://"),

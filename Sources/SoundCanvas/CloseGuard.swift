@@ -135,7 +135,8 @@ struct RecordingPromptView: View {
                         Button(ui("继续编辑", "Continue editing")) {
                             recorder.prompt = nil
                             recorder.editor.edit()
-                            recorder.find.textView?.window?.makeFirstResponder(recorder.find.textView)
+                            if let rich = recorder.find.rich { rich.focus() }
+                            else { recorder.find.textView?.window?.makeFirstResponder(recorder.find.textView) }
                         }
                         .buttonStyle(RecordingButtonStyle(ink: ink, primary: true))
                         .keyboardShortcut(.defaultAction)

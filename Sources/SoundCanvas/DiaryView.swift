@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct DiaryView: View {
+    @AppStorage("useTipTap") private var useTipTap = true
     @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     @ObservedObject var recorder: Recorder
     @Binding private var windowPinned: Bool
@@ -17,6 +18,7 @@ struct DiaryView: View {
     @State private var copied = false
     @State private var settingsOpen = false
     @State private var settingsTab = 0
+    @State private var fallbackID: String?
     @State private var toolbarFailed = false
     @State private var liveWidth: CGFloat?
     @State private var focusBody: String?
@@ -220,7 +222,9 @@ struct DiaryView: View {
         .modifier(InterfaceZoom(percent: reading.style.zoom))
         .ignoresSafeArea(.container, edges: .top)
         .preferredColorScheme(theme.scheme)
+        .onChange(of: useTipTap) { fallbackID = nil }
         .onChange(of: recorder.selected?.id) {
+            fallbackID = nil
             copied = false
             if recorder.pageState == .paused { recorder.library.close() }
         }
@@ -332,9 +336,19 @@ struct DiaryView: View {
             Color.clear
         } else if let entry = recorder.selected {
             if editor.page != nil {
-                ManuscriptView(editor: editor, find: find, back: { perform(.list) },
-                               ink: NSColor(ink.text), selectionColor: ink.override("selection").map(NSColor.init), reading: reading.style, liveWidth: liveWidth,
-                               leave: { if !discard && editor.saveError == nil { recorder.saveEdits() } })
+                Group {
+                    if useTipTap && !editor.raw && !editor.sourceMode && fallbackID != entry.id {
+                        HybridEditor(editor: editor, find: find, entry: entry.id, dark: ink.dark,
+                                     reading: reading.style, liveWidth: liveWidth,
+                                     leave: { if !discard && editor.saveError == nil { recorder.saveEdits() } },
+                                     back: { perform(.list) }, fallback: { fallbackID = entry.id })
+                    } else {
+                        ManuscriptView(editor: editor, find: find, back: { perform(.list) },
+                                       ink: NSColor(ink.text), selectionColor: ink.override("selection").map(NSColor.init),
+                                       reading: reading.style, liveWidth: liveWidth,
+                                       leave: { if !discard && editor.saveError == nil { recorder.saveEdits() } })
+                    }
+                }
                     .overlay {
                         ColumnHandles(reading: reading, liveWidth: $liveWidth, color: NSColor(ink.secondary))
                     }
@@ -342,7 +356,8 @@ struct DiaryView: View {
                     .task(id: focusBody) {
                         guard !Task.isCancelled, focusBody == entry.id,
                               recorder.selected?.id == entry.id else { return }
-                        if let text = find.textView as? ManuscriptTextView {
+                        if let rich = find.rich { rich.focus(title: selectNewTitle) }
+                        else if let text = find.textView as? ManuscriptTextView {
                             text.requestFocus()
                             if selectNewTitle, text.string.hasPrefix("# ") {
                                 let title = text.string.dropFirst(2).prefix(while: { !$0.isNewline })
@@ -427,7 +442,8 @@ struct DiaryView: View {
         case .reload:
             if recorder.saveEdits() { recorder.reload() }
         case .format(let action):
-            if let text = find.textView { action.apply(to: text, editor: editor) }
+            if let rich = find.rich { rich.format(action) }
+            else if let text = find.textView { action.apply(to: text, editor: editor) }
         case .save:
             recorder.saveEdits()
         case .source:
@@ -457,7 +473,7 @@ struct DiaryView: View {
             if let snapshot = editor.snapshot { copy(JournalOutput.plain(snapshot)) }
         case .export:
             guard let snapshot = editor.snapshot, let started = recorder.selected?.started,
-                  let document = editor.document, let window = find.textView?.window else { return }
+                  let document = editor.document, let window = find.rich?.web?.window ?? find.textView?.window else { return }
             let source = editor.raw ? document.entry.original : document.base.id
             JournalOutput.export(snapshot, from: source, started: started, window: window) { recorder.message = $0 }
         }

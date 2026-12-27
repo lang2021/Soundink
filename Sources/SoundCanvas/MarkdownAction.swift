@@ -1,6 +1,6 @@
 import AppKit
 
-/// The toolbar receives command names only. All text, selections and edits stay in AppKit.
+/// The toolbar receives command names only. The active editor owns its selection and undo history.
 enum MarkdownAction: String, CaseIterable {
     case bold, italic, strike, h1, h2, h3, h4, bullet, ordered, task, quote
     case code, block, math, rule, link, wiki, image, table

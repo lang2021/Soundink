@@ -65,6 +65,16 @@ struct QueryField: NSViewRepresentable {
 
 @MainActor
 final class PageSearch: ObservableObject {
+    weak var rich: HybridEditor.Coordinator?
+    @Published var richActive: [String] = []
+    func receiveMatches(_ body: [String: Any]) {
+        guard body["query"] as? String == query, let hits = body["hits"] as? [[String: Int]] else { return }
+        ranges = hits.compactMap {
+            guard let from = $0["from"], let to = $0["to"], to >= from else { return nil }
+            return NSRange(location: from, length: to - from)
+        }
+        index = body["index"] as? Int ?? 0
+    }
     weak var textView: NSTextView?
     weak var formatBar: NSView?
     weak var findBar: NSView?
@@ -95,6 +105,7 @@ final class PageSearch: ObservableObject {
         replacing = false
         query = ""
         replacement = ""
+        if restore, let rich { rich.focus(); return }
         if restore, let view = textView {
             let target = previous
             DispatchQueue.main.async { [weak view, weak target] in
@@ -106,6 +117,7 @@ final class PageSearch: ObservableObject {
     }
 
     func update(from location: Int = 0) {
+        if let rich { rich.search(); return }
         guard let textView else { return }
         let source = textView.string as NSString
         var matches = [NSRange]()
@@ -133,6 +145,7 @@ final class PageSearch: ObservableObject {
     func step(_ delta: Int) {
         guard !ranges.isEmpty else { return }
         index = (index + delta + ranges.count) % ranges.count
+        if let rich { rich.search(index: index); return }
         paint()
     }
 
@@ -149,6 +162,7 @@ final class PageSearch: ObservableObject {
     }
 
     func replace(all: Bool) {
+        if replacing, let rich { rich.replace(all: all); return }
         guard replacing, let view = textView, view.isEditable, !view.hasMarkedText(),
               !ranges.isEmpty else { return }
         let source = view.string as NSString

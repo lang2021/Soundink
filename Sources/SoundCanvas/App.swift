@@ -19,6 +19,7 @@ enum Launcher {
 }
 
 struct SoundCanvas: App {
+    @AppStorage("useTipTap") private var useTipTap = true
     @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     @StateObject private var recorder = Recorder()
     @State private var windowPinned = false
@@ -74,6 +75,12 @@ struct SoundCanvas: App {
                     Divider()
                     Button(ui("切换 Markdown 源码", "Toggle Markdown source")) { recorder.actions.send(.source) }
                         .keyboardShortcut("m", modifiers: [.command, .shift])
+                    Button(useTipTap ? ui("切换到原生编辑器", "Use Native Editor") : ui("切换到结构化编辑器", "Use Structured Editor")) {
+                        if recorder.saveEdits() {
+                            recorder.find.close(restore: false)
+                            useTipTap.toggle()
+                        }
+                    }
                     Button(ui("复制纯文本", "Copy plain text")) { recorder.actions.send(.plain) }
                         .keyboardShortcut("c", modifiers: [.command, .shift])
                     Button(ui("导出 Markdown…", "Export Markdown…")) { recorder.actions.send(.export) }
