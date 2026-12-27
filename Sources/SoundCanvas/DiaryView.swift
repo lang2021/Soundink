@@ -13,6 +13,8 @@ struct DiaryView: View {
     @AppStorage("sidebarWidth") private var storedWidth = 256.0
     @AppStorage("sidebarHidden") private var hidden = false
     @Environment(\.colorScheme) private var scheme
+    @State private var focused = false
+    @State private var palette = false
     @State private var sheet: DocumentSheet?
     @State private var discard = false
     @State private var copied = false
@@ -100,7 +102,7 @@ struct DiaryView: View {
             let limit = max(194, min(460, proxy.size.width - 474))
             let width = min(limit, max(194, storedWidth))
             HStack(spacing: 0) {
-                if !hidden {
+                if !hidden && !focused {
                     LibrarySidebar(library: recorder.library, generation: recorder.generation,
                                    enter: enter, copyPath: copyPath,
                                    canTrash: recorder.canTrash, trash: recorder.requestRemoval,
@@ -114,7 +116,8 @@ struct DiaryView: View {
                                    pausedID: recorder.state == .paused ? recorder.recordingEntry?.id : nil, ink: ink,
                                    settings: { perform(.settings) }, select: recorder.select,
                                    newNote: { perform(.newNote) }, newFolder: { perform(.newFolder) },
-                                   move: recorder.moveNote)
+                                   move: recorder.moveNote, duplicate: recorder.duplicate,
+                                   batchMove: recorder.batchMove, liftFolder: recorder.liftFolder)
                         .frame(width: width - 6)
                     // Keep the grip outside both WebKit's tracking area and
                     // the text view's I-beam rectangle, including the scrollbar.
@@ -122,8 +125,8 @@ struct DiaryView: View {
                         .background { HStack(spacing: 0) { ink.sidebar; ink.paper } }
                 }
                 VStack(spacing: 0) {
-                    topBar(compact: proxy.size.width - (hidden ? 85 : width) < 620)
-                    if idle, let entry = recorder.selected, editor.page != nil, !editor.raw, !editor.sourceMode {
+                    topBar(compact: proxy.size.width - (hidden || focused ? 85 : width) < 620)
+                    if !focused, idle, let entry = recorder.selected, editor.page != nil, !editor.raw, !editor.sourceMode {
                         if toolbarFailed {
                             Text(ui("格式栏加载失败，仍可编辑 Markdown", "Formatting unavailable. You can still edit Markdown.")).font(.caption).foregroundStyle(ink.secondary)
                                 .frame(height: 36)
@@ -225,6 +228,7 @@ struct DiaryView: View {
         .onChange(of: useTipTap) { fallbackID = nil }
         .onChange(of: recorder.selected?.id) {
             fallbackID = nil
+            find.visibleParagraph = ""
             copied = false
             if recorder.pageState == .paused { recorder.library.close() }
         }
@@ -239,6 +243,31 @@ struct DiaryView: View {
         }
         .onChange(of: editor.raw) { copied = false; find.close(restore: false) }
         .onChange(of: editor.draft) { copied = false }
+        .task(id: editor.draft) {
+            guard editor.dirty, let id = editor.document?.id else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(editor.sourceMode ? 300 : 500))
+                while find.rich?.composing == true || find.textView?.hasMarkedText() == true {
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+            } catch { return }
+            guard !Task.isCancelled, editor.document?.id == id else { return }
+            recorder.checkpoint()
+        }
+        .task(id: editor.document?.base.id) {
+            guard let file = editor.document?.base.id else { return }
+            var previous = try? file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
+                guard recorder.canBrowse, editor.document?.base.id == file else { continue }
+                let current = try? URL(fileURLWithPath: file.path).resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+                if previous?.contentModificationDate != current?.contentModificationDate ||
+                   previous?.fileSize != current?.fileSize {
+                    previous = current
+                    recorder.checkForUpdates()
+                }
+            }
+        }
         .onChange(of: editor.editing) {
             copied = false
             if !editor.editing && find.replacing { find.close(restore: false) }
@@ -248,6 +277,15 @@ struct DiaryView: View {
                 settingsOpen = false
                 find.close(restore: false)
                 recorder.library.close()
+            }
+        }
+        .sheet(isPresented: $palette) {
+            CommandPalette(entries: recorder.entries, canEdit: editor.page != nil && !editor.raw) { action, id in
+                palette = false
+                DispatchQueue.main.async {
+                    if let id { recorder.select(id) }
+                    else if let action { perform(action) }
+                }
             }
         }
         .sheet(item: $sheet) { document in
@@ -341,7 +379,8 @@ struct DiaryView: View {
                         HybridEditor(editor: editor, find: find, entry: entry.id, dark: ink.dark,
                                      reading: reading.style, liveWidth: liveWidth,
                                      leave: { if !discard && editor.saveError == nil { recorder.saveEdits() } },
-                                     back: { perform(.list) }, fallback: { fallbackID = entry.id })
+                                     back: { perform(.list) }, fallback: { fallbackID = entry.id },
+                                     notes: recorder.entries, select: recorder.select, report: { recorder.message = $0 })
                     } else {
                         ManuscriptView(editor: editor, find: find, back: { perform(.list) },
                                        ink: NSColor(ink.text), selectionColor: ink.override("selection").map(NSColor.init),
@@ -350,7 +389,9 @@ struct DiaryView: View {
                     }
                 }
                     .overlay {
-                        ColumnHandles(reading: reading, liveWidth: $liveWidth, color: NSColor(ink.secondary))
+                        if !editor.sourceMode {
+                            ColumnHandles(reading: reading, liveWidth: $liveWidth, color: NSColor(ink.secondary))
+                        }
                     }
                     .id(entry.original)
                     .task(id: focusBody) {
@@ -412,6 +453,7 @@ struct DiaryView: View {
     }
 
     private func perform(_ action: DiaryAction) {
+        if action == .focus, active { focused.toggle(); return }
         guard !modal, recorder.canBrowse, sheet == nil, !discard, NSApp.keyWindow?.sheetParent == nil else { return }
         if case .zoom(let change) = action {
             let zoom = change == 0 ? 100 : min(150, max(70, reading.style.zoom + change))
@@ -421,6 +463,15 @@ struct DiaryView: View {
         if settingsOpen && action != .settings && action != .shortcuts { return }
         if !idle && ![DiaryAction.library, .settings, .shortcuts, .recent, .list, .newNote, .newFolder].contains(action) { return }
         switch action {
+        case .palette:
+            palette = true
+        case .html:
+            find.rich?.copyHTML()
+        case .printNote:
+            if let rich = find.rich { rich.printDocument() }
+            else if let view = find.textView { view.printView(nil) }
+        case .focus:
+            focused.toggle()
         case .zoom: break
         case .shortcuts:
             guard recorder.saveEdits() else { return }
@@ -449,6 +500,16 @@ struct DiaryView: View {
         case .source:
             guard let id = editor.document?.id, recorder.saveEdits(), editor.document?.id == id else { return }
             find.close(restore: false)
+            if editor.sourceMode, let text = find.textView, let layout = text.layoutManager,
+               let container = text.textContainer {
+                let position = layout.characterIndex(for: NSPoint(x: 1, y: text.visibleRect.minY),
+                    in: container, fractionOfDistanceBetweenInsertionPoints: nil)
+                let raw = text.string as NSString
+                if position < raw.length {
+                    let line = raw.substring(with: raw.lineRange(for: NSRange(location: position, length: 0)))
+                    find.visibleParagraph = JournalOutput.plain(line).trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+            }
             editor.toggleSource()
         case .settings:
             guard recorder.saveEdits() else { return }
@@ -459,6 +520,7 @@ struct DiaryView: View {
             hidden = false
             recorder.library.open()
         case .list:
+            if focused { focused = false; return }
             guard recorder.saveEdits() else { return }
             hidden = false
             DispatchQueue.main.async { recorder.library.listFocus += 1 }
@@ -532,5 +594,51 @@ private struct InterfaceZoom: ViewModifier {
             content.frame(width: frame.size.width / scale, height: frame.size.height / scale)
                 .scaleEffect(scale, anchor: .topLeading)
         }.clipped()
+    }
+}
+
+struct CommandPalette: View {
+    let entries: [Entry]
+    let canEdit: Bool
+    let choose: (DiaryAction?, String?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var cursor = 0
+    @State private var notes: [(String, String)] = []
+    static func results(notes: [(String, String)], canEdit: Bool, query: String) -> [(String, DiaryAction?, String?)] {
+        var rows: [(String, DiaryAction?, String?)] = [("专注模式 · Focus", .focus, nil)]
+        if canEdit {
+            rows += [("导出 · Export", .export, nil), ("切换源码 · Source", .source, nil)]
+        }
+        rows += notes.map { ($0.0, nil, $0.1) }
+        return rows.filter { query.isEmpty || $0.0.localizedCaseInsensitiveContains(query) }
+    }
+    var body: some View {
+        let rows = Self.results(notes: notes, canEdit: canEdit, query: query)
+        VStack(spacing: 10) {
+            QueryField(hint: "搜索笔记或命令", value: $query, focus: 1, submit: { _ in
+                guard rows.indices.contains(cursor) else { return }
+                choose(rows[cursor].1, rows[cursor].2)
+            }, escape: { dismiss() }, move: { delta in
+                cursor = max(0, min(rows.count - 1, cursor + delta))
+            }).frame(height: 30)
+            Divider()
+            ScrollViewReader { reader in
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(rows.indices, id: \.self) { i in
+                            Button { choose(rows[i].1, rows[i].2) } label: {
+                                Text(rows[i].0).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(8).background(i == cursor ? Color.primary.opacity(0.09) : .clear)
+                            }.buttonStyle(.plain).id(i)
+                        }
+                    }
+                }.onChange(of: cursor) { reader.scrollTo(cursor) }
+            }
+        }.padding(16).frame(width: 460, height: 330)
+            .onChange(of: query) { cursor = 0 }
+            .task {
+                notes = await Task.detached { entries.map { (JournalPreview($0).title, $0.id) } }.value
+            }
     }
 }

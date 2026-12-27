@@ -223,7 +223,8 @@ struct Entry: Identifiable, Encodable {
     }
 
     func revise(_ text: String, basedOn base: Revision, expected: String? = nil,
-                restoring: Bool = false, action: String = "编辑", source: URL? = nil) throws {
+                restoring: Bool = false, action: String = "编辑", source: URL? = nil,
+                continuing: Bool = false) throws {
         guard !isArchivedMarkdown else { throw Failure(InterfaceLanguage.current("原稿和历史版本只读。", "Originals and revisions are read-only.")) }
         let lock = try lock()
         defer { try? lock.close() }
@@ -248,8 +249,16 @@ struct Entry: Identifiable, Encodable {
             let backup = time.string(from: Date()) + "-" + UUID().uuidString.prefix(6) + ".md"
             let archive = folder.appending(path: backup)
             let previous = AudioReference.relocated(latest, from: original, to: archive)
-            try Data(previous.utf8).write(to: archive, options: .withoutOverwriting)
-            try Data(incoming.utf8).write(to: original, options: .atomic)
+            if !continuing { try Data(previous.utf8).write(to: archive, options: .withoutOverwriting) }
+            do { try Data(incoming.utf8).write(to: original, options: .atomic) }
+            catch {
+                if !continuing { try? Self.files.removeItem(at: archive) }
+                throw error
+            }
+            return
+        }
+        if continuing, fresh.edits.last == base.id {
+            try Data(incoming.utf8).write(to: base.id, options: .atomic)
             return
         }
         try Self.files.createDirectory(at: history, withIntermediateDirectories: true)
@@ -631,6 +640,14 @@ extension NoteTarget {
                 if historyMoved { try renameExclusive(archive, history) }
                 try renameExclusive(destination, source)
                 throw error
+            }
+        }
+        if !bundle {
+            let defaults = UserDefaults.standard
+            let previous = "manualTitle:" + target.path
+            if filename != nil || defaults.bool(forKey: previous) {
+                defaults.removeObject(forKey: previous)
+                defaults.set(true, forKey: "manualTitle:" + destination.path)
             }
         }
         return path.isEmpty ? name : path + "/" + name

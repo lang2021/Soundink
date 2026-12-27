@@ -90,6 +90,9 @@ struct LibrarySidebar: View {
     let newNote: () -> Void
     let newFolder: () -> Void
     let move: (String, String) -> Void
+    var duplicate: (Entry) -> Void = { _ in }
+    var batchMove: ([String], String) -> Void = { _, _ in }
+    var liftFolder: (String) -> Void = { _ in }
     @State private var dragPrefix = UUID().uuidString
     @State private var dropTarget: String?
 
@@ -112,7 +115,7 @@ struct LibrarySidebar: View {
 
     private func navigate(_ direction: Int, fromField: Bool = false) {
         let items = rows
-        guard !locked, !items.isEmpty, !library.searching else { return }
+        guard !locked, !items.isEmpty else { return }
         let from = fromField ? nil : cursor ?? selected
         let start = items.firstIndex { $0.id == from } ?? (direction > 0 ? -1 : items.count)
         cursor = items[min(items.count - 1, max(0, start + direction))].id
@@ -120,7 +123,7 @@ struct LibrarySidebar: View {
     }
 
     private func openResult(fromField: Bool = false) {
-        guard !locked, !library.searching, let first = rows.first else { return }
+        guard !locked, let first = rows.first else { return }
         let id = fromField ? nil : cursor ?? selected
         enter(rows.first { $0.id == id }?.id ?? first.id)
     }
@@ -168,12 +171,15 @@ struct LibrarySidebar: View {
             let query = library.query
             library.searching = !query.isEmpty
             guard !query.isEmpty else { return }
+            let early = LibrarySearch.headlines(query, in: entries, previews: previews)
+            library.headlineHits = early
+            library.hits = early
+            cursor = nil
             do { try await Task.sleep(for: .milliseconds(130)) } catch { return }
             let matches = await LibrarySearch.matches(query, in: entries)
             guard !Task.isCancelled, query == library.query else { return }
-            library.hits = matches
+            library.hits = early.union(matches)
             library.searching = false
-            cursor = nil
         }
     }
 
@@ -187,7 +193,8 @@ struct LibrarySidebar: View {
             let preview = previews[entry.id]
             let paused = entry.id == pausedID
             return SidebarState.Row(id: entry.id, title: paused ? ui("已暂停 · 可继续录音", "Paused · Resume recording") : preview?.title == entry.started ? ui.date(entry.started) : preview?.title ?? ui.date(entry.started),
-                                    detail: paused ? "" : preview?.detail ?? "", time: ui.date(entry.shortTime),
+                                    detail: paused ? "" : preview?.detail ?? "",
+                                    time: entry.status == "markdown" ? entry.original.lastPathComponent : ui.date(entry.shortTime),
                                     pinned: library.pinned.contains(entry.id), depth: item.depth, movable: canTrash(entry))
         }
         let state = SidebarState(rows: items, selected: selected, active: active, dark: ink.dark,
@@ -199,7 +206,7 @@ struct LibrarySidebar: View {
         return ScratchSidebar(state: state, perform: handle, fallback: {
             failed = true
             scratch = false
-        }, move: move)
+        }, move: move, batchMove: batchMove)
         .task(id: Request(query: "", generation: generation, urls: entries.map { $0.current ?? $0.audio })) {
             let updated = await Self.loadPreviews(entries)
             if !Task.isCancelled { previews = updated }
@@ -238,6 +245,9 @@ struct LibrarySidebar: View {
             guard let anchor, library.browsing, library.folders.contains(value) else { return }
             let owner = SidebarMenu(pin: { library.toggle(value) }, rename: { rename(value, true) },
                                     copy: { copyFolder(value) }, trash: { trashFolder(value) })
+            if value.contains("/"), canTrashFolder(value) {
+                owner.extra = (ui("移到上级文件夹", "Move to Parent Folder"), { liftFolder(value) })
+            }
             withExtendedLifetime(owner) {
                 owner.show(at: anchor, pinned: library.pinned.contains(value),
                            canCopy: true, canTrash: canTrashFolder(value), folder: true)
@@ -247,6 +257,10 @@ struct LibrarySidebar: View {
             // NSMenuItem.target is weak. Retain its owner until tracking ends in release builds.
             let owner = SidebarMenu(pin: { library.toggle(value) }, rename: { rename(value, false) },
                                     copy: { copyPath(entry) }, trash: { trash(entry) })
+            if entry.current != nil {
+                owner.extra = (entry.isExternal ? ui("保存副本到笔记库", "Save Copy to Library") : ui("创建副本", "Duplicate"),
+                               { duplicate(entry) })
+            }
             withExtendedLifetime(owner) {
                 owner.show(at: anchor, pinned: library.pinned.contains(value),
                            canCopy: entry.current != nil, canTrash: canTrash(entry))
@@ -449,6 +463,9 @@ private struct LibraryRow: View {
                     Text(ui.date(entry.shortTime)).monospacedDigit().fixedSize()
                     if active == nil {
                         Text(verbatim: preview?.detail ?? "").truncationMode(.tail)
+                        if entry.status == "markdown" {
+                            Text(verbatim: entry.original.lastPathComponent).font(.caption).lineLimit(1)
+                        }
                     }
                 }
                 .font(.system(size: 12)).foregroundStyle(ink.secondary)

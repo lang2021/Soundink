@@ -153,12 +153,28 @@ struct JournalPreview {
         var body = standalone ? page.text : page.summary
         if standalone {
             let filename = url.deletingPathExtension().lastPathComponent
-            let first = body.prefix(while: { !$0.isNewline })
-            let heading = first.hasPrefix("# ") ? String(first.dropFirst(2)) : ""
-            // Let an edited title replace the placeholder without renaming files or breaking links.
-            let placeholder = filename.range(of: #"^(未命名|Untitled)(-\d+)?$"#, options: .regularExpression) != nil
-            title = placeholder && !heading.isEmpty ? String(heading.prefix(100)) : filename
-            if heading == title { body = String(body.dropFirst(first.count)) }
+            let yaml = #"^\uFEFF?---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)"#
+            body = body.replacingOccurrences(of: yaml, with: "", options: .regularExpression)
+            var heading = ""
+            var prose = [String]()
+            var fence: Character?
+            for raw in body.split(whereSeparator: \.isNewline) {
+                let line = raw.trimmingCharacters(in: .whitespaces)
+                if line.hasPrefix("\u{60}\u{60}\u{60}") || line.hasPrefix("~~~") {
+                    if fence == nil { fence = line.first }
+                    else if fence == line.first { fence = nil }
+                    continue
+                }
+                guard fence == nil, !line.hasPrefix("!["), !line.hasPrefix("<!--"),
+                      line.range(of: #"^(?:-\s*){3,}$|^(?:\*\s*){3,}$|^(?:_\s*){3,}$"#, options: .regularExpression) == nil else { continue }
+                if line.hasPrefix("# ") {
+                    let value = JournalOutput.plain(String(line.dropFirst(2))).trimmingCharacters(in: .whitespaces)
+                    if heading.isEmpty, !value.isEmpty, !["原文", "正文", "Original"].contains(value) { heading = value }
+                } else if !line.hasPrefix("#") { prose.append(line) }
+            }
+            let manual = UserDefaults.standard.bool(forKey: "manualTitle:" + entry.original.path)
+            title = manual || heading.isEmpty ? filename : String(heading.prefix(100))
+            body = prose.filter { $0 != heading && $0 != filename }.joined(separator: "\n")
         } else {
             title = entry.recordingTitle ?? (page.title.isEmpty ? entry.started : String(page.title.prefix(page.showsHeading ? 100 : 24)))
         }
@@ -199,7 +215,9 @@ final class JournalEditor: ObservableObject {
         }
     }
     var displayedText: String? { sourceMode ? page?.original : page?.text }
-    var dirty: Bool { editing && draft != displayedText }
+    private var checkpoint: String?
+    var hasCheckpoint: Bool { checkpoint != nil }
+    var dirty: Bool { editing && draft != (checkpoint ?? displayedText) }
 
     func toggleSource() {
         guard page != nil, !raw, !editing else { return }
@@ -243,20 +261,33 @@ final class JournalEditor: ObservableObject {
     }
 
     func cancel() {
+        checkpoint = nil
         saveError = nil
         editing = false
         draft = ""
     }
 
-    func save() throws {
+    func save(keepEditing: Bool = false) throws {
         guard editing, let document, let page else { return }
         if dirty {
             guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw Failure("稿件不能为空，仍可继续编辑或取消。")
             }
             let markdown = sourceMode ? draft : page.markdown(for: draft)
-            try document.entry.revise(markdown, basedOn: document.base, expected: document.text)
+            try document.entry.revise(markdown, basedOn: document.base, expected: document.text,
+                                      continuing: checkpoint != nil)
+            if keepEditing {
+                let entry = document.entry
+                let fresh = entry.status == "markdown"
+                    ? try Entry(markdown: entry.original, relativeID: entry.id)
+                    : try Entry(entry.original.deletingLastPathComponent())
+                let updated = try fresh.document()
+                self.document = updated
+                self.page = JournalPage(markdown: updated.text, started: entry.started,
+                                   standalone: entry.status == "markdown")
+                checkpoint = draft
+            }
         }
-        cancel()
+        if !keepEditing { cancel() }
     }
 }

@@ -60,6 +60,8 @@ struct SoundCanvas: App {
                 Button(ui("搜索全部笔记", "Search notes")) { recorder.actions.send(.library) }
                     .keyboardShortcut("f", modifiers: [.command, .shift])
                     .disabled(!recorder.canBrowse)
+                Button(ui("切换专注模式", "Toggle Focus Mode")) { recorder.actions.send(.focus) }
+                    .keyboardShortcut(.return, modifiers: [.command, .shift])
                 Group {
                     Button(ui("重新载入", "Reload")) { recorder.actions.send(.reload) }.keyboardShortcut("r")
                     Button(ui("粗体", "Bold")) { recorder.actions.send(.format(.bold)) }.keyboardShortcut("b")
@@ -73,6 +75,11 @@ struct SoundCanvas: App {
                     Button(ui("查找与替换", "Find and replace")) { recorder.actions.send(.replace) }
                         .keyboardShortcut("f", modifiers: [.option, .command])
                     Divider()
+                    Button(ui("命令面板", "Command Palette")) { recorder.actions.send(.palette) }
+                        .keyboardShortcut("p")
+                    Button(ui("打印…", "Print…")) { recorder.actions.send(.printNote) }
+                        .keyboardShortcut("p", modifiers: [.command, .shift])
+                    Button(ui("复制 HTML", "Copy HTML")) { recorder.actions.send(.html) }
                     Button(ui("切换 Markdown 源码", "Toggle Markdown source")) { recorder.actions.send(.source) }
                         .keyboardShortcut("m", modifiers: [.command, .shift])
                     Button(useTipTap ? ui("切换到原生编辑器", "Use Native Editor") : ui("切换到结构化编辑器", "Use Structured Editor")) {

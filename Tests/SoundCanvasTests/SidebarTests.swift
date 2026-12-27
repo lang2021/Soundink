@@ -265,6 +265,18 @@ final class SidebarTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(50))
         }
         XCTAssertFalse(failed)
+        let selected = try await web.evaluateJavaScript("""
+            (() => {
+              const rows = document.querySelectorAll('[data-entry]');
+              rows[0].dispatchEvent(new MouseEvent('click',{bubbles:true,metaKey:true}));
+              rows[2].dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}));
+              return true;
+            })()
+            """)
+        XCTAssertEqual(selected as? Bool, true)
+        try await Task.sleep(for: .milliseconds(60))
+        let chosen = try await web.evaluateJavaScript("document.querySelectorAll('[data-current=true]').length")
+        XCTAssertEqual(chosen as? Int, 3)
         let result = try await web.evaluateJavaScript("""
             (() => {
                 const field = document.querySelector('input');

@@ -1,5 +1,7 @@
 import SwiftUI
 import WebKit
+import PDFKit
+import UniformTypeIdentifiers
 
 /// The page owns the selection and undo stack. JournalEditor remains the only
 /// source of drafts, revisions and disk writes, including for web edits.
@@ -14,6 +16,9 @@ struct HybridEditor: NSViewRepresentable {
     let leave: () -> Void
     let back: () -> Void
     let fallback: () -> Void
+    var notes: [Entry] = []
+    var select: (String) -> Void = { _ in }
+    var report: (String) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> WKWebView {
@@ -47,6 +52,8 @@ struct HybridEditor: NSViewRepresentable {
         private var pendingFocus: Bool?
         private var monitor: Any?
         private var images: Task<Void, Never>?
+        private var links: [String: String] = [:]
+        private var suggestion: Task<Void, Never>?
         private(set) var composing = false
         init(_ parent: HybridEditor) { self.parent = parent }
         private var current: Bool {
@@ -69,6 +76,7 @@ struct HybridEditor: NSViewRepresentable {
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
             images?.cancel()
+            suggestion?.cancel()
             if parent.find.rich === self { parent.find.rich = nil }
         }
         override func fallback() {
@@ -95,7 +103,7 @@ struct HybridEditor: NSViewRepresentable {
                 // A recording's first sentence is a display heading. JournalPage
                 // restores its original punctuation, timestamp and audio links.
                 projectedTitle = parent.editor.page?.showsHeading == true && !text.isEmpty
-                send("load", ["text": projectedTitle ? "# " + text : text])
+                send("load", ["text": projectedTitle ? "# " + text : text, "key": parent.find.visibleParagraph])
                 loadImages(text, file: doc.base.id)
                 if parent.find.showing { search() }
             }
@@ -127,6 +135,53 @@ struct HybridEditor: NSViewRepresentable {
                 }
             }
         }
+        func copyHTML() { send("copyHTML") }
+
+        func printDocument() {
+            guard let web, let window = web.window else { return }
+            Task { [weak self, generation] in
+                do {
+                    let info = NSPrintInfo.shared.copy() as! NSPrintInfo
+                    let document = try await Self.printPDF(web, info: info)
+                    guard let self, self.current, self.generation == generation,
+                          let operation = document.printOperation(for: info, scalingMode: .pageScaleDownToFit,
+                                                                  autoRotate: false) else { return }
+                    operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+                } catch { self?.parent.report(error.localizedDescription) }
+            }
+        }
+
+        static func printPDF(_ web: WKWebView, info: NSPrintInfo) async throws -> PDFDocument {
+            let width = max(320, info.paperSize.width - info.leftMargin - info.rightMargin)
+            let height = max(400, info.paperSize.height - info.topMargin - info.bottomMargin)
+            let result = PDFDocument()
+            let bounds = try await web.evaluateJavaScript("""
+                (() => {
+                  const root = document.getElementById('root');
+                  root.classList.add('printing');
+                  root.style.width = '\(width)px';
+                  return root.scrollHeight;
+                })()
+                """)
+            do {
+                guard let total = bounds as? NSNumber else { throw Failure("无法读取文档尺寸") }
+                var y: CGFloat = 0
+                while y < total.doubleValue {
+                    let config = WKPDFConfiguration()
+                    config.rect = NSRect(x: 0, y: y, width: width, height: min(height, total.doubleValue - y))
+                    let data = try await web.pdf(configuration: config)
+                    guard let page = PDFDocument(data: data)?.page(at: 0) else { throw Failure("无法生成打印页") }
+                    result.insert(page, at: result.pageCount)
+                    y += height
+                }
+            } catch {
+                _ = try? await web.evaluateJavaScript("document.getElementById('root').classList.remove('printing');document.getElementById('root').style.width=''")
+                throw error
+            }
+            _ = try await web.evaluateJavaScript("document.getElementById('root').classList.remove('printing');document.getElementById('root').style.width=''")
+            return result
+        }
+
         func focus(title: Bool = false) {
             guard ready else { pendingFocus = title; return }
             pendingFocus = nil
@@ -145,10 +200,92 @@ struct HybridEditor: NSViewRepresentable {
             guard !composing, parent.editor.editing else { return }
             send("replace", ["all": all, "key": parent.find.query, "text": parent.find.replacement])
         }
+        private func insertPicture(_ input: Data) {
+            guard current, let file = parent.editor.document?.base.id else { return }
+            let directory = file.deletingLastPathComponent()
+            let name = UUID().uuidString + ".png"
+            Task { [weak self, generation] in
+                do {
+                    let png = try await Task.detached {
+                        guard let image = NSBitmapImageRep(data: input),
+                              let data = image.representation(using: .png, properties: [:]) else {
+                            throw Failure("无法读取图片")
+                        }
+                        return data
+                    }.value
+                    guard let self, self.current, self.generation == generation else { return }
+                    try png.write(to: directory.appending(path: name), options: .withoutOverwriting)
+                    send("insertImage", ["key": name])
+                    send("image", ["key": name, "text": png.base64EncodedString()])
+                } catch { self?.parent.report(error.localizedDescription) }
+            }
+        }
+
         override func receive(_ body: [String: Any]) {
             guard current, body["generation"] as? Int == generation else { return }
             let editor = parent.editor, find = parent.find
             switch body["action"] as? String {
+            case "copy", "html":
+                guard let value = body["text"] as? String else { return }
+                let type: NSPasteboard.PasteboardType = body["action"] as? String == "html" ? .html : .string
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(value, forType: type)
+            case "imagePaste":
+                if let raw = body["text"] as? String, let bytes = Data(base64Encoded: raw) { insertPicture(bytes) }
+            case "imagePicker":
+                guard let window = web?.window else { return }
+                let panel = NSOpenPanel()
+                panel.allowedContentTypes = [.image]
+                panel.beginSheetModal(for: window) { [weak self, generation] response in
+                    guard response == .OK, let url = panel.url else { return }
+                    Task { @MainActor in
+                        do {
+                            let data = try await Task.detached { try Data(contentsOf: url) }.value
+                            if self?.generation == generation { self?.insertPicture(data) }
+                        } catch { self?.parent.report(error.localizedDescription) }
+                    }
+                }
+            case "suggest":
+                let query = body["text"] as? String ?? ""
+                let entries = parent.notes
+                suggestion?.cancel()
+                suggestion = Task { [weak self, generation] in
+                    let matches = await Task.detached {
+                        entries.compactMap { entry -> [String: String]? in
+                            let title = JournalPreview(entry).title
+                            guard query.isEmpty || title.localizedCaseInsensitiveContains(query) else { return nil }
+                            return ["title": title, "id": entry.id, "folder": NoteDirectory.parent(of: entry)]
+                        }
+                    }.value
+                    guard let self, !Task.isCancelled, self.generation == generation else { return }
+                    var items = [[String: String]]()
+                    for row in matches.prefix(10) {
+                        guard let title = row["title"], let id = row["id"] else { continue }
+                        let key = matches.filter { $0["title"] == title }.count > 1 ? id : title
+                        links[key] = id
+                        items.append(["key": key, "title": title, "folder": row["folder"] ?? ""])
+                    }
+                    send("suggest", ["text": query, "items": items])
+                }
+            case "jump":
+                guard let key = body["key"] as? String else { return }
+                let notes = parent.notes
+                if let id = links[key], notes.contains(where: { $0.id == id }) { parent.select(id); return }
+                Task { [weak self, generation] in
+                    let matches = await Task.detached {
+                        notes.filter { $0.id == key || JournalPreview($0).title == key }
+                    }.value
+                    guard let self, self.current, self.generation == generation else { return }
+                    if matches.count == 1 { parent.select(matches[0].id) }
+                    else { parent.report("找不到唯一的笔记 · " + key) }
+                }
+            case "open":
+                if let value = body["key"] as? String, let url = URL(string: value),
+                   ["https","http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil {
+                    NSWorkspace.shared.open(url)
+                }
+            case "visible":
+                find.visibleParagraph = body["text"] as? String ?? ""
             case "composition": composing = body["active"] as? Bool == true
             case "focus": editor.edit()
             case "leave": web?.window?.makeFirstResponder(nil); parent.leave()
