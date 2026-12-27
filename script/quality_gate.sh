@@ -9,7 +9,7 @@ echo "SoundCanvas checks: $checks"
 has() { [[ " $checks " == *" $1 "* ]]; }
 
 if has gate; then
-    for file in SoundCanvas.command .githooks/pre-merge-commit .githooks/post-merge script/*.sh; do bash -n "$file"; done
+    for file in Soundink.command .githooks/pre-merge-commit .githooks/post-merge script/*.sh; do bash -n "$file"; done
     ruby -ryaml -e 'YAML.parse_file(ARGV.fetch(0))' .github/workflows/quality.yml
     python3 -B Tests/quality_plan_test.py
 fi
@@ -47,7 +47,7 @@ else
     swift build
 fi
 if has bundle; then
-    app="$SOUNDCANVAS_DIR/SoundCanvas.app"
+    app="$SOUNDCANVAS_DIR/Soundink.app"
     ./script/package_app.sh "$app" "$(swift build --show-bin-path)/SoundCanvas"
     icon="$(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")"
     resource="$app/Contents/Resources/$icon"

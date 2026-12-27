@@ -23,7 +23,7 @@ class QualityPlanTests(unittest.TestCase):
             self.assertEqual(plan([path]), "bundle journal node swift ui")
 
     def test_local_deployment_uses_an_isolated_bundle_without_models(self):
-        for path in ["Makefile", "SoundCanvas.command", "script/build_and_run.sh", "script/package_app.sh", ".githooks/post-merge", "script/cd.py", "Tests/cd_test.py"]:
+        for path in ["Makefile", "Soundink.command", "SoundCanvas.command", "script/build_and_run.sh", "script/package_app.sh", ".githooks/post-merge", "script/cd.py", "Tests/cd_test.py"]:
             self.assertEqual(plan([path]), "bundle cd gate journal node swift ui")
 
     def test_journal_and_subtitle_tests_do_not_require_frontend(self):

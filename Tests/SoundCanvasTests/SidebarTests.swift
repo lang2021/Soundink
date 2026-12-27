@@ -115,6 +115,7 @@ final class SidebarTests: XCTestCase {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
         var state = sample(showing: false)
         state.rows.insert(.init(id: "散步", title: "散步", detail: "", time: "", pinned: false, expanded: false), at: 0)
+        state.rows[2].hasRecording = true
         state.count = 3
         var moves = [String]()
         var folderMenu: String?
@@ -142,6 +143,11 @@ final class SidebarTests: XCTestCase {
             """)
         for _ in 0..<30 where folderMenu == nil { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(folderMenu, "散步")
+        let icons = try await web.evaluateJavaScript("""
+            [...document.querySelectorAll('[data-note-kind]')].map(e=>e.dataset.noteKind).join() === 'text,recording,text' &&
+            !!document.querySelector('[data-folder] svg:nth-of-type(2)')
+            """)
+        XCTAssertEqual(icons as? Bool, true)
         let count = try await web.evaluateJavaScript("""
             window.fire = (e,type,y) => e.dispatchEvent(new PointerEvent(type, {
               bubbles:true, button:0, isPrimary:true, pointerType:'mouse', clientX:60, clientY:y

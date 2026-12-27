@@ -139,11 +139,13 @@ struct JournalPage {
 }
 
 struct JournalPreview {
+    let hasRecording: Bool
     let title: String
     let detail: String
 
     init(_ entry: Entry) {
         guard let url = entry.current, let file = try? FileHandle(forReadingFrom: url) else {
+            hasRecording = entry.status == "audio"
             title = entry.recordingTitle ?? entry.started
             detail = entry.status == "audio" ? "待转录" : "无法读取"
             return
@@ -153,6 +155,14 @@ struct JournalPreview {
         let standalone = entry.status == "markdown"
         let page = JournalPage(markdown: String(decoding: data, as: UTF8.self), started: entry.started,
                                standalone: standalone)
+        // A later recording can be appended beyond the short preview.
+        if !page.references.isEmpty {
+            hasRecording = true
+        } else if data.count == 8192, let source = try? entry.read() {
+            hasRecording = AudioReference(source) != nil || entry.hasLegacyRecording(source)
+        } else {
+            hasRecording = entry.hasLegacyRecording(page.original)
+        }
         var body = standalone ? page.text : page.summary
         if standalone {
             let filename = url.deletingPathExtension().lastPathComponent

@@ -51,6 +51,7 @@ class DeploymentTests(unittest.TestCase):
 
     def test_finder_markdown_document_type(self):
         data = cd.info(self.fixture)
+        self.assertEqual(data["CFBundleDisplayName"], "Soundink")
         uti = "net.daringfireball.markdown"
         doc = next(d for d in data["CFBundleDocumentTypes"] if uti in d["LSItemContentTypes"])
         self.assertEqual(doc["CFBundleTypeRole"], "Editor")
@@ -64,15 +65,51 @@ class DeploymentTests(unittest.TestCase):
         note = self.home / "example.md"
         note.write_text("do not edit")
         self.mac.deploy(self.archive, self.revision)
-        self.assertEqual(cd.info(self.mac.previous), old)
+        self.assertEqual(self.mac.backup_info(), old)
         self.assertEqual(cd.info(self.mac.app)["SoundCanvasRevision"], self.revision)
         self.mac.deploy(self.archive, self.revision)
-        self.assertEqual(cd.info(self.mac.previous), old)
-        self.mac.switch(self.mac.previous, rollback=True)
+        self.assertEqual(self.mac.backup_info(), old)
+        self.mac.rollback()
         self.assertEqual(cd.info(self.mac.app), old)
-        self.assertEqual(cd.info(self.mac.previous)["SoundCanvasRevision"], self.revision)
+        self.assertEqual(self.mac.backup_info()["SoundCanvasRevision"], self.revision)
         self.assertEqual(note.read_text(), "do not edit")
         self.assertFalse(self.mac.cli.exists())  # A deliberately disabled link stays disabled.
+
+    def test_legacy_name_migration_keeps_only_one_app(self):
+        old = self.install_old()
+        self.mac.app.rename(self.mac.legacy)
+        self.mac.cli.parent.mkdir(parents=True)
+        self.mac.cli.symlink_to(self.mac.legacy / cd.BINARY)
+        cd.run("ditto", self.fixture, self.mac.old_backup)
+        self.mac.deploy(self.archive, self.revision)
+        self.assertEqual(list(self.mac.app.parent.glob("*.app")), [self.mac.app])
+        self.assertEqual(self.mac.cli.resolve(), self.mac.app / cd.BINARY)
+        self.assertFalse(self.mac.old_backup.exists())
+        self.assertTrue(self.mac.previous.is_file())
+        self.assertEqual(self.mac.backup_info(), old)
+        self.mac.rollback()
+        self.assertEqual(cd.verify(self.mac.app), old)
+
+    def test_release_replaces_only_owned_archives(self):
+        releases = self.home / "releases"
+        legacy = releases / "SoundCanvas-V0.1-arm64-abcdef012345"
+        legacy.mkdir(parents=True)
+        old = legacy / (legacy.name + ".zip")
+        old.write_bytes(b"old")
+        (legacy / "manifest.json").write_text(json.dumps(dict(commit="abcdef012345", sha256=cd.sha256(old))))
+        foreign = releases / "other.zip"
+        foreign.write_bytes(b"keep")
+        target = releases / "current/Soundink.zip"
+        for name in ("one", "two"):
+            out = self.home / name
+            out.mkdir()
+            (out / target.name).write_text(name)
+            (out / "manifest.json").write_text(json.dumps(dict(commit=name)))
+            cd.publish(out, target)
+            self.assertTrue(cd.is_current(target, name))
+        self.assertEqual(target.read_text(), "two")
+        self.assertEqual(list(releases.rglob("*.zip")), [foreign, target])
+        self.assertEqual(foreign.read_bytes(), b"keep")
 
     def test_first_install_and_cli(self):
         self.mac.deploy(self.archive, self.revision)

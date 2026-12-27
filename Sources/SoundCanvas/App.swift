@@ -29,7 +29,7 @@ struct SoundCanvas: App {
     var body: some Scene {
         // Finder can launch the app without first constructing its normal window.
         delegate.openWindow = openWindow
-        return Window("SoundCanvas", id: "diary") {
+        return Window("Soundink", id: "diary") {
             DiaryView(recorder: recorder, windowPinned: $windowPinned)
                 .frame(minWidth: 760, minHeight: 550)
                 .background(CloseGuard(recorder: recorder))
@@ -152,7 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let recorder, recorder.quitPhase != .approved else { return .terminateNow }
         if recorder.recordingEntry != nil {
-            sender.windows.first { $0.title == "SoundCanvas" }?.makeKeyAndOrderFront(nil)
+            sender.windows.first { $0.title == "Soundink" }?.makeKeyAndOrderFront(nil)
         }
         recorder.requestQuit()
         return .terminateCancel

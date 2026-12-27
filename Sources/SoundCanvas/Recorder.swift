@@ -520,7 +520,7 @@ final class Recorder: ObservableObject {
         Task {
             guard await AVCaptureDevice.requestAccess(for: .audio) else {
                 state = .idle
-                message = InterfaceLanguage.current("请在系统设置 → 隐私与安全性 → 麦克风中允许 SoundCanvas 录音。", "Allow SoundCanvas to access the microphone in System Settings → Privacy & Security.")
+                message = InterfaceLanguage.current("请在系统设置 → 隐私与安全性 → 麦克风中允许 Soundink 录音。", "Allow Soundink to access the microphone in System Settings → Privacy & Security.")
                 return
             }
             do {

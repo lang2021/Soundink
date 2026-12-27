@@ -9,10 +9,10 @@ import { Typography, type TypographyState } from "./Typography";
 import { memo, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { IconButton, Input, ListItem, ToolbarButton, TooltipProvider } from "./components/ui";
-import { PinIcon, PlusIcon, SearchIcon, XIcon, ChevronDownIcon, ChevronRightIcon, AddNoteIcon, FolderPlusIcon, SettingsIcon } from "./components/icons";
+import { PinIcon, PlusIcon, SearchIcon, XIcon, ChevronDownIcon, ChevronRightIcon, AddNoteIcon, FolderPlusIcon, FolderIcon, SettingsIcon } from "./components/icons";
 import { mod, shift, shortcut } from "./lib/platform";
 
-type Row = { id: string; title: string; time: string; detail: string; pinned: boolean; depth: number; expanded?: boolean; movable: boolean };
+type Row = { id: string; title: string; time: string; detail: string; pinned: boolean; depth: number; expanded?: boolean; movable: boolean; hasRecording: boolean };
 type State = {
   rows: Row[];
   count?: number;
@@ -78,6 +78,7 @@ function FolderRow({ row, index, chosen, disabled, toggle }: {
               className={"flex w-full items-center gap-1.5 py-1.5 cursor-pointer rounded-md select-none transition-colors text-sm text-text-muted " +
                 (isOver ? "bg-accent/10 ring-1 ring-accent" : chosen ? "bg-bg-muted" : "hover:bg-bg-muted")}>
         <Arrow className="size-4 shrink-0 stroke-[1.6]" />
+        <FolderIcon className="size-4 shrink-0 stroke-[1.5]" />
         <span className="truncate">{row.title}</span>
         {row.pinned && <PinIcon className="ml-auto size-3.5 shrink-0 stroke-[1.5]" />}
       </button>
@@ -306,7 +307,7 @@ function Sidebar({ state }: { state: State }) {
                      setMultiple([]);
                      send("select",row.id);
                    }}>
-                <CachedItem title={active || row.title} meta={row.time} subtitle={active ? "" : row.detail}
+                <CachedItem hasRecording={!!active || row.hasRecording} title={active || row.title} meta={row.time} subtitle={active ? "" : row.detail}
                             isSelected={selected} isPinned={row.pinned}/>
               </div>
               </DragNote>

@@ -154,11 +154,11 @@ export function SettingsPage({ state, post }: { state: SettingsState; post: (eve
                 <div className="mb-3 flex items-center gap-3">
                   <img src={appIcon} width={64} height={64} alt="" />
                   <div>
-                    <h2>SoundCanvas</h2>
+                    <h2>Soundink</h2>
                     <p className="text-text-muted tabular-nums">{state.version}</p>
                   </div>
                 </div>
-                <p className="hint">{t("录音时，SoundCanvas 会在这台 Mac 上实时转写你的语音。")}</p>
+                <p className="hint">{t("录音时，Soundink 会在这台 Mac 上实时转写你的语音。")}</p>
                 <p className="hint">{t("笔记保存为 Markdown 文件。你可以边听录音边修改文字，也可以把新录音追加到同一篇笔记。")}</p>
                 <div className="flex flex-wrap items-center gap-2">
                   <Button variant="outline" onClick={() => post({ action: "copyVersion" })}>
