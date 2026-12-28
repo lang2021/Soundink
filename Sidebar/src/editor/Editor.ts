@@ -1,5 +1,6 @@
 // Scratch 9a0cf13 Editor.tsx extension setup, adapted for the offline WKWebView.
 import { Editor, Extension } from "@tiptap/core";
+import { Code } from "@tiptap/extension-code";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 import { TableKit } from "@tiptap/extension-table";
@@ -23,6 +24,12 @@ type Appearance = { language: string; dark: boolean; width: number; reading: {
 }};
 type Command = { action: string; text: string; key: string; rows: number; cols: number;
   index: number; all: boolean; style: Appearance; generation: number };
+
+// A Markdown link label may contain inline code. Retain the other mark
+// exclusions so code still behaves as literal text when editing.
+const InlineCode = Code.extend({
+  excludes: ["code", "bold", "italic", "strike", "underline", ...textMarks.map(mark => mark.name)].join(" "),
+});
 
 // Never send a file URL to WebKit. Only Swift can resolve local attachments.
 const Picture = Image.extend({
@@ -217,8 +224,17 @@ export function installEditor(post: (event: object) => void) {
     hits = [];
     editor = new Editor({
       element: root,
-      extensions: [StarterKit.configure({codeBlock:false,link:{openOnClick:false,autolink:false},trailingNode:false}),
-        ...blocks(send,() => editor), Picture,TaskList,TaskItem.configure({nested:true}),TableKit.configure({table:{resizable:false}}),
+      extensions: [StarterKit.configure({
+          code: false, codeBlock: false, trailingNode: false,
+          link: {
+            openOnClick: false, autolink: false,
+            // TipTap rejects simple relative paths such as docs/. Only add
+            // paths with a local first segment and no scheme or authority.
+            isAllowedUri: (url, { defaultValidate }) =>
+              defaultValidate(url) || /^[a-z0-9_.-]+\/(?!\/)[a-z0-9_./-]*$/i.test(url),
+          },
+        }),
+        InlineCode, ...blocks(send,() => editor), Picture,TaskList,TaskItem.configure({nested:true}),TableKit.configure({table:{resizable:false}}),
         Frontmatter,Wikilink,...textMarks,Markdown,search],
       content: "",
       editorProps: { attributes:{class:"prose",spellcheck:"false"},
