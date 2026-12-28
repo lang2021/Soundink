@@ -350,10 +350,13 @@ final class ReadingTests: XCTestCase {
                 {key:'z', code:'KeyZ', metaKey:true, bubbles:true, cancelable:true}))
             """)
         try await waitFor("!document.querySelector('h1 strong')") { editor.draft.hasPrefix("# 访谈笔记\n") }
+        let engineAbsent = try await web.evaluateJavaScript("window.soundinkMermaid === undefined")
+        XCTAssertEqual(engineAbsent as? Bool, true)
         editor.draft = "~~~mermaid\nflowchart TD\nA --> B\n~~~\n\n$$\nx^2\n$$"
         try await waitFor("!!document.querySelector('.katex') && !!document.querySelector('.code-options')")
         try await waitFor("document.querySelector('.ProseMirror img[alt=Mermaid]')?.naturalWidth > 0 && !document.querySelector('.ProseMirror img[alt=Mermaid]').hidden")
         XCTAssertTrue(editor.draft.contains("flowchart TD"))
+        _ = try await web.evaluateJavaScript("window.firstDiagramEngine = window.soundinkMermaid")
         _ = try await web.evaluateJavaScript("document.querySelector('.code-options button').click()")
         try await waitFor("document.querySelector('pre')?.hidden === false && document.querySelector('img[alt=Mermaid]')?.hidden === true")
         _ = try await web.evaluateJavaScript("document.querySelector('.code-options button').click()")
@@ -363,6 +366,8 @@ final class ReadingTests: XCTestCase {
             try await waitFor("document.querySelector('.ProseMirror img[alt=Mermaid]')?.naturalWidth > 0 && !document.querySelector('.ProseMirror img[alt=Mermaid]').hidden")
             XCTAssertEqual(editor.draft, "```mermaid\n" + diagram + "\n```")
         }
+        let engineReused = try await web.evaluateJavaScript("window.firstDiagramEngine === window.soundinkMermaid")
+        XCTAssertEqual(engineReused as? Bool, true)
         editor.draft = "```mermaid\nthis is invalid\n```"
         try await waitFor("document.querySelector('.diagram-error')?.hidden === false && document.querySelector('pre')?.hidden === false")
         editor.draft = "~~~mermaid\nflowchart TD\nA --> B\n~~~\n\n$$\nx^2\n$$"

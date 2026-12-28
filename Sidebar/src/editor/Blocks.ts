@@ -1,8 +1,29 @@
 import type { Editor } from "@tiptap/core";
 import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
-import mermaid from "mermaid";
+import type { Mermaid } from "mermaid";
 
-mermaid.initialize({startOnLoad:false,securityLevel:"strict",flowchart:{htmlLabels:false},theme:"neutral"});
+declare global {
+  interface Window {
+    soundinkMermaid?: Mermaid;
+    diagramEngineReady?: (error?: string) => void;
+  }
+}
+let engine: Promise<Mermaid> | undefined;
+function diagramEngine(send: Send): Promise<Mermaid> {
+  if (window.soundinkMermaid) return Promise.resolve(window.soundinkMermaid);
+  if (!engine) {
+    engine = new Promise<Mermaid>((resolve,reject) => {
+      window.diagramEngineReady = error => {
+        if (error || !window.soundinkMermaid) {
+          engine = undefined;
+          reject(Error(error || "Mermaid unavailable"));
+        } else resolve(window.soundinkMermaid);
+      };
+      send("diagramEngine");
+    });
+  }
+  return engine;
+}
 let diagramID = 0;
 import { lowlight, SUPPORTED_LANGUAGES } from "./lowlight";
 import { ScratchBlockMath } from "./MathExtensions";
@@ -42,6 +63,8 @@ export function blocks(send: Send, getEditor: () => Editor) {
           const source = node.textContent;
           error.hidden = true;
           try {
+            const mermaid = await diagramEngine(send);
+            if (current !== revision) return;
             const {svg} = await mermaid.render("soundink-diagram-" + ++diagramID, source);
             if (current !== revision) return;
             renderedSource = source;

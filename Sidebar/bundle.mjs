@@ -15,5 +15,6 @@ function bundle(directory, name) {
 }
 bundle("dist", "Sidebar");
 bundle("dist/manuscript", "Manuscript");
+writeFileSync("dist/Mermaid.js", read("dist/diagram/sidebar.js"));
 writeFileSync("dist/Sidebar-Licenses.txt",
-  ["LICENSE", "src/components/icons/LICENSE", "dist/.vite/license.md", "dist/manuscript/.vite/license.md"].map(read).join("\n\n"));
+  ["LICENSE", "src/components/icons/LICENSE", "dist/.vite/license.md", "dist/manuscript/.vite/license.md", "dist/diagram/.vite/license.md"].map(read).join("\n\n"));

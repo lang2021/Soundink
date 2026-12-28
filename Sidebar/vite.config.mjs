@@ -14,11 +14,11 @@ export default defineConfig(({ mode }) => ({
   ],
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
   build: {
-    outDir: mode === "manuscript" ? "dist/manuscript" : "dist",
+    outDir: mode === "diagram" ? "dist/diagram" : mode === "manuscript" ? "dist/manuscript" : "dist",
     license: true,
     rollupOptions: { output: { inlineDynamicImports: true } },
     lib: {
-      entry: mode === "manuscript" ? "src/manuscript.ts" : "src/main.tsx", name: "Sidebar", formats: ["iife"],
+      entry: mode === "diagram" ? "src/diagram.ts" : mode === "manuscript" ? "src/manuscript.ts" : "src/main.tsx", name: "Sidebar", formats: ["iife"],
       fileName: () => "sidebar.js", cssFileName: "sidebar",
     },
   },

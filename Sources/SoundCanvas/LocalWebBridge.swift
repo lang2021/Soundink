@@ -10,6 +10,8 @@ class LocalWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     private(set) weak var web: WKWebView?
     private(set) var ready = false
     private var initialLoad = true
+    private var resourceDirectory: URL?
+    private var diagramLoading = false
 
     @objc private func applyColors() {
         guard ready, let web else { return }
@@ -50,6 +52,7 @@ class LocalWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             DispatchQueue.main.async { self.fail() }
             return web
         }
+        resourceDirectory = url.deletingLastPathComponent()
         web.loadHTMLString(html, baseURL: nil)
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
             if self?.ready == false { self?.fail() }
@@ -68,7 +71,20 @@ class LocalWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     final func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let web, message.frameInfo.isMainFrame, message.webView === web,
               let body = message.body as? [String: Any] else { return }
-        if ready, body["action"] as? String == "buttonHint" {
+        if ready, body["action"] as? String == "diagramEngine", message.name == "manuscript" {
+            guard !diagramLoading else { return }
+            diagramLoading = true
+            guard let file = resourceDirectory?.appending(path: "Mermaid.js"),
+                  let script = try? String(contentsOf: file, encoding: .utf8) else {
+                diagramLoading = false
+                web.evaluateJavaScript("window.diagramEngineReady?.('Mermaid resource missing')")
+                return
+            }
+            web.evaluateJavaScript(script) { [weak self, weak web] _, error in
+                self?.diagramLoading = false
+                web?.evaluateJavaScript(error == nil ? "window.diagramEngineReady?.()" : "window.diagramEngineReady?.('Mermaid could not load')")
+            }
+        } else if ready, body["action"] as? String == "buttonHint" {
             guard let text = body["text"] as? String, !text.isEmpty, text.count <= 120,
                   let x = body["x"] as? Double, let y = body["y"] as? Double,
                   let width = body["width"] as? Double, let height = body["height"] as? Double,

@@ -1,11 +1,11 @@
 {
   "name": "soundcanvas-sidebar",
   "private": true,
-  "version": "0.18.0",
-  "macBuild": 57,
+  "version": "0.18.1",
+  "macBuild": 58,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && vite build && vite build --mode manuscript && node bundle.mjs"
+    "build": "tsc --noEmit && vite build && vite build --mode manuscript && vite build --mode diagram && node bundle.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",
