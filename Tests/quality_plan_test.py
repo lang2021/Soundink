@@ -18,6 +18,11 @@ class QualityPlanTests(unittest.TestCase):
                  "Tests/SoundCanvasTests/ReadingTests.swift"]
         self.assertEqual(plan(paths), "journal node swift ui")
 
+    def test_markdown_parser_changes_run_editor_regressions(self):
+        for path in ["Sidebar/src/editor/Editor.ts", "Sidebar/src/editor/TextMarks.ts",
+                     "Tests/SoundCanvasTests/ReadingTests.swift"]:
+            self.assertEqual(plan([path]), "journal node swift ui")
+
     def test_bundle_includes_ui_without_audio_models(self):
         for path in ["Assets/AppIcon.svg", "Assets/AppIcon.icns"]:
             self.assertEqual(plan([path]), "bundle journal node swift ui")
