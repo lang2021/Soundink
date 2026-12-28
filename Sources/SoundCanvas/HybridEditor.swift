@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// The page owns the selection and undo stack. JournalEditor remains the only
 /// source of drafts, revisions and disk writes, including for web edits.
 struct HybridEditor: NSViewRepresentable {
-    var resource = Bundle.main.url(forResource: "Sidebar", withExtension: "html")
+    var resource = Bundle.main.url(forResource: "Manuscript", withExtension: "html")
     @ObservedObject var editor: JournalEditor
     let find: PageSearch
     let entry: String
@@ -49,6 +49,7 @@ struct HybridEditor: NSViewRepresentable {
         var parent: HybridEditor
         private var lastStyle: Appearance?
         private var lastText: String?
+        private var loadedEntry: String?
         private var projectedTitle = false
         private var generation = 0
         private var pendingFocus: Bool?
@@ -99,13 +100,22 @@ struct HybridEditor: NSViewRepresentable {
         override func render() {
             guard ready, current, let web, let doc = parent.editor.document,
                   let text = parent.editor.editing ? parent.editor.draft : parent.editor.displayedText else { return }
-            if lastText != text {
+            let switching = loadedEntry != doc.id
+            if switching || lastText != text {
                 generation += 1
+                if switching {
+                    loadedEntry = doc.id
+                    composing = false
+                    suggestion?.cancel()
+                    links.removeAll()
+                    parent.find.visibleParagraph = ""
+                }
                 lastText = text
                 // A recording's first sentence is a display heading. JournalPage
                 // restores its original punctuation, timestamp and audio links.
                 projectedTitle = parent.editor.page?.showsHeading == true && !text.isEmpty
-                send("load", ["text": projectedTitle ? "# " + text : text, "key": parent.find.visibleParagraph])
+                send("load", ["text": projectedTitle ? "# " + text : text,
+                              "key": parent.find.visibleParagraph, "switching": switching])
                 loadImages(text, file: doc.base.id)
                 if parent.find.showing { search() }
             }
@@ -203,7 +213,7 @@ struct HybridEditor: NSViewRepresentable {
             send("replace", ["all": all, "key": parent.find.query, "text": parent.find.replacement])
         }
         private func insertPicture(_ input: Data) {
-            guard current, let file = parent.editor.document?.base.id else { return }
+            guard current, loadedEntry == parent.entry, let file = parent.editor.document?.base.id else { return }
             let directory = file.deletingLastPathComponent()
             let name = UUID().uuidString + ".png"
             Task { [weak self, generation] in
@@ -224,7 +234,7 @@ struct HybridEditor: NSViewRepresentable {
         }
 
         override func receive(_ body: [String: Any]) {
-            guard current, body["generation"] as? Int == generation else { return }
+            guard current, loadedEntry == parent.entry, body["generation"] as? Int == generation else { return }
             let editor = parent.editor, find = parent.find
             switch body["action"] as? String {
             case "addTerm":

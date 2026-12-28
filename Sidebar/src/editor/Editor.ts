@@ -22,7 +22,7 @@ type Appearance = { language: string; dark: boolean; width: number; reading: {
   family: string; chinese: string; size: number; weight: number; lineHeight: number;
   direction: string; letterSpacing: number;
 }};
-type Command = { action: string; text: string; key: string; rows: number; cols: number;
+type Command = { switching?: boolean; action: string; text: string; key: string; rows: number; cols: number;
   index: number; all: boolean; style: Appearance; generation: number };
 
 // A Markdown link label may contain inline code. Retain the other mark
@@ -225,6 +225,7 @@ export function installEditor(post: (event: object) => void) {
   }
   function load(text: string) {
     if (/^ {0,3}\[[^\]]+\]:|!\[\[|\r(?!\n)/m.test(text)) throw Error("native syntax");
+    // Destroy the old editor before installing a new undo stack and selection.
     editor?.destroy();
     hits = [];
     editor = new Editor({
@@ -286,10 +287,17 @@ export function installEditor(post: (event: object) => void) {
     if (block) send("visible",{text:block.textContent?.trim().slice(0,80)});
   });
   root.addEventListener("compositionstart",() => send("composition",{active:true}));
-  root.addEventListener("compositionend",() => queueMicrotask(() => send("composition",{active:false})));
+  root.addEventListener("compositionend",() => {
+    const current = generation;
+    queueMicrotask(() => { if (generation === current) send("composition",{active:false}); });
+  });
   root.addEventListener("mousedown",e => { if (e.target === root) send("leave"); });
   Object.assign(window,{ manuscriptCommand(c:Command) {
     if (c.action === "load") {
+      if (c.switching) {
+        query = "";
+        index = 0;
+      }
       generation = c.generation;
       load(c.text);
       if (c.key) [...root.querySelectorAll(".prose > *")].find(n => n.textContent?.includes(c.key))?.scrollIntoView();
