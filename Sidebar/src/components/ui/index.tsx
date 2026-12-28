@@ -180,7 +180,8 @@ export function ListItem({
         {meta && (
           <div
             className={cn(
-              "text-xs whitespace-nowrap",
+              "text-xs truncate",
+              hasSubtitle && "max-w-[70%]",
               isSelected ? "text-text" : "text-text-muted"
             )}
           >
@@ -189,7 +190,7 @@ export function ListItem({
         )}
         <p
           className={cn(
-            "text-xs line-clamp-1 min-h-5",
+            "min-w-0 flex-1 truncate text-xs min-h-5",
             hasSubtitle ? "text-text-muted" : "text-transparent",
             isSelected ? "opacity-100" : "opacity-70"
           )}
