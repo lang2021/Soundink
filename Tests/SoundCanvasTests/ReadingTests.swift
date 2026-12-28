@@ -207,6 +207,10 @@ final class ReadingTests: XCTestCase {
 
         [[笔记]] 与 _今天_
 
+        **版本 · 基线 `abc123`**
+
+        *斜体 `x`* 和 ~~删除 `y`~~
+
         [`目录`](docs/) 和 [普通链接](https://example.org) 与 `独立代码`，另有 [受限](javascript:alert(1))
 
         ![图](sample.png)
@@ -254,6 +258,9 @@ final class ReadingTests: XCTestCase {
         try await waitFor("""
             document.querySelector('pre.frontmatter') !== null && !!document.querySelector('[data-wikilink]') &&
             document.querySelectorAll('td').length === 2 && document.querySelector('img[data-path]')?.naturalWidth === 4 &&
+            document.querySelector('strong code')?.textContent === 'abc123' &&
+            document.querySelector('em code')?.textContent === 'x' &&
+            document.querySelector('s code')?.textContent === 'y' &&
             document.querySelector('a[href="docs/"] code')?.textContent === '目录' &&
             document.querySelector('td a[href="https://example.org/海浪"] code')?.textContent === '阳光' &&
             document.querySelector('a[href="https://example.org"]')?.textContent === '普通链接' &&
@@ -266,6 +273,17 @@ final class ReadingTests: XCTestCase {
         try await waitFor("true") { editor.draft.contains("[x]") }
         XCTAssertTrue(editor.draft.contains("[[笔记]] 与 _今天_"))
         find.open(replace: true)
+        find.query = "版本"
+        try await waitFor("!!document.querySelector('strong .search-match-active')") { find.ranges.count == 1 }
+        find.replacement = "新版"
+        find.replace(all: false)
+        try await waitFor("true") { editor.draft.contains("新版") }
+        XCTAssertTrue(editor.draft.contains("**新版 · 基线 `abc123`**"))
+        _ = try await web.evaluateJavaScript("""
+            document.querySelector('.ProseMirror').dispatchEvent(new KeyboardEvent('keydown',
+                {key:'z',code:'KeyZ',metaKey:true,bubbles:true,cancelable:true}))
+            """)
+        try await waitFor("true") { editor.draft.contains("**版本 · 基线 `abc123`**") }
         find.query = "海浪"
         try await waitFor("!!document.querySelector('td .search-match-active')") { find.ranges.count == 1 }
         find.replacement = "明月"

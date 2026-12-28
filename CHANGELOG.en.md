@@ -1,3 +1,7 @@
+# V0.17.5 · 2026-12-28
+
+- Preserve inline code inside bold, italic and strikethrough text and keep nested delimiters in order after edits. Build 54.
+
 # V0.17.4 · 2026-12-28
 
 - Reuse WebKit across notes with separate undo, search and image state. Split manuscript and toolbar resources to reduce repeated loading. Build 53.

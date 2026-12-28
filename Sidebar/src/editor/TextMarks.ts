@@ -47,10 +47,19 @@ export function markedContent(node: JSONContent): JSONContent {
     const shared = child.marks.some(({type}) =>
       (type === "highlight" || palette.includes(type)) &&
       [items[i-1],items[i+1]].some(n=>n?.marks?.some(m=>m.type===type)));
-    if (!shared) return child;
+    // TipTap closes marks in schema order. Serialize a nested code span as
+    // one literal so the outer emphasis or link closes after the backticks.
+    const nestedCode = child.marks.length > 1 && child.marks.some(m => m.type === "code");
+    if (!shared && !nestedCode) return child;
     let text = child.text;
     const marks = child.marks.filter(({type}) => {
-      if (type === "highlight") text = "=="+text+"==";
+      if (type === "code" && nestedCode) {
+        const ticks = text.match(/`+/g) ?? [];
+        const fence = "`".repeat(1 + Math.max(0, ...ticks.map(run => run.length)));
+        const pad = /^`|`$|^ .* $/.test(text) && text.trim() ? " " : "";
+        text = fence + pad + text + pad + fence;
+      }
+      else if (type === "highlight") text = "=="+text+"==";
       else if (palette.includes(type)) text = span(colors[type as keyof typeof colors])+text+"</span>";
       else return true;
       return false;

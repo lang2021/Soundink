@@ -1,8 +1,8 @@
 {
   "name": "soundcanvas-sidebar",
   "private": true,
-  "version": "0.17.4",
-  "macBuild": 53,
+  "version": "0.17.5",
+  "macBuild": 54,
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build && vite build --mode manuscript && node bundle.mjs"

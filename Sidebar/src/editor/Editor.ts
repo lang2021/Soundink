@@ -25,10 +25,10 @@ type Appearance = { language: string; dark: boolean; width: number; reading: {
 type Command = { switching?: boolean; action: string; text: string; key: string; rows: number; cols: number;
   index: number; all: boolean; style: Appearance; generation: number };
 
-// A Markdown link label may contain inline code. Retain the other mark
-// exclusions so code still behaves as literal text when editing.
+// Markdown permits inline code inside emphasis, links and annotations.
+// Let the lexer decide what is literal inside the code span.
 const InlineCode = Code.extend({
-  excludes: ["code", "bold", "italic", "strike", "underline", ...textMarks.map(mark => mark.name)].join(" "),
+  excludes: "code",
 });
 
 // Never send a file URL to WebKit. Only Swift can resolve local attachments.
