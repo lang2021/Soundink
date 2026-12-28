@@ -67,6 +67,11 @@ export function blocks(send: Send, getEditor: () => Editor) {
             if (current !== revision) return;
             const {svg} = await mermaid.render("soundink-diagram-" + ++diagramID, source);
             if (current !== revision) return;
+            const document = new DOMParser().parseFromString(svg,"image/svg+xml");
+            const viewBox = document.documentElement.getAttribute("viewBox")?.trim().split(/[ ,]+/).map(Number);
+            if (viewBox?.length === 4 && Number.isFinite(viewBox[2]) && viewBox[2] > 0) {
+              image.width = Math.ceil(viewBox[2]);
+            }
             renderedSource = source;
             image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
             pre.hidden = showDiagram;
@@ -95,6 +100,7 @@ export function blocks(send: Send, getEditor: () => Editor) {
           node = next;
           language.value = node.attrs.language ?? "";
           const isMermaid = String(node.attrs.language ?? "").toLowerCase() === "mermaid";
+          dom.classList.toggle("diagram-block",isMermaid);
           diagram.hidden = !isMermaid;
           if (isMermaid) {
             if (renderedSource !== node.textContent) void preview();

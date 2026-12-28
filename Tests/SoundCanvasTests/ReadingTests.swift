@@ -355,6 +355,8 @@ final class ReadingTests: XCTestCase {
         editor.draft = "~~~mermaid\nflowchart TD\nA --> B\n~~~\n\n$$\nx^2\n$$"
         try await waitFor("!!document.querySelector('.katex') && !!document.querySelector('.code-options')")
         try await waitFor("document.querySelector('.ProseMirror img[alt=Mermaid]')?.naturalWidth > 0 && !document.querySelector('.ProseMirror img[alt=Mermaid]').hidden")
+        let diagramFits = try await web.evaluateJavaScript("document.querySelector('img[alt=Mermaid]').getBoundingClientRect().width < 200")
+        XCTAssertEqual(diagramFits as? Bool, true)
         XCTAssertTrue(editor.draft.contains("flowchart TD"))
         _ = try await web.evaluateJavaScript("window.firstDiagramEngine = window.soundinkMermaid")
         _ = try await web.evaluateJavaScript("document.querySelector('.code-options button').click()")

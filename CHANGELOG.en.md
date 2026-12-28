@@ -1,3 +1,7 @@
+# V0.18.2 · 2026-12-28
+
+- Style Mermaid diagrams with gray nodes, rounded groups, lighter connectors and consistent spacing. Build 59.
+
 # V0.18.1 · 2026-12-28
 
 - Load the offline Mermaid engine only when a diagram is present. Include it in package and check-stamp verification. Build 58.
