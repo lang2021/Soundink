@@ -1,6 +1,9 @@
 import type { Editor } from "@tiptap/core";
 import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
-import { renderMermaidSVG } from "beautiful-mermaid";
+import mermaid from "mermaid";
+
+mermaid.initialize({startOnLoad:false,securityLevel:"strict",flowchart:{htmlLabels:false},theme:"neutral"});
+let diagramID = 0;
 import { lowlight, SUPPORTED_LANGUAGES } from "./lowlight";
 import { ScratchBlockMath } from "./MathExtensions";
 import "katex/dist/katex.min.css";
@@ -28,22 +31,37 @@ export function blocks(send: Send, getEditor: () => Editor) {
         image.contentEditable = "false";
         image.alt = "Mermaid";
         image.hidden = true;
-        const preview = () => {
+        const error = document.createElement("p");
+        error.className = "diagram-error";
+        error.contentEditable = "false";
+        error.setAttribute("role","status");
+        let revision = 0, showDiagram = true;
+        let renderedSource = "";
+        const preview = async () => {
+          const current = ++revision;
+          const source = node.textContent;
+          error.hidden = true;
           try {
-            const svg = renderMermaidSVG(node.textContent, {bg:"#ffffff",fg:"#252525"});
-            image.src = "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg.replace(/@import[^\n]*/g,""));
-            pre.hidden = true;
-            image.hidden = false;
-            diagram.textContent = "源码";
-          } catch {
-            diagram.textContent = "图示有误";
+            const {svg} = await mermaid.render("soundink-diagram-" + ++diagramID, source);
+            if (current !== revision) return;
+            renderedSource = source;
+            image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+            pre.hidden = showDiagram;
+            image.hidden = !showDiagram;
+            diagram.textContent = showDiagram ? "源码" : "图示";
+          } catch (cause) {
+            if (current !== revision) return;
+            error.textContent = "Mermaid 图示有误 · " + String(cause);
+            error.hidden = false;
             pre.hidden = false;
             image.hidden = true;
+            diagram.textContent = "重试图示";
           }
         };
         diagram.onclick = () => {
-          if (image.hidden) preview();
-          else { image.hidden = true; pre.hidden = false; diagram.textContent = "图示"; }
+          showDiagram = image.hidden;
+          if (showDiagram) void preview();
+          else { ++revision; image.hidden = true; pre.hidden = false; diagram.textContent = "图示"; }
         };
         language.onchange = () => {
           const pos = getPos();
@@ -53,17 +71,23 @@ export function blocks(send: Send, getEditor: () => Editor) {
           if (next.type !== node.type) return false;
           node = next;
           language.value = node.attrs.language ?? "";
-          diagram.hidden = node.attrs.language !== "mermaid";
-          diagram.textContent = "图示";
-          image.hidden = true;
-          pre.hidden = false;
+          const isMermaid = String(node.attrs.language ?? "").toLowerCase() === "mermaid";
+          diagram.hidden = !isMermaid;
+          if (isMermaid) {
+            if (renderedSource !== node.textContent) void preview();
+          } else {
+            ++revision;
+            error.hidden = true;
+            image.hidden = true;
+            pre.hidden = false;
+          }
           return true;
         };
         update(node);
         pre.append(contentDOM);
         controls.append(language,diagram,copy);
-        dom.append(controls,pre,image);
-        return {dom,contentDOM,update,
+        dom.append(controls,pre,image,error);
+        return {dom,contentDOM,update, destroy: () => { ++revision; },
           ignoreMutation: mutation => !contentDOM.contains(mutation.target),
           stopEvent: event => controls.contains(event.target as Node)};
       };

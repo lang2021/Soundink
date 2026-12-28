@@ -16,6 +16,7 @@ export default defineConfig(({ mode }) => ({
   build: {
     outDir: mode === "manuscript" ? "dist/manuscript" : "dist",
     license: true,
+    rollupOptions: { output: { inlineDynamicImports: true } },
     lib: {
       entry: mode === "manuscript" ? "src/manuscript.ts" : "src/main.tsx", name: "Sidebar", formats: ["iife"],
       fileName: () => "sidebar.js", cssFileName: "sidebar",

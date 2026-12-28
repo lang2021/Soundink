@@ -1,3 +1,7 @@
+# V0.18.0 · 2026-12-28
+
+- Render Mermaid diagrams automatically with the offline Mermaid engine, source toggle and inline syntax errors. Build 57.
+
 # V0.17.7 · 2026-12-28
 
 - Keep filenames, dates and summaries inside the selected sidebar row. Build 56.
