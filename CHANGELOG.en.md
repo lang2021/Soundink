@@ -1,3 +1,7 @@
+# V0.17.2 · 2026-12-28
+
+- Fixed whole-document fallback for links containing inline code in paragraphs and tables. Preserved relative directory targets and code styling. Build 51.
+
 # V0.17.1 · 2026-12-27
 
 - Unified [button hints](docs/Button-Hints.en.md) with a 150 ms first delay and immediate switching between nearby controls. Added missing sidebar hints for creation and settings. Build 50.

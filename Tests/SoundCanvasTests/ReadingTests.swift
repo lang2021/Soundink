@@ -207,11 +207,13 @@ final class ReadingTests: XCTestCase {
 
         [[笔记]] 与 _今天_
 
+        [`目录`](docs/) 和 [普通链接](https://example.org) 与 `独立代码`，另有 [受限](javascript:alert(1))
+
         ![图](sample.png)
 
         | A | B |
         | :--- | ---: |
-        | [阳光](https://example.org/海浪) | 海浪 |
+        | [`阳光`](https://example.org/海浪) | 海浪 |
 
         - [ ] 检查
 
@@ -248,7 +250,12 @@ final class ReadingTests: XCTestCase {
         }
         try await waitFor("""
             document.querySelector('pre.frontmatter') !== null && !!document.querySelector('[data-wikilink]') &&
-            document.querySelectorAll('td').length === 2 && document.querySelector('img[data-path]')?.naturalWidth === 4
+            document.querySelectorAll('td').length === 2 && document.querySelector('img[data-path]')?.naturalWidth === 4 &&
+            document.querySelector('a[href="docs/"] code')?.textContent === '目录' &&
+            document.querySelector('td a[href="https://example.org/海浪"] code')?.textContent === '阳光' &&
+            document.querySelector('a[href="https://example.org"]')?.textContent === '普通链接' &&
+            !document.querySelector('a[href^=javascript]') &&
+            [...document.querySelectorAll('p > code')].some(n => n.textContent === '独立代码')
             """)
         XCTAssertFalse(editor.dirty)
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), source)
