@@ -487,3 +487,5 @@ dialog.note-popup { margin:auto; width:420px; color:var(--color-text); }
   background: var(--swatch, currentColor);
 }
 .text-menu [aria-checked=true]::after { content: "✓"; margin-left: auto; }
+
+.diagram-error { color: var(--color-text-muted); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }

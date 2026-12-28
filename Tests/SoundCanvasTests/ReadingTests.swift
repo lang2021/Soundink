@@ -352,8 +352,21 @@ final class ReadingTests: XCTestCase {
         try await waitFor("!document.querySelector('h1 strong')") { editor.draft.hasPrefix("# 访谈笔记\n") }
         editor.draft = "~~~mermaid\nflowchart TD\nA --> B\n~~~\n\n$$\nx^2\n$$"
         try await waitFor("!!document.querySelector('.katex') && !!document.querySelector('.code-options')")
+        try await waitFor("document.querySelector('.ProseMirror img[alt=Mermaid]')?.naturalWidth > 0 && !document.querySelector('.ProseMirror img[alt=Mermaid]').hidden")
+        XCTAssertTrue(editor.draft.contains("flowchart TD"))
         _ = try await web.evaluateJavaScript("document.querySelector('.code-options button').click()")
-        try await waitFor("document.querySelector('.ProseMirror img[alt=Mermaid]')?.naturalWidth > 0")
+        try await waitFor("document.querySelector('pre')?.hidden === false && document.querySelector('img[alt=Mermaid]')?.hidden === true")
+        _ = try await web.evaluateJavaScript("document.querySelector('.code-options button').click()")
+        try await waitFor("document.querySelector('pre')?.hidden === true && document.querySelector('img[alt=Mermaid]')?.hidden === false")
+        for diagram in ["sequenceDiagram\nAlice->>Bob: Hello", "gantt\n title Plan\n dateFormat YYYY-MM-DD\n Task :2026-01-01, 2d", "flowchart TD\nA --> B"] {
+            editor.draft = "```mermaid\n" + diagram + "\n```"
+            try await waitFor("document.querySelector('.ProseMirror img[alt=Mermaid]')?.naturalWidth > 0 && !document.querySelector('.ProseMirror img[alt=Mermaid]').hidden")
+            XCTAssertEqual(editor.draft, "```mermaid\n" + diagram + "\n```")
+        }
+        editor.draft = "```mermaid\nthis is invalid\n```"
+        try await waitFor("document.querySelector('.diagram-error')?.hidden === false && document.querySelector('pre')?.hidden === false")
+        editor.draft = "~~~mermaid\nflowchart TD\nA --> B\n~~~\n\n$$\nx^2\n$$"
+        try await waitFor("!!document.querySelector('.katex')")
         _ = try await web.evaluateJavaScript("document.querySelector('.katex').click()")
         try await waitFor("!!document.querySelector('dialog textarea')")
         _ = try await web.evaluateJavaScript("document.querySelector('dialog textarea').value='y^2'; document.querySelector('dialog button').click()")
