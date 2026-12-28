@@ -109,12 +109,20 @@ final class Recorder: ObservableObject {
         catch { dictionaryError = error.localizedDescription }
         self.terminate = terminate
         self.preloadModel = preloadModel
-        if preloadModel { preload() }
         refresh(library.recentIDs.first)
         if let selected {
             library.recentOnly = selected.isExternal
             library.opened(selected.id)
         }
+    }
+
+    private var didShowFirstScreen = false
+    var isModelLoading: Bool { loading != nil }
+
+    func firstScreenReady() {
+        guard !didShowFirstScreen, preloadModel, quitPhase == .none else { return }
+        didShowFirstScreen = true
+        if state == .idle && loading == nil { preload() }
     }
 
     private func preload() {

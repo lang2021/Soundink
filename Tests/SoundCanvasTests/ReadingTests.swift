@@ -207,6 +207,10 @@ final class ReadingTests: XCTestCase {
 
         [[笔记]] 与 _今天_
 
+        **重复段落** 与 `<tag>`
+
+        **重复段落** 与 `<tag>`
+
         **版本 · 基线 `abc123`**
 
         *斜体 `x`* 和 ~~删除 `y`~~
@@ -273,6 +277,13 @@ final class ReadingTests: XCTestCase {
         try await waitFor("true") { editor.draft.contains("[x]") }
         XCTAssertTrue(editor.draft.contains("[[笔记]] 与 _今天_"))
         find.open(replace: true)
+        find.query = "重复段落"
+        try await waitFor("true") { find.ranges.count == 2 }
+        find.replacement = "只改一处"
+        find.replace(all: false)
+        try await waitFor("true") {
+            editor.draft.contains("只改一处") && editor.draft.contains("**重复段落** 与 `<tag>`")
+        }
         find.query = "版本"
         try await waitFor("!!document.querySelector('strong .search-match-active')") { find.ranges.count == 1 }
         find.replacement = "新版"
@@ -306,7 +317,9 @@ final class ReadingTests: XCTestCase {
         for fragment in ["title: 复盘", "_今天_", "![图](sample.png)", "明月", "[x]", AudioReference.recording] {
             XCTAssertTrue(saved.contains(fragment), saved)
         }
-        XCTAssertEqual(saved, source.replacingOccurrences(of: "| 海浪 |", with: "| 明月 |")
+        let edited = source.replacingOccurrences(of: "重复段落", with: "只改一处",
+                                                 range: source.range(of: "重复段落"))
+        XCTAssertEqual(saved, edited.replacingOccurrences(of: "| 海浪 |", with: "| 明月 |")
             .replacingOccurrences(of: "[ ]", with: "[x]"))
         editor.toggleSource()
         editor.edit()

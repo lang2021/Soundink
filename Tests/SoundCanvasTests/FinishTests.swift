@@ -126,6 +126,24 @@ private final class TestSession: CaptionSession {
 
 extension FinishTests {
     @MainActor
+    func testWarmupWaitsForFirstScreenAndRunsOnce() async throws {
+        guard ProcessInfo.processInfo.environment["SOUNDCANVAS_DIR"] != nil else {
+            throw XCTSkip("需要独立的测试笔记目录")
+        }
+        let recorder = Recorder()
+        XCTAssertFalse(recorder.isModelLoading)
+        recorder.firstScreenReady()
+        XCTAssertTrue(recorder.isModelLoading)
+        await recorder.unloadModel()
+        recorder.firstScreenReady()
+        XCTAssertFalse(recorder.isModelLoading)
+
+        let disabled = Recorder(preloadModel: false)
+        disabled.firstScreenReady()
+        XCTAssertFalse(disabled.isModelLoading)
+    }
+
+    @MainActor
     func testBrowseWhilePausedAndQuitFromDifferentDiary() async throws {
         guard ProcessInfo.processInfo.environment["SOUNDCANVAS_DIR"] != nil else {
             throw XCTSkip("需要独立的测试日记目录")
