@@ -57,6 +57,7 @@ if has bundle; then
     icon="$(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")"
     resource="$app/Contents/Resources/$icon"
     cmp Assets/AppIcon.icns "$resource"
+    cmp Sidebar/dist/Manuscript.html "$app/Contents/Resources/Manuscript.html"
     cmp Refiner/refine.py "$app/Contents/Resources/refine.py"
     iconutil -c iconset "$resource" -o "$SOUNDCANVAS_DIR/AppIcon.iconset"
     for size in 16 32 128 256 512; do

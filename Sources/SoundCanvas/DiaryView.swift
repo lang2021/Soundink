@@ -410,6 +410,7 @@ struct DiaryView: View {
                                        ink: NSColor(ink.text), selectionColor: ink.override("selection").map(NSColor.init),
                                        reading: reading.style, liveWidth: liveWidth, addTerm: recorder.addTerm,
                                        leave: { if !discard && editor.saveError == nil { recorder.saveEdits() } })
+                            .id(entry.original)
                     }
                 }
                     .overlay {
@@ -417,7 +418,6 @@ struct DiaryView: View {
                             ColumnHandles(reading: reading, liveWidth: $liveWidth, color: NSColor(ink.secondary))
                         }
                     }
-                    .id(entry.original)
                     .task(id: focusBody) {
                         guard !Task.isCancelled, focusBody == entry.id,
                               recorder.selected?.id == entry.id else { return }

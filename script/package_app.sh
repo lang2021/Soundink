@@ -9,7 +9,7 @@ revision="${3:-development}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[1-9][0-9]*$ ]]
 [[ "$revision" == development || "$revision" =~ ^[0-9a-f]{40}$ ]]
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp Refiner/refine.py Assets/AppIcon.icns Sidebar/dist/Sidebar.html Sidebar/dist/Sidebar-Licenses.txt "$app/Contents/Resources/"
+cp Refiner/refine.py Assets/AppIcon.icns Sidebar/dist/Sidebar.html Sidebar/dist/Manuscript.html Sidebar/dist/Sidebar-Licenses.txt "$app/Contents/Resources/"
 cp "$executable" "$app/Contents/MacOS/SoundCanvas"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import tailwind from "@tailwindcss/vite";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
     tailwind(),
     {
@@ -14,10 +14,11 @@ export default defineConfig({
   ],
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
   build: {
+    outDir: mode === "manuscript" ? "dist/manuscript" : "dist",
     license: true,
     lib: {
-      entry: "src/main.tsx", name: "Sidebar", formats: ["iife"],
+      entry: mode === "manuscript" ? "src/manuscript.ts" : "src/main.tsx", name: "Sidebar", formats: ["iife"],
       fileName: () => "sidebar.js", cssFileName: "sidebar",
     },
   },
-});
+}));

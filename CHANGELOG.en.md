@@ -1,3 +1,7 @@
+# V0.17.4 · 2026-12-28
+
+- Reuse WebKit across notes with separate undo, search and image state. Split manuscript and toolbar resources to reduce repeated loading. Build 53.
+
 # V0.17.3 · 2026-12-28
 
 - Preserved angle brackets in inline code and fenced blocks. Actual HTML still uses the native editor. Build 52.

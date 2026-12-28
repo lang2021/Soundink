@@ -229,9 +229,12 @@ final class ReadingTests: XCTestCase {
         try editor.open(entry, root: folder)
         var fallback = false
         var addedTerm = ""
-        let view = HybridEditor(resource: URL(fileURLWithPath: path), editor: editor, find: find,
-                                entry: entry.id, dark: false, reading: ReadingStyle(), liveWidth: nil,
-                                leave: {}, back: {}, fallback: { fallback = true }, notes: [entry], addTerm: { addedTerm = $0 })
+        func viewFor(_ note: Entry) -> HybridEditor {
+            HybridEditor(resource: URL(fileURLWithPath: path).deletingLastPathComponent().appending(path: "Manuscript.html"),
+                         editor: editor, find: find, entry: note.id, dark: false, reading: ReadingStyle(), liveWidth: nil,
+                         leave: {}, back: {}, fallback: { fallback = true }, notes: [note], addTerm: { addedTerm = $0 })
+        }
+        let view = viewFor(entry)
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 700, height: 540),
                               styleMask: .borderless, backing: .buffered, defer: false)
         let host = NSHostingView(rootView: view)
@@ -561,10 +564,88 @@ final class ReadingTests: XCTestCase {
         try await waitFor("true") { editor.draft.hasSuffix("完成") }
         XCTAssertEqual(editor.draft, literal.replacingOccurrences(of: "结束", with: "完成"))
         find.close(restore: false)
+        try editor.save()
+        try editor.open(entry, root: folder)
+        try await waitFor("document.querySelector('.ProseMirror h1')?.textContent === '占位符'")
+        let copy = folder.appending(path: "copy.md")
+        let same = try String(contentsOf: file, encoding: .utf8)
+        try same.write(to: copy, atomically: true, encoding: .utf8)
+        let second = try Entry.openedMarkdown(copy)
+        _ = try await web.evaluateJavaScript("document.querySelector('.ProseMirror').dataset.previous = 'yes'")
+        find.open(replace: false)
+        find.query = "完成"
+        try await waitFor("!!document.querySelector('.search-match-active')") { find.ranges.count == 1 }
+        find.close(restore: false)
+        try editor.open(second, root: folder)
+        host.rootView = viewFor(second)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertTrue(find.rich?.web === web)
+        try await waitFor("!document.querySelector('.ProseMirror[data-previous], .search-match-active') && document.querySelector('.ProseMirror h1')?.textContent === '占位符'")
+        _ = try await web.evaluateJavaScript("""
+            document.querySelector('.ProseMirror').dispatchEvent(new KeyboardEvent('keydown',
+                {key:'z',code:'KeyZ',metaKey:true,bubbles:true,cancelable:true}))
+            """)
+        XCTAssertFalse(editor.dirty)
+        XCTAssertEqual(editor.document?.text, same)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), same)
+        XCTAssertEqual(try String(contentsOf: copy, encoding: .utf8), same)
+        editor.edit()
         editor.draft = "行内 `<name>` 和 <details>raw</details>"
         for _ in 0..<100 where !fallback { try await Task.sleep(for: .milliseconds(25)) }
         XCTAssertTrue(fallback)
         XCTAssertEqual(editor.draft, "行内 `<name>` 和 <details>raw</details>")
+    }
+
+    func testReusedEditorLoadsRelativeImagesFromCurrentNote() async throws {
+        _ = NSApplication.shared
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
+        let resource = URL(fileURLWithPath: path).deletingLastPathComponent().appending(path: "Manuscript.html")
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let editor = JournalEditor(), find = PageSearch()
+        let source = "# 同名\n\n![图](image.png)\n"
+        func note(_ width: Int) throws -> Entry {
+            let dir = folder.appending(path: String(width))
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let file = dir.appending(path: "note.md")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: 4,
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                bytesPerRow: 0, bitsPerPixel: 0))
+            try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: dir.appending(path: "image.png"))
+            return try Entry.openedMarkdown(file)
+        }
+        func view(_ entry: Entry) -> HybridEditor {
+            HybridEditor(resource: resource, editor: editor, find: find, entry: entry.id, dark: false,
+                         reading: ReadingStyle(), liveWidth: nil, leave: {}, back: {}, fallback: { XCTFail("fallback") })
+        }
+        let first = try note(4), second = try note(8)
+        try editor.open(first, root: folder)
+        let host = NSHostingView(rootView: view(first))
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 700, height: 540),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let web = try XCTUnwrap(webView(in: host))
+        for (index, entry) in [first, second, first].enumerated() {
+            if index > 0 {
+                try editor.open(entry, root: folder)
+                host.rootView = view(entry)
+                host.layoutSubtreeIfNeeded()
+            }
+            XCTAssertTrue(find.rich?.web === web)
+            let expected = index == 1 ? 8 : 4
+            let condition = "document.querySelector('img[data-path]')?.naturalWidth === " + String(expected)
+            var loaded = false
+            for _ in 0..<100 {
+                if try await web.evaluateJavaScript(condition) as? Bool == true { loaded = true; break }
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            XCTAssertTrue(loaded)
+            XCTAssertFalse(editor.dirty)
+            XCTAssertEqual(try String(contentsOf: entry.original, encoding: .utf8), source)
+        }
     }
 
     func testHybridRecordingKeepsTimestampAndAudio() async throws {
@@ -581,7 +662,7 @@ final class ReadingTests: XCTestCase {
         let entry = try Entry(folder)
         let editor = JournalEditor(), find = PageSearch()
         try editor.open(entry, root: folder)
-        let view = HybridEditor(resource: URL(fileURLWithPath: path), editor: editor, find: find,
+        let view = HybridEditor(resource: URL(fileURLWithPath: path).deletingLastPathComponent().appending(path: "Manuscript.html"), editor: editor, find: find,
                                 entry: entry.id, dark: false, reading: ReadingStyle(), liveWidth: 540,
                                 leave: {}, back: {}, fallback: { XCTFail("native fallback") })
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 700, height: 540),
