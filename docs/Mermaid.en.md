@@ -9,3 +9,9 @@ The offline Mermaid 11.12.3 engine replaces the partial beautiful-mermaid render
 The complete engine adds approximately 2.9 MB to the uncompressed manuscript JavaScript bundle. The package remains offline. Large-diagram rendering and all Mermaid diagram types have not been performance-tested.
 
 Other native-editor fallbacks currently include actual HTML tokens, reference link definitions, image wikilinks and standalone carriage returns. These require their own source-preservation work. They are independent of Mermaid fences, whose contents remain code tokens.
+
+## Appearance · V0.18.2
+
+The default diagram uses a monochrome theme, 14 px system text, rounded rectangular nodes, fine gray connectors and larger gaps. A bordered surface separates the diagram from the prose and groups its controls. Dark mode adapts the diagram image through inversion and hue rotation. Print removes the surrounding border and dark filter. Explicit styles in the Mermaid source may override these defaults. The complete engine remains on demand.
+
+Small diagrams keep their SVG viewBox width and stay centered. Larger diagrams shrink to the available manuscript width.
