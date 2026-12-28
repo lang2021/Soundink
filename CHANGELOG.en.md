@@ -1,3 +1,7 @@
+# V0.17.3 · 2026-12-28
+
+- Preserved angle brackets in inline code and fenced blocks. Actual HTML still uses the native editor. Build 52.
+
 # V0.17.2 · 2026-12-28
 
 - Fixed whole-document fallback for links containing inline code in paragraphs and tables. Preserved relative directory targets and code styling. Build 51.

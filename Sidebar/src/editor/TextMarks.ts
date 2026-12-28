@@ -38,13 +38,6 @@ function inlineMark(name: string, hex?: string) {
 export const textMarks = [inlineMark("highlight"),
   ...Object.entries(colors).map(([name,hex]) => inlineMark(name,hex))];
 
-// Only paired, single-line spans emitted by the palette bypass native fallback.
-// Keep the contents in the safety check, including any other embedded tags.
-export function withoutPaletteTags(text: string) {
-  return text.replace(/<span style="color:(#[A-F0-9]{6})">([^\n]+?)<\/span>/g,
-    (raw,hex,body) => Object.values(colors).includes(hex) ? body : raw);
-}
-
 // Close annotations within each text run. The default writer can cross
 // delimiters when only the first half of a highlighted phrase has a color.
 export function markedContent(node: JSONContent): JSONContent {

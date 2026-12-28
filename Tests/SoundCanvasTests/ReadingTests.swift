@@ -528,10 +528,43 @@ final class ReadingTests: XCTestCase {
             document.querySelector('[data-ink=blue]')?.textContent === '工作' &&
             [...document.querySelectorAll('mark')].map(el=>el.textContent).join('') === '工作计划'
             """)
-        editor.draft = "<details>raw</details>"
+        let literal = """
+        # 占位符
+
+        - 路径 `skills/<name>/`
+        - 版本 `V<major>.<minor>.<patch>`
+
+        ```html
+        <section>示例</section>
+        ```
+
+        ~~~text
+        <title>示例</title>
+        ~~~
+
+        结束
+        """
+        editor.draft = literal
+        try await waitFor("""
+            [...document.querySelectorAll('li code')].map(n=>n.textContent).join('|') ===
+                'skills/<name>/|V<major>.<minor>.<patch>' &&
+            [...document.querySelectorAll('pre code')].map(n=>n.textContent.trim()).join('|') ===
+                '<section>示例</section>|<title>示例</title>' &&
+            !document.querySelector('.ProseMirror section, .ProseMirror title')
+            """)
+        XCTAssertEqual(editor.draft, literal)
+        find.open(replace: true)
+        find.query = "结束"
+        try await waitFor("true") { find.ranges.count == 1 }
+        find.replacement = "完成"
+        find.replace(all: true)
+        try await waitFor("true") { editor.draft.hasSuffix("完成") }
+        XCTAssertEqual(editor.draft, literal.replacingOccurrences(of: "结束", with: "完成"))
+        find.close(restore: false)
+        editor.draft = "行内 `<name>` 和 <details>raw</details>"
         for _ in 0..<100 where !fallback { try await Task.sleep(for: .milliseconds(25)) }
         XCTAssertTrue(fallback)
-        XCTAssertEqual(editor.draft, "<details>raw</details>")
+        XCTAssertEqual(editor.draft, "行内 `<name>` 和 <details>raw</details>")
     }
 
     func testHybridRecordingKeepsTimestampAndAudio() async throws {

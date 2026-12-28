@@ -15,7 +15,7 @@ import { Frontmatter } from "./Frontmatter";
 import { Wikilink } from "./Wikilink";
 import "./editor.css";
 import { blocks } from "./Blocks";
-import { markedContent, textMarks, withoutPaletteTags } from "./TextMarks";
+import { markedContent, textMarks } from "./TextMarks";
 import { interactions } from "./Interactions";
 
 type Appearance = { language: string; dark: boolean; width: number; reading: {
@@ -97,6 +97,11 @@ function writer(editor: Editor, original: string) {
   const md = editor.markdown!;
   const source = original.replace(/\r\n/g, "\n");
   const tokens = md.instance.lexer(source);
+  // Inspect actual HTML before TipTap converts it. Code spans and fenced
+  // blocks are literal tokens, even when they contain tag-shaped text.
+  md.instance.walkTokens(tokens, token => {
+    if (token.type === "html") throw Error("native syntax");
+  });
   const blocks: {raw: string; gap: string}[] = [];
   let prefix = "";
   for (const token of tokens) {
@@ -219,7 +224,7 @@ export function installEditor(post: (event: object) => void) {
     }
   }
   function load(text: string) {
-    if (/<[!/?a-zA-Z][^>\n]*>|^ {0,3}\[[^\]]+\]:|!\[\[|\r(?!\n)/m.test(withoutPaletteTags(text))) throw Error("native syntax");
+    if (/^ {0,3}\[[^\]]+\]:|!\[\[|\r(?!\n)/m.test(text)) throw Error("native syntax");
     editor?.destroy();
     hits = [];
     editor = new Editor({
