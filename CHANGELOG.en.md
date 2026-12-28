@@ -1,3 +1,7 @@
+# V0.17.7 · 2026-12-28
+
+- Keep filenames, dates and summaries inside the selected sidebar row. Build 56.
+
 # V0.17.6 · 2026-12-28
 
 - Reuse parsed headings and paragraphs and defer Whisper warmup until the first screen. Build 55.

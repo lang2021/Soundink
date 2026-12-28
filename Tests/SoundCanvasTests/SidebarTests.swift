@@ -257,7 +257,13 @@ final class SidebarTests: XCTestCase {
         _ = NSApplication.shared
         var events: [String] = []
         var failed = false
-        let sidebar = ScratchSidebar(resource: URL(fileURLWithPath: path), state: sample(),
+        var state = sample()
+        state.rows[0] = .init(id: "id-1", title: String(repeating: "长标题", count: 12),
+                              detail: String(repeating: "正文摘要", count: 20),
+                              time: "12月26日 18:32", pinned: true)
+        state.rows[1] = .init(id: "id-2", title: "笔记", detail: String(repeating: "abc", count: 30),
+                              time: String(repeating: "long-name", count: 10) + ".md", pinned: false, depth: 2)
+        let sidebar = ScratchSidebar(resource: URL(fileURLWithPath: path), state: state,
                                      perform: { action, value, _ in events.append(action.rawValue + value) }, fallback: { failed = true })
         let host = NSHostingView(rootView: sidebar)
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 194, height: 440),
@@ -285,6 +291,20 @@ final class SidebarTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(60))
         let chosen = try await web.evaluateJavaScript("document.querySelectorAll('[data-current=true]').length")
         XCTAssertEqual(chosen as? Int, 3)
+        for width in [194, 320, 194] {
+            window.setContentSize(NSSize(width: width, height: 440))
+            host.layoutSubtreeIfNeeded()
+            let bounds = try await web.evaluateJavaScript("""
+                [...document.querySelectorAll('[aria-current=true]')].map(row => {
+                    const limit = row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight);
+                    const line = row.lastElementChild;
+                    return line.scrollWidth <= line.clientWidth && line.querySelector('p').clientHeight <= 20 &&
+                        [...line.children].every(child => child.getBoundingClientRect().right <= limit + 0.5 &&
+                            child.clientWidth > 0 && getComputedStyle(child).textOverflow === 'ellipsis');
+                })
+                """)
+            XCTAssertEqual(bounds as? [Bool], [true, true, true], "width: \(width)")
+        }
         let result = try await web.evaluateJavaScript("""
             (() => {
                 const field = document.querySelector('input');
