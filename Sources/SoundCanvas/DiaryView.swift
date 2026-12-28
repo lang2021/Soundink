@@ -170,6 +170,12 @@ struct DiaryView: View {
                     }
                     // Leave the window resize edge outside the scrollbar's drag lane.
                     content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .task(id: showsRichNote) {
+                            // Empty libraries, source mode and native fallbacks have no WebKit paint event.
+                            guard !showsRichNote else { return }
+                            try? await Task.sleep(for: .milliseconds(50))
+                            if !Task.isCancelled { recorder.firstScreenReady() }
+                        }
                         .padding(.trailing, 4)
                 }
                 .frame(maxWidth: .infinity)
@@ -390,6 +396,11 @@ struct DiaryView: View {
         .background { Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()) }
     }
 
+    private var showsRichNote: Bool {
+        guard let entry = recorder.selected, editor.page != nil else { return false }
+        return useTipTap && !editor.raw && !editor.sourceMode && fallbackID != entry.id
+    }
+
     @ViewBuilder private var content: some View {
         if active {
             SubtitleView(captions: recorder.captions, placeholder: placeholder, maxWidth: reading.style.columnWidth)
@@ -399,11 +410,12 @@ struct DiaryView: View {
         } else if let entry = recorder.selected {
             if editor.page != nil {
                 Group {
-                    if useTipTap && !editor.raw && !editor.sourceMode && fallbackID != entry.id {
+                    if showsRichNote {
                         HybridEditor(editor: editor, find: find, entry: entry.id, dark: ink.dark,
                                      reading: reading.style, liveWidth: liveWidth,
                                      leave: { if !discard && editor.saveError == nil { recorder.saveEdits() } },
                                      back: { perform(.list) }, fallback: { fallbackID = entry.id },
+                                     onFirstPaint: recorder.firstScreenReady,
                                      notes: recorder.entries, select: recorder.select, report: { recorder.message = $0 }, addTerm: recorder.addTerm)
                     } else {
                         ManuscriptView(editor: editor, find: find, back: { perform(.list) },

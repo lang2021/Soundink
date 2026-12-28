@@ -1,5 +1,5 @@
 // Scratch 9a0cf13 Editor.tsx extension setup, adapted for the offline WKWebView.
-import { Editor, Extension } from "@tiptap/core";
+import { Editor, Extension, type JSONContent } from "@tiptap/core";
 import { Code } from "@tiptap/extension-code";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
@@ -93,7 +93,32 @@ function rewriteTable(editor: Editor, before: Node, after: Node, raw: string) {
   if (parsed?.length === 1 && editor.schema.nodeFromJSON(parsed[0]).eq(after)) return result;
 }
 
-function writer(editor: Editor, original: string) {
+// Keep only context-independent JSON in this web view. The source map,
+// selection, history and resolved image URLs belong to each new document.
+function blockCache() {
+  const entries = new Map<string, JSONContent>();
+  let size = 0;
+  return (raw: string, parse: () => JSONContent) => {
+    if (raw.length > 4096) return parse();
+    const hit = entries.get(raw);
+    if (hit) {
+      entries.delete(raw);
+      entries.set(raw, hit);
+      return hit;
+    }
+    const value = parse();
+    while (entries.size >= 1536 || size + raw.length > 256 * 1024) {
+      const oldest = entries.keys().next().value!;
+      entries.delete(oldest);
+      size -= oldest.length;
+    }
+    entries.set(raw, value);
+    size += raw.length;
+    return value;
+  };
+}
+
+function writer(editor: Editor, original: string, cached: ReturnType<typeof blockCache>) {
   const md = editor.markdown!;
   const source = original.replace(/\r\n/g, "\n");
   const tokens = md.instance.lexer(source);
@@ -102,7 +127,7 @@ function writer(editor: Editor, original: string) {
   md.instance.walkTokens(tokens, token => {
     if (token.type === "html") throw Error("native syntax");
   });
-  const blocks: {raw: string; gap: string}[] = [];
+  const blocks: {raw: string; gap: string; type: string}[] = [];
   let prefix = "";
   for (const token of tokens) {
     if (token.type === "space") {
@@ -110,19 +135,22 @@ function writer(editor: Editor, original: string) {
       else prefix += token.raw;
     } else {
       const raw = token.raw.replace(/\n+$/, "");
-      blocks.push({raw, gap: token.raw.slice(raw.length)});
+      blocks.push({raw, type: token.type, gap: token.raw.slice(raw.length)});
     }
   }
   if (prefix + blocks.map(b => b.raw+b.gap).join("") !== source) throw Error("unmapped source");
   // Parse complete top-level tokens in isolation. The shared Markdown lexer can
   // otherwise yield an empty blockquote following a nested task list.
-  const content = blocks.map(({raw}) => {
+  const parse = (raw: string) => {
     const formula = raw.match(/^\$\$([\s\S]+?)\$\$$/);
     if (formula) return {type:"blockMath",attrs:{latex:formula[1].trim()}};
     const parts = md.parse(raw.replace(/^~~~([^\n]*)\n([\s\S]*?)\n~~~$/,"\x60\x60\x60$1\n$2\n\x60\x60\x60")).content ?? [];
     if (parts.length !== 1) throw Error("unsupported block");
     return parts[0];
-  });
+  };
+  const content = blocks.map(({raw, type}) =>
+    type === "paragraph" || type === "heading" ? cached(raw, () => parse(raw)) : parse(raw)
+  );
   if (content.length) {
     editor.chain().setMeta("addToHistory", false)
       .setContent({type:"doc",content},{errorOnInvalidContent:true,emitUpdate:false}).run();
@@ -157,6 +185,7 @@ function writer(editor: Editor, original: string) {
 export function installEditor(post: (event: object) => void) {
   const root = document.getElementById("root")!;
   root.className = "manuscript";
+  const cached = blockCache();
   let editor: Editor, generation = 0, query = "", index = 0;
   let actions: ReturnType<typeof interactions>;
   let hits: {from:number; to:number}[] = [];
@@ -268,7 +297,7 @@ export function installEditor(post: (event: object) => void) {
           send("escape"); return true;
         }},
     });
-    const markdown = writer(editor,text);
+    const markdown = writer(editor,text,cached);
     actions = interactions(editor,send);
     root.scrollTop = 0;
     editor.on("focus",() => { send("focus"); selection(); });
@@ -300,6 +329,10 @@ export function installEditor(post: (event: object) => void) {
       }
       generation = c.generation;
       load(c.text);
+      // Allow a rendering opportunity before starting the native model load.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (c.generation === generation) send("painted");
+      }));
       if (c.key) [...root.querySelectorAll(".prose > *")].find(n => n.textContent?.includes(c.key))?.scrollIntoView();
       return;
     }

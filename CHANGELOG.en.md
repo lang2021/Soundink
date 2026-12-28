@@ -1,3 +1,7 @@
+# V0.17.6 · 2026-12-28
+
+- Reuse parsed headings and paragraphs and defer Whisper warmup until the first screen. Build 55.
+
 # V0.17.5 · 2026-12-28
 
 - Preserve inline code inside bold, italic and strikethrough text and keep nested delimiters in order after edits. Build 54.
