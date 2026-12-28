@@ -1,3 +1,11 @@
+# On-demand Mermaid engine · V0.18.1
+
+Ordinary notes load the manuscript editor without the diagram engine. The first Mermaid block requests the bundled Mermaid.js from LocalWebBridge. Concurrent diagrams share the loading promise and the window reuses the loaded engine. Failed loads expose the existing error and can be retried. Switching documents invalidates pending diagram output.
+
+Build 58 requires Mermaid.js in the app resources. Packaging verifies that it is present and matches the build. The merge check stamp includes its hash. ReadingTests.testHybridEditorRoundTrip verifies that the engine is absent for ordinary text, loads for a flowchart and is reused for subsequent diagrams.
+
+In a 135-note sandbox, five runs of V0.18.0 and V0.18.1 with model preload disabled gave a median of 493 and 429 ms from Recorder creation to the first heading, about 13% less. Switching to the 901-block note took 171 and 172 ms. The manuscript JavaScript decreased from 3,587.97 to 870.16 kB. Mermaid.js is 2,975.56 kB and loads on demand. These are isolated-window timings and exclude OS launch, first microphone caption and first-diagram latency.
+
 # Opening notes · V0.17.6
 
 The rich editor validates the full source on each load. It reuses parsed JSON for exact heading and paragraph text within one web view. The cache evicts the least recently used entries at 1,536 blocks or 256 Ki UTF-16 code units of keys. Blocks longer than 4,096 units bypass it. Each note builds its own source map, document, image resolution and history.

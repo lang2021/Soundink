@@ -1,3 +1,7 @@
+# V0.18.1 · 2026-12-28
+
+- Load the offline Mermaid engine only when a diagram is present. Include it in package and check-stamp verification. Build 58.
+
 # V0.18.0 · 2026-12-28
 
 - Render Mermaid diagrams automatically with the offline Mermaid engine, source toggle and inline syntax errors. Build 57.
