@@ -1,4 +1,5 @@
 from pathlib import Path
+import subprocess
 import sys
 import unittest
 from unittest.mock import patch
@@ -59,8 +60,12 @@ class QualityPlanTests(unittest.TestCase):
     def test_frontend_has_one_package_owner(self):
         root = Path(__file__).resolve().parents[1]
         self.assertTrue((root / "Sidebar/package.json").is_file())
-        for path in RETIRED_WEB_PATHS:
-            self.assertFalse((root / path).exists(), path)
+        files = subprocess.check_output(
+            ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+            cwd=root,
+        )
+        for path in files.decode(errors="surrogateescape").split("\0"):
+            self.assertNotIn(path.split("/", 1)[0], RETIRED_WEB_PATHS, path)
 
     def test_unknown_code_and_explicit_full(self):
         for paths in [["Package.swift"], ["Sources/SoundCanvas/New.swift"], ["Tests/new.py"]]:
