@@ -1,3 +1,7 @@
+# V0.18.8 · 2026-12-29
+
+- Remove the retired web visualizer, root npm toolchain, obsolete document-toolbar bridge and superseded planning/UI snapshots. Preserve historical evidence through versioned links, migrate toolbar regressions to production components and enforce frontend ownership/unused-code checks. Build 64.
+
 # V0.18.7 · 2026-12-29
 
 - Refresh the repository homepage for the Soundink macOS application with matching English and Chinese documentation, setup, local review, storage, CLI and development entry points. Documentation revision for desktop V0.18.6, build 63.

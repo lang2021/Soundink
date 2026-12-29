@@ -31,10 +31,10 @@ Select the smallest sufficient set based on features and dependencies. Reproduce
 | Recording, transcription and recognition bridge | Caption logic and replay, plus CLI for shared storage or bridge |
 | Audio storage and Markdown references | History, replay and CLI, plus UI for display changes |
 | CLI | Synthetic audio and CLI regression |
-| Legacy website | Separate web build |
+| Retired root web paths | Gate retirement checks and desktop frontend build |
 | Swift package and unclassified changes | All desktop checks |
 
-The local and CI entry point is script/quality_gate.sh.
+The local and CI entry point is script/quality_gate.sh. Sidebar owns the desktop npm package. Tests/quality_plan_test.py checks that retired root web entry points are absent, and the frontend build rejects unused TypeScript locals and parameters.
 
 ## Local deployment
 

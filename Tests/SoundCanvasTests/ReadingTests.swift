@@ -770,10 +770,8 @@ final class ReadingTests: XCTestCase {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 370, height: 180),
                               styleMask: .borderless, backing: .buffered, defer: false)
-        let tools = DocumentToolsWeb(resource: URL(filePath: path),
-            state: .init(entry: "hint", dark: false, windowPinned: false, source: false, finding: false, status: .saved),
-            toggleWindowPin: { XCTFail("Hover must not toggle pin") },
-            perform: { _ in XCTFail("Hover must not run a command") }, fallback: { XCTFail("WebKit fallback") })
+        let tools = TypographyWeb(resource: URL(filePath: path), dark: false,
+            editor: JournalEditor(), find: PageSearch(), entry: "hint", fallback: { XCTFail("WebKit fallback") })
         let host = NSHostingView(rootView: HStack {
             ToolButton("开始录音", "mic") { XCTFail("Unexpected recording") }
             ToolButton("本地校对", "text.badge.checkmark") { XCTFail("Unexpected review") }
@@ -788,7 +786,7 @@ final class ReadingTests: XCTestCase {
         }
         let web = try XCTUnwrap(webView(in: host))
         for _ in 0..<100 {
-            if try await web.evaluateJavaScript("!!document.querySelector('[data-action=export] svg')") as? Bool == true { break }
+            if try await web.evaluateJavaScript("!!document.querySelector('[aria-label=粗体] svg')") as? Bool == true { break }
             try await Task.sleep(for: .milliseconds(30))
         }
         let record = try XCTUnwrap(targets(host).first { $0.text == "开始录音" })
@@ -822,12 +820,12 @@ final class ReadingTests: XCTestCase {
         review.mouseExited(with: exit)
         XCTAssertNil(hint.visibleText)
         _ = try await web.evaluateJavaScript("""
-            const icon = document.querySelector('[data-action=export] svg');
+            const icon = document.querySelector('[aria-label=粗体] svg');
             icon.dispatchEvent(new PointerEvent('pointerover',{bubbles:true}));
             icon.dispatchEvent(new PointerEvent('pointerout',{bubbles:true,relatedTarget:icon.parentElement}));
             """)
         for _ in 0..<30 where hint.visibleText == nil { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertEqual(hint.visibleText, "导出 Markdown…")
+        XCTAssertEqual(hint.visibleText, "粗体")
         let bubble = try XCTUnwrap(hint.subviews.last)
         XCTAssertTrue(hint.bounds.contains(bubble.frame))
         XCTAssertFalse(web.convert(web.bounds, to: hint).intersects(bubble.frame))
@@ -883,7 +881,7 @@ final class ReadingTests: XCTestCase {
 
     func testNativeNoteToolsHaveNoWebKitAndKeepFiveHints() throws {
         _ = NSApplication.shared
-        let view = DocumentTools(windowPinned: .constant(false), entry: "test", dark: false,
+        let view = DocumentTools(windowPinned: .constant(false), dark: false,
                                  source: false, finding: false, status: .saved, perform: { _ in })
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: .init(x: 0,y: 0,width: 144,height: 28),styleMask: .borderless,backing: .buffered,defer: false)
@@ -898,89 +896,43 @@ final class ReadingTests: XCTestCase {
         XCTAssertEqual(hints(host).count, 5)
     }
 
-    func testDocumentToolsRenderStateAndRejectStaleEntry() async throws {
+    func testNativeNoteToolsRenderStatusAndAvailability() async throws {
         _ = NSApplication.shared
-        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
+        var pinned = false
+        let binding = Binding(get: { pinned }, set: { pinned = $0 })
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 144, height: 28),
                               styleMask: .borderless, backing: .buffered, defer: false)
-        var actions: [DiaryAction] = []
-        var windowToggles = 0
-        func view(_ entry: String, active: Bool, status: SaveStatus) -> DocumentToolsWeb {
-            DocumentToolsWeb(resource: URL(filePath: path),
-                             state: .init(entry: entry, dark: active, windowPinned: active, source: active,
-                                          finding: active, status: status),
-                             toggleWindowPin: { windowToggles += 1 }, perform: { actions.append($0) }, fallback: { XCTFail("WebKit fallback") })
+        func view(_ status: SaveStatus) -> DocumentTools {
+            DocumentTools(windowPinned: binding, dark: pinned, source: pinned, finding: pinned,
+                          status: status, perform: { _ in XCTFail("Rendering must not run commands") })
         }
-        let host = NSHostingView(rootView: view("one", active: false, status: .saved))
+        let host = NSHostingView(rootView: view(.saved))
         window.contentView = host
         defer { window.contentView = nil }
-        host.layoutSubtreeIfNeeded()
-        let web = try XCTUnwrap(webView(in: host))
-        func waitFor(_ title: String) async throws {
-            for _ in 0..<100 {
-                if try await web.evaluateJavaScript("document.querySelector('[role=status]')?.ariaLabel || ''") as? String == title {
-                    return
-                }
-                try await Task.sleep(for: .milliseconds(30))
-            }
-            XCTFail(title)
+        func hints(_ view: NSView) -> [HintTarget] {
+            if let target = view as? HintTarget { return [target] }
+            return view.subviews.flatMap { hints($0) }
         }
-        try await waitFor("所有更改已保存")
-        let layout = try await web.evaluateJavaScript("""
-            document.querySelectorAll('svg').length === 5 &&
-            document.querySelectorAll('[data-hint]').length === 5 && !document.querySelector('[title]') &&
-            document.querySelector('[role=group]').scrollWidth === 144 &&
-            document.querySelector('[data-action=export]').getBoundingClientRect().right === 144 &&
-            document.querySelector('[data-action=pin]').ariaPressed === 'false' &&
-            document.querySelector('[data-action=pin]').ariaLabel === '窗口置顶'
-            """)
-        XCTAssertEqual(layout as? Bool, true)
-        host.rootView = view("two", active: true, status: .dirty)
-        host.layoutSubtreeIfNeeded()
-        try await waitFor("尚未保存，离开正文时自动保存")
-        let active = try await web.evaluateJavaScript("""
-            document.documentElement.classList.contains('dark') &&
-            document.querySelector('[data-action=pin]').ariaPressed === 'true' &&
-            document.querySelector('[data-action=pin]').ariaLabel === '取消窗口置顶' &&
-            document.querySelector('[data-action=pin] svg').classList.contains('fill-current') &&
-            document.querySelector('[data-action=source]').ariaLabel.includes('返回排版')
-            """)
-        XCTAssertEqual(active as? Bool, true)
-        _ = try await web.evaluateJavaScript("""
-            const bridge = window.webkit.messageHandlers.documentTools;
-            bridge.postMessage({action:'pin', entry:'one'});
-            bridge.postMessage({action:'save', entry:'two'});
-            document.querySelectorAll('button').forEach(b => b.click());
-            """)
-        for _ in 0..<50 where actions.count < 3 { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(actions, [.find, .source, .export])
-        XCTAssertEqual(windowToggles, 1)
-        host.rootView = view("two", active: true, status: .external)
-        host.layoutSubtreeIfNeeded()
-        try await waitFor("磁盘上的稿件已更新")
-        host.rootView = view("two", active: true, status: .failed)
-        host.layoutSubtreeIfNeeded()
-        try await waitFor("保存失败，草稿已保留")
-
-        host.rootView = view("audio", active: false, status: .unavailable)
-        host.layoutSubtreeIfNeeded()
-        try await waitFor("稿件尚未生成")
-        let disabled = try await web.evaluateJavaScript("""
-            document.querySelectorAll('button').forEach(b => b.click());
-            window.webkit.messageHandlers.documentTools.postMessage({action:'export', entry:'audio'});
-            document.querySelectorAll('button:disabled').length === 3 &&
-            !document.querySelector('[data-action=pin]').disabled &&
-            document.querySelector('[data-action=export]').getBoundingClientRect().right === 144
-            """)
-        XCTAssertEqual(disabled as? Bool, true)
-        for _ in 0..<50 where windowToggles < 2 { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(windowToggles, 2)
-        XCTAssertEqual(actions, [.find, .source, .export])
-        host.rootView = view("audio", active: false, status: .saved)
-        host.layoutSubtreeIfNeeded()
-        try await waitFor("所有更改已保存")
-        let enabled = try await web.evaluateJavaScript("document.querySelectorAll('button:enabled').length")
-        XCTAssertEqual(enabled as? Int, 4)
+        for status in [SaveStatus.saved, .dirty, .external, .failed, .unavailable, .saved] {
+            binding.wrappedValue.toggle()
+            let expectedPin = pinned ? ["取消窗口置顶", "Stop keeping window on top"] : ["窗口置顶", "Keep window on top"]
+            let expectedStatus = [status.indicator.name, status.englishName]
+            let availableCount = status == .unavailable ? 2 : 5
+            host.rootView = view(status)
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<50 {
+                let labels = hints(host).map(\.text)
+                if labels.contains(where: expectedStatus.contains),
+                   labels.contains(where: expectedPin.contains),
+                   labels.filter({ !$0.isEmpty }).count == availableCount { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            let labels = hints(host).map(\.text)
+            XCTAssertTrue(labels.contains(where: expectedStatus.contains))
+            XCTAssertTrue(labels.contains(where: expectedPin.contains))
+            XCTAssertEqual(labels.filter { !$0.isEmpty }.count, availableCount)
+            XCTAssertNil(webView(in: host))
+        }
     }
 
     func testSettingsNavigationAndEngineSelection() async throws {

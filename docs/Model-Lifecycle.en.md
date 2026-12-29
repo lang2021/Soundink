@@ -44,7 +44,7 @@ Sharing a nonpersistent WebKit data store did not materially reduce process coun
 
 ## Native note-header controls · V0.18.5
 
-The production DocumentTools row now uses its existing SwiftUI controls directly. It retains the 144 × 28 placement, save indicator, window pin, find, Markdown source and export actions. Icons are system symbols. Find and source keep selected backgrounds, save hints support both interface languages and the existing fast tooltip overlay is retained. The historical standalone web component remains available to its existing component callers and tests.
+The production DocumentTools row now uses its existing SwiftUI controls directly. It retains the 144 × 28 placement, save indicator, window pin, find, Markdown source and export actions. Icons are system symbols. Find and source keep selected backgrounds, save hints support both interface languages and the existing fast tooltip overlay is retained. The standalone web component was retained in that version and retired in V0.18.8 after its remaining tests moved to production components.
 
 An isolated matching-source test with installed page resources repeated the V0.18.4 five-round long-note/diagram sequence and recording with a seven-second pause. The new WebKit/GPU PID count decreased from five to four. Main-host plus new WebKit/GPU RSS was about 343.6 MB for plain reading and 361.8 MB after switching, versus 396.7 and 411.5 MB in the prior V0.18.4 sample. After recording, the new sample was about 436.6 MB at 30 seconds, compared with 427.8 MB previously. One sample per configuration and RSS shared-page accounting prevent claims of a post-recording improvement. The demonstrated reduction concerns ordinary reading and one fewer web process. Recorded audio and transcript checks passed.
 
@@ -79,3 +79,9 @@ The final treatment's second-recording idle main footprint was 43.05 MiB, within
 | Final treatment, second recording after idle release | 0.397 s | 2.815 s |
 
 These are individual observations with the same WAV. The two treatment recordings passed manuscript and frame checks. The earlier treatment first caption was 2.992 s. The local acceptance entry is swift test --filter CombinedMemoryProbe with the synthetic fixtures and pre-launch MallocLargeCache setting. The probe source, parser, control.log, treatment.log, treatment.err and JSON metrics are saved under .build/residual. Remove the temporary probe from Tests after running it. The permanent gate retains the model-release, transcript, pause/resume and package checks.
+
+## Retired frontend paths · V0.18.8
+
+DocumentTools uses the native SwiftUI row. The retired DocumentToolsWeb bridge, its React page, handler branch and exclusive icon exports were removed. ButtonHintsAcrossNativeAndWebControls now exercises the production TypographyWeb toolbar. ReadingTests.testNativeNoteToolsRenderStatusAndAvailability covers save-status hints, window-pin labels and disabled actions. The existing no-WebKit/five-hint test covers the native row. DiaryView continues to validate the selected document before executing its document actions.
+
+Historical probes and measurements above belong to their recorded revisions. Use the corresponding tag when replaying archived probe sources. Tests/quality_plan_test.py checks the retired root web entry points and the current frontend package ownership. Sidebar builds run TypeScript unused-local and unused-parameter checks.

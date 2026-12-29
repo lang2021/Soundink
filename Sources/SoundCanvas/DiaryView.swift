@@ -374,7 +374,7 @@ struct DiaryView: View {
             .disabled(!idle)
             .allowsHitTesting(idle)
             if let entry = recorder.selected, !idle || (entry.status != "audio" && editor.document != nil) {
-                DocumentTools(windowPinned: $windowPinned, entry: entry.id, dark: ink.dark,
+                DocumentTools(windowPinned: $windowPinned, dark: ink.dark,
                               source: editor.sourceMode, finding: find.showing,
                               status: idle ? SaveStatus(editor, external: recorder.changedExternally) : .unavailable) { action in
                     guard recorder.selected?.id == entry.id, editor.document?.id == entry.id else { return }

@@ -31,7 +31,7 @@
 
 ## 本机条件
 
-沿用[开发依赖](../VoiceDiary.md)和本机模型，使用 macOS 自带的 ditto、codesign、iconutil、plutil。构建和依赖准备可能需要联网。应用采用本地临时签名，依赖本机 Homebrew 的 whisper.cpp 和 ggml。归档中不包含模型、笔记、录音或 Apple 开发者凭据。没有远程上传、云端签名或跨机器分发步骤。
+沿用[开发依赖](../README.zh-CN.md#构建与运行)和本机模型，使用 macOS 自带的 ditto、codesign、iconutil、plutil。构建和依赖准备可能需要联网。应用采用本地临时签名，依赖本机 Homebrew 的 whisper.cpp 和 ggml。归档中不包含模型、笔记、录音或 Apple 开发者凭据。没有远程上传、云端签名或跨机器分发步骤。
 
 ## 分配器启动配置
 

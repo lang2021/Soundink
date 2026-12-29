@@ -17,6 +17,7 @@ GATE = {"script/quality_gate.sh", "script/quality_plan.py", "Tests/quality_plan_
         ".github/workflows/quality.yml", ".githooks/pre-merge-commit"}
 CD = {"Soundink.command", "SoundCanvas.command", "script/cd.py", "script/build_and_run.sh", "script/package_app.sh", "Tests/cd_test.py", "Makefile", ".githooks/post-merge"}
 FULL = {"refiner", "cd", "full", "gate", "bundle", "ui", "journal", "audio", "cli", "transcript"}
+RETIRED_WEB_PATHS = {"src", "public", "package.json", "package-lock.json", "index.html", "vite.config.js"}
 
 
 def groups_for(name):
@@ -31,9 +32,8 @@ def groups_for(name):
         return {"cd", "gate", "bundle", "ui"}
     if name in GATE:
         return {"gate"}
-    if name.startswith(("src/", "public/")) or name in {
-            "package.json", "package-lock.json", "index.html", "vite.config.js"}:
-        return {"website"}
+    if name.split("/", 1)[0] in RETIRED_WEB_PATHS:
+        return {"gate", "ui"}
     if name in {"Assets/AppIcon.icns", "Assets/AppIcon.svg"}:
         return {"bundle", "ui"}
     if name.startswith("Sidebar/") or name == "script/build_sidebar.sh":
@@ -76,7 +76,7 @@ def plan(paths, full=False):
         groups.add("swift")
     if groups & {"audio", "cli"}:
         groups.add("model")
-    if groups & {"ui", "website"}:
+    if "ui" in groups:
         groups.add("node")
     return " ".join(sorted(groups)) or "none"
 
