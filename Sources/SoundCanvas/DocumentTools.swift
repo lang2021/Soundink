@@ -11,6 +11,16 @@ enum SaveStatus: String, Encodable {
         else { self = .saved }
     }
 
+    var englishName: String {
+        switch self {
+        case .saved: "All changes saved"
+        case .unavailable: "Note not created yet"
+        case .dirty: "Unsaved changes, saved when leaving the text"
+        case .external: "The note on disk has changed"
+        case .failed: "Save failed, draft retained"
+        }
+    }
+
     var indicator: (name: String, icon: String) {
         switch self {
         case .saved: ("所有更改已保存", "checkmark.circle")
@@ -42,30 +52,28 @@ struct DocumentTools: View {
     let finding: Bool
     let status: SaveStatus
     let perform: (DiaryAction) -> Void
-    @State private var failed = false
+
+    private var statusLabel: String { ui(status.indicator.name,status.englishName) }
 
     var body: some View {
-        if failed {
-            HStack(spacing: 1) {
-                Image(systemName: status.indicator.icon).buttonHint(status.indicator.name)
-                    .accessibilityLabel(status.indicator.name).frame(width: 28)
-                    .opacity(status == .unavailable ? 0.36 : 1)
-                WindowPinButton(windowPinned: $windowPinned)
-                Group {
-                    ToolButton(ui("篇内查找 ⌘F", "Find in note ⌘F"), "magnifyingglass") { perform(.find) }
-                    ToolButton(source ? ui("返回排版视图 ⇧⌘M", "Show formatted text ⇧⌘M") : ui("查看 Markdown 源码 ⇧⌘M", "View Markdown source ⇧⌘M"),
-                               source ? "text.alignleft" : "chevron.left.forwardslash.chevron.right") { perform(.source) }
-                    ToolButton(ui("导出 Markdown…", "Export Markdown…"), "square.and.arrow.up") { perform(.export) }
-                }
-                .disabled(status == .unavailable)
+        HStack(spacing: 1) {
+            Image(systemName: status.indicator.icon).buttonHint(statusLabel)
+                .accessibilityLabel(statusLabel).frame(width: 28)
                 .opacity(status == .unavailable ? 0.36 : 1)
+            WindowPinButton(windowPinned: $windowPinned)
+            Group {
+                ToolButton(ui("篇内查找 ⌘F", "Find in note ⌘F"), "magnifyingglass") { perform(.find) }
+                    .background(finding ? Color.primary.opacity(0.065) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                ToolButton(source ? ui("返回排版视图 ⇧⌘M", "Show formatted text ⇧⌘M") : ui("查看 Markdown 源码 ⇧⌘M", "View Markdown source ⇧⌘M"),
+                           source ? "text.alignleft" : "chevron.left.forwardslash.chevron.right") { perform(.source) }
+                    .background(source ? Color.primary.opacity(0.065) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                ToolButton(ui("导出 Markdown…", "Export Markdown…"), "square.and.arrow.up") { perform(.export) }
             }
-        } else {
-            DocumentToolsWeb(state: .init(entry: entry, dark: dark, windowPinned: windowPinned, source: source,
-                                          finding: finding, status: status, language: ui),
-                             toggleWindowPin: { windowPinned.toggle() }, perform: perform, fallback: { failed = true })
-                .frame(width: 144, height: 28)
+            .disabled(status == .unavailable)
+            .opacity(status == .unavailable ? 0.36 : 1)
         }
+        .foregroundStyle(Ink(dark: dark).secondary)
+        .environment(\.colorScheme, dark ? .dark : .light)
     }
 }
 

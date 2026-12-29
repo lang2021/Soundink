@@ -881,6 +881,23 @@ final class ReadingTests: XCTestCase {
         }
     }
 
+    func testNativeNoteToolsHaveNoWebKitAndKeepFiveHints() throws {
+        _ = NSApplication.shared
+        let view = DocumentTools(windowPinned: .constant(false), entry: "test", dark: false,
+                                 source: false, finding: false, status: .saved, perform: { _ in })
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: .init(x: 0,y: 0,width: 144,height: 28),styleMask: .borderless,backing: .buffered,defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        XCTAssertNil(webView(in: host))
+        func hints(_ view: NSView) -> [HintTarget] {
+            if let target = view as? HintTarget { return [target] }
+            return view.subviews.flatMap { hints($0) }
+        }
+        XCTAssertEqual(hints(host).count, 5)
+    }
+
     func testDocumentToolsRenderStateAndRejectStaleEntry() async throws {
         _ = NSApplication.shared
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
