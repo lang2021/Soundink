@@ -1,3 +1,7 @@
+# V0.18.5 · 2026-12-29
+
+- Use native note-header controls to remove one ordinary-use WebKit page. Build 62.
+
 # V0.18.4 · 2026-12-29
 
 - Adapt idle model retention to memory use and reclaim heavy manuscript hosts on note switches. Build 61.
