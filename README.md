@@ -1,224 +1,147 @@
-# SoundCanvas
+# Soundink
 
-[macOS 语音日记](VoiceDiary.md) · [本机打包、部署与回退](docs/Local-CD.md) · [桌面版构建和启动](script/build_and_run.sh)
+[English](README.md) · [中文审阅稿](README.zh-CN.md)
 
-以下为原网页版说明。
+Soundink is a local-first macOS app for recording thoughts, watching live transcripts and working with Markdown notes. It combines a SwiftUI desktop shell, a structured Markdown editor, local speech recognition and an optional local proofreading model.
 
-# SoundCanvas 项目文档
+The desktop application is currently **V0.18.6, build 63**. The build targets Apple silicon Macs running macOS 26 or later.
 
-> 实时音频可视化 Web 应用 | 更新日期：2026-03-19
+## Features
 
----
+| Area | Available behavior |
+| --- | --- |
+| Recording and live captions | Record while captions appear, pause and resume a take, then save the transcript. Whisper handles Chinese and English. Optional Apple Chinese and English engines use installed system speech resources. |
+| Audio cards | Show a waveform, recording controls, playback progress and duration above the note. Each recording is saved as a WAV attachment referenced by Markdown. A note can contain multiple recordings. |
+| Markdown editing | Click the body to edit, save automatically when leaving the editor or switching notes, and browse or restore saved revisions. Use the formatting toolbar, source view, tables, task lists, links, inline code, code blocks, images, highlighting and text colors. |
+| Diagrams | Preview fenced Mermaid diagrams using the bundled offline engine. Switch between diagram source and preview, with inline syntax feedback. |
+| Note library | Browse a collapsible folder tree, drag notes into folders, rename, pin, copy paths and move items to Trash. Sort notes by creation time, modification time or filename in either direction, with pinned items first. Recent files are ordered by their last opening time. |
+| Find and presentation | Search the library, find or replace within a note, adjust typography and content width, switch interface language, and keep the app window on top. |
+| Local proofreading | Use Qwen3-ASR-Refiner-0.6B with a personal glossary. Review suggested corrections before applying them, keep correction records and restore earlier note revisions. |
+| Agent access | Read the note list as JSON and retrieve Markdown through the existing `soundcanvas` CLI. |
 
-## 一、项目概述
+Whisper loads when a recording needs it. Pausing retains the recognition session for resuming. After completion, adaptive idle release returns the model memory. Heavy manuscript hosts are reclaimed when leaving long notes or diagrams. Memory measurements and their test conditions are documented in the model lifecycle record. [Model lifecycle](docs/Model-Lifecycle.en.md)
 
-**SoundCanvas** 是一款实时音频可视化 Web 应用。用户通过麦克风输入声音，应用将其实时转化为多种美观的视觉效果。
+## Build and run
 
-### 核心功能
+### Requirements
 
-| 功能 | 描述 |
-|------|------|
-| 麦克风实时采集 | 通过 Web Audio API 采集麦克风输入，不输出到扬声器（防止回声） |
-| 多种可视化模式 | 频谱柱状图、波形图、圆形放射、3D 球体变形 |
-| 模式切换 | 带平滑过渡动画 |
-| 参数调节面板 | 灵敏度、颜色主题、模式选择 |
-| 全屏展示 | 支持全屏沉浸式体验 |
+- Apple silicon, macOS 26 or later and an Xcode toolchain with the macOS 26 SDK.
+- Homebrew in `/opt/homebrew`. The current Swift package links against its Whisper and ggml libraries. The recognition bridge has been tested with whisper.cpp 1.8.7.
+- Node.js 24 with npm, Python 3.9 or later, and Git.
+- A local Whisper model. The default is `ggml-large-v3-turbo.bin`, approximately 1.6 GB.
 
----
+Install the command-line dependencies and clone the repository.
 
-## 二、技术栈
-
-### 核心技术
-
-| 技术类别 | 技术名称 | 版本 | 说明 |
-|---------|---------|------|------|
-| 前端框架 | 原生 JavaScript | ES6+ | 无需 React/Vue，直接使用原生 JS |
-| 3D 渲染 | Three.js | 0.170.0 | 通过 CDN 加载，用于 3D 球体可视化 |
-| 音频处理 | Web Audio API | 原生 | AnalyserNode 进行频谱分析 |
-| 样式系统 | CSS3 | - | 使用 CSS 变量、玻璃态效果 |
-| 模块化 | ES Modules | - | 原生模块系统，动态导入 |
-
-### 外部依赖（通过 CDN）
-
-- **Three.js**: `https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js`
-- **Three.js 插件**: EffectComposer, RenderPass, UnrealBloomPass (后处理)
-
----
-
-## 三、目录结构
-
-```
-SoundCanvas/
-├── index.html          # 主入口文件（含内联 CSS 和 JS）
-├── PLAN.md             # 项目计划文档
-├── LICENSE             # 开源许可证
-├── css/
-│   └── styles.css      # 完整样式表 (374行)
-└── js/
-    ├── app.js          # 主应用程序类 (209行)
-    ├── audio.js        # 音频引擎类 (134行)
-    ├── store.js        # 状态管理（轻量 pub/sub, 60行）
-    ├── ui.js           # UI 控制器 (111行)
-    └── visualizers/
-        ├── bars.js     # 频谱柱状图 (125行)
-        ├── waveform.js  # 波形图 (119行)
-        ├── radial.js   # 圆形放射 (132行)
-        └── sphere.js   # 3D 球体 (403行)
+```sh
+brew install whisper-cpp node@24 python
+export PATH="$(brew --prefix node@24)/bin:$PATH"
+git clone https://github.com/lang2021/Soundink.git
+cd Soundink
 ```
 
----
+Download the Whisper model and place it at the default location below. The speech model is managed separately from the source checkout. [Whisper model download](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin)
 
-## 四、主要模块
-
-### 1. 音频引擎 (AudioEngine)
-
-**文件**: `js/audio.js`
-
-核心功能：
-- 麦克风实时采集 (`getUserMedia`)
-- Web Audio API 配置:
-  - `fftSize = 2048` (频率数据点数)
-  - `smoothingTimeConstant = 0.82`
-  - 禁用回声消除、降噪、自动增益
-- 获取频率数据 `getFrequencyData()`
-- 获取时域数据 `getTimeDomainData()`
-- 灵敏度调节 `setSensitivity(value)`
-- 频段分析: `getBass()`, `getMid()`, `getTreble()`
-
-### 2. 状态管理 (Store)
-
-**文件**: `js/store.js`
-
-```javascript
-{
-  mode: 'bars',        // 当前可视化模式
-  theme: 'cyan',      // 颜色主题
-  sensitivity: 50,    // 灵敏度 (0-100)
-  isActive: false,    // 麦克风状态
-  themes: { ... }     // 3 套预设主题
-}
+```text
+~/.cache/whisper-cpp/ggml-large-v3-turbo.bin
 ```
 
-### 3. UI 控制器
+Start a desktop development preview.
 
-**文件**: `js/ui.js`
-
-功能：
-- 麦克风权限遮罩层
-- 玻璃态控制栏
-- 模式切换按钮
-- 灵敏度滑块
-- 主题选择器
-- 全屏按钮
-- 控制栏自动隐藏/显示
-
----
-
-## 五、可视化模式
-
-### 模式 1：频谱柱状图 (Frequency Bars)
-
-- 80 根柱子，左右镜像
-- 峰值下落物理效果
-- 渐变色填充 + 发光效果
-
-### 模式 2：波形图 (Waveform)
-
-- 时域数据渲染
-- 多层发光描边 (4层 Pass)
-- 网格线 + 中心脉冲
-
-### 模式 3：圆形放射 (Radial)
-
-- 200 条放射线
-- 随音频旋转
-- 中心发光圆环
-
-### 模式 4：3D 球体 (Icosahedron) — 旗舰功能
-
-- Three.js IcosahedronGeometry (细分级别 6)
-- GLSL 顶点着色器 + Perlin 噪声
-- 音频驱动顶点位移
-- 内发光球体
-- 900 个粒子系统
-- Bloom 后处理效果
-
----
-
-## 六、颜色主题
-
-| 主题名称 | 主色调 | 副色调 | 强调色 | 背景色 |
-|---------|--------|--------|--------|--------|
-| **Aurora (青色)** | #00d2ff | #0077aa | #00ff88 | #0a0a0f |
-| **Neon (紫色)** | #aa44ff | #ff006e | #ff88cc | #0a000f |
-| **Ember (金色)** | #ffaa00 | #ff4400 | #ffdd44 | #0a0800 |
-
----
-
-## 七、入口文件
-
-**主入口**: `index.html`
-
-这是一个**单文件应用** (Single HTML File Application)：
-- 所有 CSS 内联在 `<style>` 标签中
-- 所有 JavaScript 内联在 `<script type="module">` 标签中
-- 无需构建工具，直接在浏览器中打开即可运行
-
-### 入口流程
-
-1. 页面加载 → 显示麦克风权限遮罩层
-2. 用户点击"开始可视化" → 请求麦克风权限
-3. 权限获准 → 初始化 AudioEngine
-4. 进入默认模式 (频谱柱状图) → 开始渲染循环
-5. 用户可通过控制栏切换模式、调整灵敏度、切换主题
-
-### HTML 中的 importmap
-
-```html
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-  }
-}
-</script>
+```sh
+./script/build_and_run.sh
 ```
 
----
+The script prepares and verifies the Silero VAD model, builds the web resources and Swift application, signs a preview bundle and opens it. The terminal stays attached until the preview closes. The first build can download dependencies and the VAD model. macOS requests microphone access when recording starts.
 
-## 八、技术亮点
+### Package and install locally
 
-1. **无依赖构建**: 纯原生 JS，无 npm/webpack，可直接在浏览器打开
-2. **CDN 动态加载**: Three.js 仅在用户切换到 3D 模式时才加载
-3. **高性能渲染**: Canvas 2D 使用 `globalAlpha` 叠加实现残影效果，避免每帧重绘
-4. **GLSL 着色器**: 3D 球体使用自定义顶点/片段着色器
-5. **响应式设计**: 窗口大小改变时自动调整画布尺寸
-6. **音频安全**: 麦克风音频不输出到扬声器，防止回声
+Use these commands from the primary checkout on main.
 
----
+```sh
+make package
+make deploy
+make status
+```
 
-## 九、注意事项
+Local deployment installs `~/Applications/Soundink.app`, maintains one current archive at `dist/releases/current/Soundink.zip` and keeps a rollback point. `make rollback` restores the previous application. Packages use ad hoc signing and depend on the installed Homebrew libraries on the destination Mac. [Local deployment guide](docs/Local-CD.en.md)
 
-1. **CORS 限制**: 由于使用 ES Modules，直接用 `file://` 协议打开可能受限，需要本地服务器 (如 `npx serve` 或 VS Code Live Server)
-2. **麦克风权限**: 必须通过 HTTPS 或 localhost 访问才能获取麦克风权限
-3. **网络要求**: 3D 模式需要网络连接以加载 Three.js CDN
+## First recording
 
----
+1. Open Settings and choose a notes folder. Choose the desired transcription engine in the integration settings.
+2. Start recording and choose either a new note or an append to the current note.
+3. Wait for the listening state, then speak. Watch the waveform and live captions while recording.
+4. Pause when needed and resume the same take. While paused, the sidebar can switch to other notes and return to the recording.
+5. Finish the recording. Open the saved note, play its audio, edit the body or review its history. Quitting during a take asks whether to finish recording and quit or cancel.
 
-## 十、与原计划对比
+## Optional local proofreading
 
-| 计划 (PLAN.md) | 实际实现 |
-|----------------|----------|
-| Tauri v2 桌面应用 | 纯 Web 应用（无需 Tauri） |
-| React 18 + TypeScript | 原生 JavaScript |
-| Tailwind CSS | 原生 CSS |
-| GSAP 动画 | 无额外动画库 |
-| Zustand 状态管理 | 自定义轻量 pub/sub |
-| audioMotion-analyzer | 自定义音频分析 |
+The desktop Local Review action uses Qwen3-ASR-Refiner-0.6B through MLX. Setup requires `uv` and the `hf` command. Run the installer to fetch the pinned model revision and prepare its Python 3.12 runtime.
 
-> 注：项目当前实现为纯前端 Web 版本，未采用原计划的 Tauri 桌面应用架构。
+```sh
+./script/install_refiner.sh
+```
 
----
+The installer also accepts an existing model snapshot directory as its first argument. The model and runtime are stored under `~/Library/Application Support/Soundink/Refiner`.
 
-*文档版本：1.0 | SoundCanvas | 2026-03-19*
+Manage preferred terms, aliases and context rules in Settings → Personal glossary. Select text and use the custom context menu to add a term. Local review presents passage-level suggestions, checks protected terms and other invariants, and saves accepted changes as a note revision. Meaning and recognition accuracy still require human review. [Local proofreading and glossary](docs/Local-Proofreading.en.md)
+
+## Files and data
+
+The selected notes folder contains Markdown files and recording directories. The default notes folder is `~/Library/Application Support/SoundCanvas/Diaries`. A recording directory contains `audio.wav`, its `started` timestamp and `original.md`, with further files created for revisions or CLI corrections.
+
+An audio card is backed by an ordinary Markdown attachment reference.
+
+```markdown
+![录音](./audio.wav)
+```
+
+Audio, transcripts, note revisions and glossary data are stored locally. Whisper recognition, downloaded Apple speech resources and desktop Local Review perform their processing on the Mac. The optional `soundcanvas correct` command sends note text through the configured Codex CLI provider. Dependency and model installation can require network access.
+
+## CLI for agents and scripts
+
+First installation creates `~/.local/bin/soundcanvas` when that entry is available. The command name is `soundcanvas`. Replace `<id>` below with an ID returned by `list`.
+
+```sh
+soundcanvas list
+soundcanvas read <id>
+soundcanvas read <id> --raw
+soundcanvas transcribe <id>
+soundcanvas correct <id>
+```
+
+`list` prints a JSON array. `read` prints the current Markdown, while `--raw` reads the original transcript. `transcribe` processes an eligible audio entry. `correct` invokes the configured Codex CLI and writes a corrected manuscript. Writing commands print the resulting path on success and return a nonzero exit status on failure.
+
+Development and CLI environments support `SOUNDCANVAS_DIR` for the notes directory, `SOUNDCANVAS_MODEL` for Whisper, `SOUNDCANVAS_VAD` for VAD and `SOUNDCANVAS_CODEX` for the Codex executable.
+
+## Architecture and development
+
+| Location | Responsibility |
+| --- | --- |
+| [Sources/SoundCanvas](Sources/SoundCanvas) | SwiftUI and AppKit window behavior, audio capture, recognition sessions, note storage, revisions, CLI and WebKit bridges. |
+| [Sources/WhisperBridge](Sources/WhisperBridge) | C bridge to the installed whisper.cpp and ggml libraries. |
+| [Sidebar](Sidebar) | React, TypeScript and TipTap resources for the note library, editor and settings, bundled for offline use. |
+| [Refiner](Refiner) | Local MLX proofreading helper and pinned Python dependencies. |
+| [Tests](Tests) | Swift, WebKit, synthetic-audio, CLI, proofreading and deployment regressions. |
+| [script](script) | Scoped quality checks, frontend builds, model preparation and local packaging/deployment. |
+
+When developing a change, preview and run its affected checks through the shared local entry point.
+
+```sh
+./script/quality_gate.sh --plan
+./script/quality_gate.sh
+```
+
+Check selection follows the changed files. Audio checks use synthetic speech and an isolated notes directory. Documentation-only changes use the documentation gate. The development protocol defines the required checks and local merge workflow. [Development protocol](AGENTS.en.md)
+
+The repository also contains the original SoundCanvas web visualizer in `src/` and `index.html`. The root `npm run dev` and `npm run build` commands operate on that web client. Desktop web resources are built through `script/build_sidebar.sh`.
+
+## Documentation and license
+
+- [Chinese README](README.zh-CN.md)
+- [Local deployment and rollback](docs/Local-CD.en.md)
+- [Local proofreading and personal glossary](docs/Local-Proofreading.en.md)
+- [Mermaid diagrams](docs/Mermaid.en.md)
+- [Model lifecycle and memory measurements](docs/Model-Lifecycle.en.md)
+- [Changelog](CHANGELOG.en.md)
+
+Soundink is licensed under MIT. Reused Scratch UI components and icon sources carry their own attribution and license notices. [Project license](LICENSE) · [Scratch component license](Sidebar/LICENSE) · [Icon notices](Sidebar/src/components/icons/LICENSE)
