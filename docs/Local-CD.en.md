@@ -13,7 +13,7 @@ Use [Soundink.command](../Soundink.command) on this Mac or run Make from the pri
 
 ## Automatic deployment
 
-With deployment enabled, a normal local merge into main with desktop changes triggers packaging. Documentation and legacy website changes skip deployment. A running app defers installation until manual deployment. A cancelled quit, ongoing recording or a 15-second quit timeout stops installation. Never force quit. For manual commits or a missed hook, use make deploy. A failed deployment leaves the Git commit intact. Fix the error, retry and check make status.
+With deployment enabled, a normal local merge into main with desktop changes triggers packaging. Documentation-only changes skip deployment. Retired root web paths are checked by the desktop gate, which rejects reintroduced source files. A running app defers installation until manual deployment. A cancelled quit, ongoing recording or a 15-second quit timeout stops installation. Never force quit. For manual commits or a missed hook, use make deploy. A failed deployment leaves the Git commit intact. Fix the error, retry and check make status.
 
 ## Releases
 

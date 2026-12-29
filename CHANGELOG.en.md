@@ -1,6 +1,7 @@
 # V0.18.8 · 2026-12-29
 
 - Remove the retired web visualizer, root npm toolchain, obsolete document-toolbar bridge and superseded planning/UI snapshots. Preserve historical evidence through versioned links, migrate toolbar regressions to production components and enforce frontend ownership/unused-code checks. Build 64.
+- Acceptance passed the frontend build, 14 quality-plan checks and 77 Swift UI, WebKit, journal and revision regressions. Empty retired directories are accepted, while a revived source entry is rejected.
 
 # V0.18.7 · 2026-12-29
 
