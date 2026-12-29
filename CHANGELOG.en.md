@@ -1,3 +1,7 @@
+# V0.18.7 · 2026-12-29
+
+- Refresh the repository homepage for the Soundink macOS application with matching English and Chinese documentation, setup, local review, storage, CLI and development entry points. Documentation revision for desktop V0.18.6, build 63.
+
 # V0.18.6 · 2026-12-29
 
 - Return freed large model allocations through a pre-launch allocator configuration and bound autoreleased Whisper objects. Add repeated-release and package regressions. Build 63.
