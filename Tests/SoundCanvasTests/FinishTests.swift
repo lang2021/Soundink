@@ -126,21 +126,40 @@ private final class TestSession: CaptionSession {
 
 extension FinishTests {
     @MainActor
-    func testWarmupWaitsForFirstScreenAndRunsOnce() async throws {
+    func testModelLoadsOnDemandAndReleasesAfterIdle() async throws {
         guard ProcessInfo.processInfo.environment["SOUNDCANVAS_DIR"] != nil else {
-            throw XCTSkip("需要独立的测试笔记目录")
+            throw XCTSkip("Requires isolated note storage")
         }
-        let recorder = Recorder()
-        XCTAssertFalse(recorder.isModelLoading)
-        recorder.firstScreenReady()
-        XCTAssertTrue(recorder.isModelLoading)
-        await recorder.unloadModel()
-        recorder.firstScreenReady()
-        XCTAssertFalse(recorder.isModelLoading)
+        let recorder = Recorder(modelIdleDelay: .milliseconds(100))
+        XCTAssertFalse(recorder.hasRecordingModel)
+        weak var model: WhisperModel?
+        do {
+            let first = try await recorder.recordingModel()
+            model = first
+            async let requestA = recorder.recordingModel()
+            async let requestB = recorder.recordingModel()
+            let (second, third) = try await (requestA, requestB)
+            XCTAssertTrue(second === third)
+            XCTAssertTrue(first === second)
+        }
+        recorder.state = .paused
+        recorder.scheduleModelRelease()
+        try await Task.sleep(for: .milliseconds(160))
+        XCTAssertNotNil(model)
+        recorder.state = .idle
+        recorder.scheduleModelRelease()
+        try await Task.sleep(for: .milliseconds(160))
+        XCTAssertNil(model)
+        XCTAssertFalse(recorder.hasRecordingModel)
 
-        let disabled = Recorder(preloadModel: false)
-        disabled.firstScreenReady()
-        XCTAssertFalse(disabled.isModelLoading)
+        _ = try await recorder.recordingModel()
+        recorder.scheduleModelRelease()
+        recorder.state = .requesting
+        _ = try await recorder.recordingModel()
+        try await Task.sleep(for: .milliseconds(160))
+        XCTAssertTrue(recorder.hasRecordingModel)
+        await recorder.unloadModel()
+        XCTAssertFalse(recorder.hasRecordingModel)
     }
 
     @MainActor
@@ -153,7 +172,7 @@ extension FinishTests {
         try Data().write(to: other.audio)
         try Data("旧日记".utf8).write(to: other.original)
         var terminated = false
-        let recorder = Recorder(preloadModel: false) { terminated = true }
+        let recorder = Recorder(modelIdleDelay: .zero) { terminated = true }
         let recording = try Entry.create(at: Date())
         defer { try? FileManager.default.removeItem(at: recording.audio.deletingLastPathComponent()) }
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1))
@@ -235,7 +254,7 @@ extension FinishTests {
         guard ProcessInfo.processInfo.environment["SOUNDCANVAS_DIR"] != nil else {
             throw XCTSkip("需要独立的测试日记目录")
         }
-        let recorder = Recorder(preloadModel: false) { XCTFail("不应退出") }
+        let recorder = Recorder(modelIdleDelay: .zero) { XCTFail("不应退出") }
         let entry = try Entry.create(at: Date())
         defer { try? FileManager.default.removeItem(at: entry.audio.deletingLastPathComponent()) }
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1))
@@ -298,7 +317,7 @@ extension FinishTests {
         try Entry.files.createDirectory(at: nested, withIntermediateDirectories: true)
         defer { try? Entry.files.removeItem(at: folder) }
         try Data("正文".utf8).write(to: nested.appending(path: "稿件.md"))
-        let recorder = Recorder(preloadModel: false)
+        let recorder = Recorder(modelIdleDelay: .zero)
         recorder.select(box + "/子目录/稿件.md")
         let doc = try XCTUnwrap(recorder.editor.document)
         XCTAssertTrue(recorder.canTrashFolder(box))
@@ -311,7 +330,7 @@ extension FinishTests {
     @MainActor
     func testMultipleTakesKeepOneNoteAndEditableHistory() async throws {
         guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
-        let recorder = Recorder(preloadModel: false)
+        let recorder = Recorder(modelIdleDelay: .zero)
         recorder.chooseRecordingDestination()
         XCTAssertEqual(recorder.prompt, .destination)
         XCTAssertNil(recorder.recordingEntry)
@@ -357,7 +376,7 @@ extension FinishTests {
     @MainActor
     func testSilentRecordingFallsBackToEditableNoteAndFailedAppendKeepsText() async throws {
         guard NoteFolder.override != nil else { throw XCTSkip("需要隔离目录") }
-        let recorder = Recorder(preloadModel: false)
+        let recorder = Recorder(modelIdleDelay: .zero)
         let first = try Entry.create(at: Date())
         defer { try? Entry.files.removeItem(at: first.audio.deletingLastPathComponent()) }
         try await finishSample(first, recorder: recorder, silence: true)

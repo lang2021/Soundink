@@ -329,10 +329,6 @@ export function installEditor(post: (event: object) => void) {
       }
       generation = c.generation;
       load(c.text);
-      // Allow a rendering opportunity before starting the native model load.
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (c.generation === generation) send("painted");
-      }));
       if (c.key) [...root.querySelectorAll(".prose > *")].find(n => n.textContent?.includes(c.key))?.scrollIntoView();
       return;
     }

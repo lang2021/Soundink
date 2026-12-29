@@ -646,7 +646,7 @@ final class JournalToolsTests: XCTestCase {
         let external = root.appending(path: name)
         try Data("内部".utf8).write(to: local)
         try Data("外部".utf8).write(to: external)
-        let app = Recorder(preloadModel: false)
+        let app = Recorder(modelIdleDelay: .zero)
         let id = folder.lastPathComponent + "/" + name
         let path = external.resolvingSymlinksInPath().path
         defer { app.library.forget(id); app.library.forget(path) }
@@ -675,7 +675,7 @@ final class JournalToolsTests: XCTestCase {
         app.editor.draft = "外部已保存"
         XCTAssertTrue(app.saveEdits())
         XCTAssertEqual(try String(contentsOf: external, encoding: .utf8), "外部已保存")
-        let reopened = Recorder(preloadModel: false)
+        let reopened = Recorder(modelIdleDelay: .zero)
         XCTAssertTrue(reopened.library.recentOnly)
         XCTAssertEqual(reopened.selected?.id, path)
         XCTAssertEqual(reopened.editor.displayedText, "外部已保存")
@@ -708,7 +708,7 @@ final class JournalToolsTests: XCTestCase {
         try Data("第一篇".utf8).write(to: first)
         try Data("第二篇".utf8).write(to: second)
         try Data([0xff]).write(to: bad)
-        let app = Recorder(preloadModel: false)
+        let app = Recorder(modelIdleDelay: .zero)
         defer { for url in [first, second] { app.library.forget(url.resolvingSymlinksInPath().path) } }
         app.state = .recording
         app.pendingURLs = [first]
@@ -960,7 +960,7 @@ final class JournalToolsTests: XCTestCase {
         XCTAssertEqual(try JournalOutput.duplicate(external, in: directory), "外部-2.md")
         XCTAssertEqual(try Data(contentsOf: file), Data("# 原文\n\n文字".utf8))
         try Data("冲突".utf8).write(to: target.appending(path: "外部.md"))
-        let recorder = Recorder(preloadModel: false)
+        let recorder = Recorder(modelIdleDelay: .zero)
         recorder.library.recentOnly = false
         recorder.library.foldersEnabled = true
         recorder.batchMove([box + "/外部.md",box + "/外部-2.md"], to: box + "/子目录/目标")
@@ -1070,7 +1070,7 @@ final class JournalToolsTests: XCTestCase {
         let sound = folder.appending(path: "两 段.wav")
         try Data("voice".utf8).write(to: sound)
         try Data("![录音](两%20段.wav)\n\n旧稿".utf8).write(to: file)
-        let recorder = Recorder(preloadModel: false)
+        let recorder = Recorder(modelIdleDelay: .zero)
         let id = box + "/日常.md"
         let newID = box + "/甲/乙/日常.md"
         recorder.select(id)
@@ -1122,7 +1122,7 @@ final class JournalToolsTests: XCTestCase {
         try Data("voice".utf8).write(to: note.audio)
         try Data((AudioReference.recording + "\n\n文字").utf8).write(to: note.original)
         try Entry.files.createSymbolicLink(at: folder.appending(path: "link"), withDestinationURL: folder)
-        let recorder = Recorder(preloadModel: false)
+        let recorder = Recorder(modelIdleDelay: .zero)
         let id = box + "/" + note.id
         let entry = try XCTUnwrap(recorder.entries.first { $0.id == id })
         let source = try NoteTarget(entry)
@@ -1169,7 +1169,7 @@ final class JournalToolsTests: XCTestCase {
         defer { try? Entry.files.removeItem(at: folder) }
         let active = folder.appending(path: "原稿.md")
         try Data("之前".utf8).write(to: active)
-        let recorder = Recorder(preloadModel: false)
+        let recorder = Recorder(modelIdleDelay: .zero)
         recorder.select(folder.lastPathComponent + "/原稿.md")
         recorder.library.open()
         recorder.library.query = "之前"
@@ -1215,7 +1215,7 @@ extension JournalToolsTests {
         defer { try? Entry.files.removeItem(at: folder) }
         let note = try Entry.create(at: Date(), in: folder)
         try Data("pending".utf8).write(to: note.audio)
-        let recorder = Recorder(preloadModel: false)
+        let recorder = Recorder(modelIdleDelay: .zero)
         let pending = try XCTUnwrap(recorder.entries.first { $0.id.hasSuffix(note.id) })
         recorder.select(pending.id)
         XCTAssertNil(pending.current)
@@ -1243,7 +1243,7 @@ extension JournalToolsTests {
         try Data("录音".utf8).write(to: folder.appending(path: "a.wav"))
         try Data("![录音](a.wav)\n\n# 正文\n\n旧稿".utf8).write(to: folder.appending(path: "A.md"))
         try Data("其他".utf8).write(to: folder.appending(path: "B.md"))
-        let recorder = Recorder(preloadModel: false)
+        let recorder = Recorder(modelIdleDelay: .zero)
         let path = box + "/原名"
         let oldID = path + "/内层/A.md"
         recorder.select(oldID)
@@ -1307,7 +1307,7 @@ extension JournalToolsTests {
         let raw = "# " + recording.started + "\n\n" + AudioReference.recording + "\n\n第一句。第二句。"
         try Data(raw.utf8).write(to: recording.original)
         let id = box + "/" + recording.id
-        let recorder = Recorder(preloadModel: false)
+        let recorder = Recorder(modelIdleDelay: .zero)
         recorder.select(id)
         for name in ["旅行", "海边散步"] {
             let target = try XCTUnwrap(recorder.prepareRename(id, folder: false))
@@ -1333,7 +1333,7 @@ extension JournalToolsTests {
         defer { try? Entry.files.removeItem(at: folder) }
         let file = folder.appending(path: "旧.md")
         try Data("原文".utf8).write(to: file)
-        let recorder = Recorder(preloadModel: false)
+        let recorder = Recorder(modelIdleDelay: .zero)
         let target = try XCTUnwrap(recorder.prepareRename(box + "/旧.md", folder: false))
         XCTAssertThrowsError(try recorder.rename(target, to: "已有"))
         try Entry.files.moveItem(at: file, to: folder.appending(path: "其他.md"))
@@ -1358,7 +1358,7 @@ extension JournalToolsTests {
         try Data("旧稿".utf8).write(to: child.appending(path: "记录.md"))
         try Data("保留".utf8).write(to: other.appending(path: "其他.md"))
         try Data("附件".utf8).write(to: target.appending(path: ".hidden"))
-        let recorder = Recorder(preloadModel: false)
+        let recorder = Recorder(modelIdleDelay: .zero)
         let library = recorder.library
         let id = path + "/子目录/记录.md"
         recorder.select(id)
@@ -1421,7 +1421,7 @@ extension JournalToolsTests {
         for path in ["", ".", "..", box + "/alias", box + "/..", "/tmp"] {
             XCTAssertThrowsError(try FolderTarget(path))
         }
-        let recorder = Recorder(preloadModel: false)
+        let recorder = Recorder(modelIdleDelay: .zero)
         let path = box + "/Empty"
         recorder.requestFolderRemoval(path)
         XCTAssertNotNil(recorder.removal)
@@ -1448,7 +1448,7 @@ extension JournalToolsTests {
         try Data("追加".utf8).write(to: extra.audio)
         let file = folder.appending(path: "普通.md")
         try Data("正文".utf8).write(to: file)
-        let recorder = Recorder(preloadModel: false)
+        let recorder = Recorder(modelIdleDelay: .zero)
         let bundle = try XCTUnwrap(recorder.entries.first { $0.id.hasSuffix(note.id) })
         let loose = try XCTUnwrap(recorder.entries.first { $0.original.path == file.path })
         recorder.select(loose.id)
@@ -1497,7 +1497,7 @@ extension JournalToolsTests {
         try Data("![audio](audio.wav)".utf8).write(to: file)
         try Data("test".utf8).write(to: other)
         try Data("保留".utf8).write(to: audio)
-        let recorder = Recorder(preloadModel: false)
+        let recorder = Recorder(modelIdleDelay: .zero)
         let loose = try XCTUnwrap(recorder.entries.first { $0.original.path == file.path })
         let sibling = try XCTUnwrap(recorder.entries.first { $0.original.path == other.path })
         recorder.select(sibling.id)

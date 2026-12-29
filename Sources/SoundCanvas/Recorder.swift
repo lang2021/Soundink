@@ -80,6 +80,7 @@ final class Recorder: ObservableObject {
     private var capture: AudioCapture?
     private var live: CaptionSession?
     private var loading: Task<WhisperModel, Error>?
+    private var modelGeneration = 0
     private var recordingLock: FileHandle?
     private var appendTarget: DocumentSheet?
     enum RecordingPrompt { case destination, failedNew, failedAppend }
@@ -101,14 +102,15 @@ final class Recorder: ObservableObject {
     private var timer: Timer?
     let playback = RecordingPlayback()
 
-    private let preloadModel: Bool
+    private let modelIdleDelay: Duration
+    private var idleModelRelease: Task<Void, Never>?
     private let terminate: @MainActor () -> Void
 
-    init(preloadModel: Bool = true, terminate: @escaping @MainActor () -> Void = { NSApp.terminate(nil) }) {
+    init(modelIdleDelay: Duration = .seconds(60), terminate: @escaping @MainActor () -> Void = { NSApp.terminate(nil) }) {
         do { dictionary = try PersonalDictionary.load() }
         catch { dictionaryError = error.localizedDescription }
         self.terminate = terminate
-        self.preloadModel = preloadModel
+        self.modelIdleDelay = modelIdleDelay
         refresh(library.recentIDs.first)
         if let selected {
             library.recentOnly = selected.isExternal
@@ -116,22 +118,43 @@ final class Recorder: ObservableObject {
         }
     }
 
-    private var didShowFirstScreen = false
-    var isModelLoading: Bool { loading != nil }
+    var hasRecordingModel: Bool { loading != nil }
 
-    func firstScreenReady() {
-        guard !didShowFirstScreen, preloadModel, quitPhase == .none else { return }
-        didShowFirstScreen = true
-        if state == .idle && loading == nil { preload() }
+    // The same pending task owns both initialization and the reusable result.
+    func recordingModel() async throws -> WhisperModel {
+        idleModelRelease?.cancel()
+        idleModelRelease = nil
+        if loading == nil {
+            modelGeneration += 1
+            loading = Task.detached(priority: .userInitiated) { try WhisperModel() }
+        }
+        let pending = loading!, generation = modelGeneration
+        do { return try await pending.value }
+        catch {
+            if generation == modelGeneration { loading = nil }
+            throw error
+        }
     }
 
-    private func preload() {
-        loading = Task.detached(priority: .userInitiated) { try WhisperModel() }
+    func scheduleModelRelease() {
+        idleModelRelease?.cancel()
+        idleModelRelease = nil
+        guard loading != nil, state == .idle, live == nil, quitPhase == .none else { return }
+        idleModelRelease = Task { [weak self, modelIdleDelay] in
+            do { try await Task.sleep(for: modelIdleDelay) }
+            catch { return }
+            guard !Task.isCancelled, let self, self.state == .idle,
+                  self.live == nil, self.quitPhase == .none else { return }
+            self.loading = nil
+            self.idleModelRelease = nil
+        }
     }
 
     // Release the GPU context before ggml tears down its Metal device at exit.
     func unloadModel() async {
         cancelProof()
+        idleModelRelease?.cancel()
+        idleModelRelease = nil
         let pending = loading
         loading = nil
         _ = await pending?.result
@@ -546,11 +569,14 @@ final class Recorder: ObservableObject {
         let started = Date()
         let target = Entry.root
         cancelProof()
+        idleModelRelease?.cancel()
+        idleModelRelease = nil
         state = .requesting
         message = ""
         Task {
             guard await AVCaptureDevice.requestAccess(for: .audio) else {
                 state = .idle
+                scheduleModelRelease()
                 message = InterfaceLanguage.current("请在系统设置 → 隐私与安全性 → 麦克风中允许 Soundink 录音。", "Allow Soundink to access the microphone in System Settings → Privacy & Security.")
                 return
             }
@@ -587,6 +613,7 @@ final class Recorder: ObservableObject {
                 live?.stop()
                 live = nil
                 state = .idle
+                scheduleModelRelease()
                 message = error.localizedDescription
             }
         }
@@ -594,6 +621,8 @@ final class Recorder: ObservableObject {
 
     func beginRecording(_ entry: Entry, capture: AudioCapture, lock: FileHandle,
                         engine: RecordingInput, session: CaptionSession?, appendingTo destination: DocumentSheet? = nil) {
+        idleModelRelease?.cancel()
+        idleModelRelease = nil
         appendTarget = destination
         self.engine = engine
         self.capture = capture
@@ -629,11 +658,9 @@ final class Recorder: ObservableObject {
                 message = error.localizedDescription + "，本次使用 Whisper。"
             }
         }
-        if loading == nil { preload() }
         do {
-            if let model = try await loading?.value {
-                live = try LiveTranscriber(model: model, sink: sink)
-            }
+            let model = try await recordingModel()
+            live = try LiveTranscriber(model: model, sink: sink)
         } catch {
             loading = nil
             sink.failure(error)
@@ -664,8 +691,8 @@ final class Recorder: ObservableObject {
             recordingEntry = nil
             appendTarget = nil
             cancelQuit()
-            if preloadModel { preload() }
             state = .idle
+            scheduleModelRelease()
             refresh()
             message = error.localizedDescription
         }
@@ -726,7 +753,7 @@ final class Recorder: ObservableObject {
                 if saved && dictionary.automatic && quitPhase == .none && selected?.id == (destination?.id ?? entry.id) {
                     proofreadLocally(latest: true)
                 }
-                if preloadModel && quitPhase != .saving && loading == nil { preload() }
+                scheduleModelRelease()
             }
             do {
                 message = ""
@@ -767,6 +794,8 @@ final class Recorder: ObservableObject {
             retranscribing = true
         }
         cancelProof()
+        idleModelRelease?.cancel()
+        idleModelRelease = nil
         state = correction ? .correcting : .transcribing
         Task {
             do {
@@ -782,7 +811,7 @@ final class Recorder: ObservableObject {
             if !correction && message.isEmpty && dictionary.automatic && selected?.id == entry.id {
                 proofreadLocally(latest: true)
             }
-            if preloadModel && quitPhase != .saving && loading == nil { preload() }
+            scheduleModelRelease()
         }
     }
 }

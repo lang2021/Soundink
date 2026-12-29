@@ -170,12 +170,6 @@ struct DiaryView: View {
                     }
                     // Leave the window resize edge outside the scrollbar's drag lane.
                     content.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .task(id: showsRichNote) {
-                            // Empty libraries, source mode and native fallbacks have no WebKit paint event.
-                            guard !showsRichNote else { return }
-                            try? await Task.sleep(for: .milliseconds(50))
-                            if !Task.isCancelled { recorder.firstScreenReady() }
-                        }
                         .padding(.trailing, 4)
                 }
                 .frame(maxWidth: .infinity)
@@ -415,7 +409,6 @@ struct DiaryView: View {
                                      reading: reading.style, liveWidth: liveWidth,
                                      leave: { if !discard && editor.saveError == nil { recorder.saveEdits() } },
                                      back: { perform(.list) }, fallback: { fallbackID = entry.id },
-                                     onFirstPaint: recorder.firstScreenReady,
                                      notes: recorder.entries, select: recorder.select, report: { recorder.message = $0 }, addTerm: recorder.addTerm)
                     } else {
                         ManuscriptView(editor: editor, find: find, back: { perform(.list) },
