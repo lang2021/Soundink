@@ -16,11 +16,18 @@ struct HybridEditor: NSViewRepresentable {
     let leave: () -> Void
     let back: () -> Void
     let fallback: () -> Void
+    var reclaim: (() -> Void)?
     var notes: [Entry] = []
     var select: (String) -> Void = { _ in }
     var report: (String) -> Void = { _ in }
 
     var addTerm: (String) -> Void = { _ in }
+    static func shouldReclaim(after text: String) -> Bool {
+        text.utf8.count > 128 * 1024 ||
+            text.lazy.filter { $0 == "\n" }.prefix(600).count >= 600 ||
+            text.range(of: "(?im)^\\s*([`]{3,}|~{3,})\\s*mermaid\\b", options: .regularExpression) != nil
+    }
+
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> WKWebView {
         let bridge = context.coordinator
@@ -52,6 +59,7 @@ struct HybridEditor: NSViewRepresentable {
         private var loadedEntry: String?
         private var projectedTitle = false
         private var generation = 0
+        private var reclaiming = false
         private var pendingFocus: Bool?
         private var monitor: Any?
         private var images: Task<Void, Never>?
@@ -98,9 +106,18 @@ struct HybridEditor: NSViewRepresentable {
             }
         }
         override func render() {
-            guard ready, current, let web, let doc = parent.editor.document,
+            guard ready, current, !reclaiming, let web, let doc = parent.editor.document,
                   let text = parent.editor.editing ? parent.editor.draft : parent.editor.displayedText else { return }
             let switching = loadedEntry != doc.id
+            if switching, loadedEntry != nil, let reclaim = parent.reclaim,
+               HybridEditor.shouldReclaim(after: lastText ?? "") {
+                reclaiming = true
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.parent.find.rich === self else { return }
+                    reclaim()
+                }
+                return
+            }
             if switching || lastText != text {
                 generation += 1
                 if switching {
@@ -323,5 +340,16 @@ struct HybridEditor: NSViewRepresentable {
             default: break
             }
         }
+    }
+}
+
+/// Reset only at document boundaries so active edits and selections stay intact.
+struct ManuscriptHost: View {
+    var editor: HybridEditor
+    @State private var generation = 0
+    var body: some View {
+        var page = editor
+        page.reclaim = { generation += 1 }
+        return page.id(generation)
     }
 }

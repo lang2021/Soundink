@@ -1,6 +1,7 @@
 import AVFoundation
 import AppKit
 import Combine
+import Darwin
 
 protocol RecordingInput: AnyObject {
     func start() throws
@@ -12,6 +13,24 @@ extension AVAudioEngine: RecordingInput {
     func disconnect() {
         stop()
         inputNode.removeTap(onBus: 0)
+    }
+}
+
+enum IdleModelBudget {
+    static func retention(maximum: Duration, footprint: UInt64, pressured: Bool) -> Duration {
+        if pressured { return .zero }
+        return footprint > 250_000_000 ? min(maximum, .seconds(5)) : maximum
+    }
+
+    static var footprint: UInt64 {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS ? info.phys_footprint : 0
     }
 }
 
@@ -104,6 +123,9 @@ final class Recorder: ObservableObject {
 
     private let modelIdleDelay: Duration
     private var idleModelRelease: Task<Void, Never>?
+    private var memoryPressured = false
+    private let memoryPressureSource = DispatchSource.makeMemoryPressureSource(
+        eventMask: [.normal, .warning, .critical], queue: .main)
     private let terminate: @MainActor () -> Void
 
     init(modelIdleDelay: Duration = .seconds(60), terminate: @escaping @MainActor () -> Void = { NSApp.terminate(nil) }) {
@@ -111,11 +133,25 @@ final class Recorder: ObservableObject {
         catch { dictionaryError = error.localizedDescription }
         self.terminate = terminate
         self.modelIdleDelay = modelIdleDelay
+        memoryPressureSource.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.memoryPressureChanged(!self.memoryPressureSource.data.contains(.normal))
+            }
+        }
+        memoryPressureSource.resume()
         refresh(library.recentIDs.first)
         if let selected {
             library.recentOnly = selected.isExternal
             library.opened(selected.id)
         }
+    }
+
+    deinit { memoryPressureSource.cancel() }
+
+    func memoryPressureChanged(_ pressured: Bool) {
+        memoryPressured = pressured
+        scheduleModelRelease()
     }
 
     var hasRecordingModel: Bool { loading != nil }
@@ -140,13 +176,16 @@ final class Recorder: ObservableObject {
         idleModelRelease?.cancel()
         idleModelRelease = nil
         guard loading != nil, state == .idle, live == nil, quitPhase == .none else { return }
-        idleModelRelease = Task { [weak self, modelIdleDelay] in
-            do { try await Task.sleep(for: modelIdleDelay) }
+        let delay = IdleModelBudget.retention(maximum: modelIdleDelay,
+                                              footprint: IdleModelBudget.footprint, pressured: memoryPressured)
+        idleModelRelease = Task { [weak self] in
+            do { try await Task.sleep(for: delay) }
             catch { return }
             guard !Task.isCancelled, let self, self.state == .idle,
                   self.live == nil, self.quitPhase == .none else { return }
             self.loading = nil
             self.idleModelRelease = nil
+            malloc_zone_pressure_relief(nil, 0)
         }
     }
 

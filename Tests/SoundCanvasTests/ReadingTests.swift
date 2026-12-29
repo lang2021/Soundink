@@ -647,6 +647,13 @@ final class ReadingTests: XCTestCase {
         XCTAssertEqual(editor.draft, "行内 `<name>` 和 <details>raw</details>")
     }
 
+    func testReclaimPolicyKeepsShortNotesAndRecognizesHeavyContent() {
+        XCTAssertFalse(HybridEditor.shouldReclaim(after: "# Short\n\nOrdinary text"))
+        XCTAssertTrue(HybridEditor.shouldReclaim(after: String(repeating: "line\n", count: 600)))
+        XCTAssertTrue(HybridEditor.shouldReclaim(after: "# Diagram\n\n~~~~ Mermaid\nflowchart TD\nA-->B\n~~~~"))
+        XCTAssertTrue(HybridEditor.shouldReclaim(after: String(repeating: "x", count: 128 * 1024 + 1)))
+    }
+
     func testReusedEditorLoadsRelativeImagesFromCurrentNote() async throws {
         _ = NSApplication.shared
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
@@ -655,22 +662,23 @@ final class ReadingTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let editor = JournalEditor(), find = PageSearch()
         let source = "# 同名\n\n![图](image.png)\n"
-        func note(_ width: Int) throws -> Entry {
+        func note(_ width: Int, text: String? = nil) throws -> Entry {
             let dir = folder.appending(path: String(width))
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let file = dir.appending(path: "note.md")
-            try source.write(to: file, atomically: true, encoding: .utf8)
+            try (text ?? source).write(to: file, atomically: true, encoding: .utf8)
             let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: 4,
                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
                 bytesPerRow: 0, bitsPerPixel: 0))
             try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: dir.appending(path: "image.png"))
             return try Entry.openedMarkdown(file)
         }
-        func view(_ entry: Entry) -> HybridEditor {
-            HybridEditor(resource: resource, editor: editor, find: find, entry: entry.id, dark: false,
-                         reading: ReadingStyle(), liveWidth: nil, leave: {}, back: {}, fallback: { XCTFail("fallback") })
+        func view(_ entry: Entry) -> ManuscriptHost {
+            ManuscriptHost(editor: HybridEditor(resource: resource, editor: editor, find: find, entry: entry.id, dark: false,
+                         reading: ReadingStyle(), liveWidth: nil, leave: {}, back: {}, fallback: { XCTFail("fallback") }))
         }
-        let first = try note(4), second = try note(8)
+        let heavyText = source + String(repeating: "\n正文\n", count: 620)
+        let first = try note(4), second = try note(8), heavy = try note(12, text: heavyText)
         try editor.open(first, root: folder)
         let host = NSHostingView(rootView: view(first))
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 700, height: 540),
@@ -679,24 +687,44 @@ final class ReadingTests: XCTestCase {
         defer { window.contentView = nil }
         host.layoutSubtreeIfNeeded()
         let web = try XCTUnwrap(webView(in: host))
-        for (index, entry) in [first, second, first].enumerated() {
+        for (index, entry) in [first, second, first, heavy, first].enumerated() {
             if index > 0 {
                 try editor.open(entry, root: folder)
                 host.rootView = view(entry)
                 host.layoutSubtreeIfNeeded()
             }
-            XCTAssertTrue(find.rich?.web === web)
-            let expected = index == 1 ? 8 : 4
+            let expected = entry.id == second.id ? 8 : entry.id == heavy.id ? 12 : 4
             let condition = "document.querySelector('img[data-path]')?.naturalWidth === " + String(expected)
             var loaded = false
             for _ in 0..<100 {
-                if try await web.evaluateJavaScript(condition) as? Bool == true { loaded = true; break }
+                if try await find.rich?.web?.evaluateJavaScript(condition) as? Bool == true { loaded = true; break }
                 try await Task.sleep(for: .milliseconds(25))
             }
             XCTAssertTrue(loaded)
+            XCTAssertEqual(find.rich?.web === web, index < 4)
             XCTAssertFalse(editor.dirty)
-            XCTAssertEqual(try String(contentsOf: entry.original, encoding: .utf8), source)
+            XCTAssertEqual(try String(contentsOf: entry.original, encoding: .utf8), entry.id == heavy.id ? heavyText : source)
         }
+        try editor.open(heavy, root: folder)
+        host.rootView = view(heavy)
+        host.layoutSubtreeIfNeeded()
+        for _ in 0..<100 {
+            if try await find.rich?.web?.evaluateJavaScript("document.querySelector('img[data-path]')?.naturalWidth === 12") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        for entry in [first, second] {
+            try editor.open(entry, root: folder)
+            host.rootView = view(entry)
+            host.layoutSubtreeIfNeeded()
+        }
+        var latestLoaded = false
+        for _ in 0..<100 {
+            if try await find.rich?.web?.evaluateJavaScript("document.querySelector('img[data-path]')?.naturalWidth === 8") as? Bool == true { latestLoaded = true; break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(latestLoaded)
+        XCTAssertEqual(editor.document?.id, second.id)
+        XCTAssertFalse(editor.dirty)
     }
 
     func testHybridRecordingKeepsTimestampAndAudio() async throws {

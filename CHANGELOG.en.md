@@ -1,3 +1,7 @@
+# V0.18.4 · 2026-12-29
+
+- Adapt idle model retention to memory use and reclaim heavy manuscript hosts on note switches. Build 61.
+
 # V0.18.3 · 2026-12-29
 
 - Load Whisper for recording, retain it while paused and release after 60 seconds idle. Build 60.
