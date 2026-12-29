@@ -405,11 +405,11 @@ struct DiaryView: View {
             if editor.page != nil {
                 Group {
                     if showsRichNote {
-                        HybridEditor(editor: editor, find: find, entry: entry.id, dark: ink.dark,
+                        ManuscriptHost(editor: HybridEditor(editor: editor, find: find, entry: entry.id, dark: ink.dark,
                                      reading: reading.style, liveWidth: liveWidth,
                                      leave: { if !discard && editor.saveError == nil { recorder.saveEdits() } },
                                      back: { perform(.list) }, fallback: { fallbackID = entry.id },
-                                     notes: recorder.entries, select: recorder.select, report: { recorder.message = $0 }, addTerm: recorder.addTerm)
+                                     notes: recorder.entries, select: recorder.select, report: { recorder.message = $0 }, addTerm: recorder.addTerm))
                     } else {
                         ManuscriptView(editor: editor, find: find, back: { perform(.list) },
                                        ink: NSColor(ink.text), selectionColor: ink.override("selection").map(NSColor.init),

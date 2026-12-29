@@ -125,6 +125,13 @@ private final class TestSession: CaptionSession {
 }
 
 extension FinishTests {
+    func testIdleBudgetAdaptsWithoutExtendingConfiguredDelay() {
+        XCTAssertEqual(IdleModelBudget.retention(maximum: .seconds(60), footprint: 200_000_000, pressured: false), .seconds(60))
+        XCTAssertEqual(IdleModelBudget.retention(maximum: .seconds(60), footprint: 300_000_000, pressured: false), .seconds(5))
+        XCTAssertEqual(IdleModelBudget.retention(maximum: .milliseconds(100), footprint: 300_000_000, pressured: false), .milliseconds(100))
+        XCTAssertEqual(IdleModelBudget.retention(maximum: .seconds(60), footprint: 0, pressured: true), .zero)
+    }
+
     @MainActor
     func testModelLoadsOnDemandAndReleasesAfterIdle() async throws {
         guard ProcessInfo.processInfo.environment["SOUNDCANVAS_DIR"] != nil else {
@@ -143,9 +150,10 @@ extension FinishTests {
             XCTAssertTrue(first === second)
         }
         recorder.state = .paused
-        recorder.scheduleModelRelease()
+        recorder.memoryPressureChanged(true)
         try await Task.sleep(for: .milliseconds(160))
         XCTAssertNotNil(model)
+        recorder.memoryPressureChanged(false)
         recorder.state = .idle
         recorder.scheduleModelRelease()
         try await Task.sleep(for: .milliseconds(160))
@@ -158,6 +166,10 @@ extension FinishTests {
         _ = try await recorder.recordingModel()
         try await Task.sleep(for: .milliseconds(160))
         XCTAssertTrue(recorder.hasRecordingModel)
+        recorder.state = .idle
+        recorder.memoryPressureChanged(true)
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertFalse(recorder.hasRecordingModel)
         await recorder.unloadModel()
         XCTAssertFalse(recorder.hasRecordingModel)
     }
