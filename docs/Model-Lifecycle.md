@@ -44,7 +44,7 @@ FinishTests.testIdleBudgetAdaptsWithoutExtendingConfiguredDelay 验证保留策�
 
 ## 原生稿件顶部工具 · V0.18.5
 
-正式 DocumentTools 工具行直接使用已有 SwiftUI 控件，保持 144 × 28 的位置与尺寸，以及保存状态、窗口置顶、搜索、Markdown 源码和导出操作。图标采用系统符号，搜索和源码保留选中背景，保存提示支持中英文，并保留现有快速提示浮层。历史独立网页组件继续供既有组件调用者和测试使用。
+正式 DocumentTools 工具行直接使用已有 SwiftUI 控件，保持 144 × 28 的位置与尺寸，以及保存状态、窗口置顶、搜索、Markdown 源码和导出操作。图标采用系统符号，搜索和源码保留选中背景，保存提示支持中英文，并保留现有快速提示浮层。该版本保留了独立网页组件，V0.18.8 将剩余测试迁到生产组件后移除了这条路径。
 
 隔离测试使用匹配源码和已安装页面资源，复现 V0.18.4 的五轮长文、图表切换与暂停 7 秒的录音。新增 WebKit/GPU PID 数从五个降为四个。普通阅读的主进程及新增 WebKit/GPU RSS 合计约 343.6 MB，切换后约 361.8 MB；前一次 V0.18.4 样本分别为 396.7 和 411.5 MB。录音结束空闲 30 秒的新样本约 436.6 MB，前次为 427.8 MB。每种配置只有单次采样，RSS 还涉及共享页面，不能声称录音后占用得到改善。已经验证的收益是日常阅读占用降低，并减少一个网页进程。音频帧数和转录文字检查通过。
 
@@ -79,3 +79,9 @@ WhisperModel 在初始化、每次同步解码及销毁处设置 autoreleasepool
 | 最终优化轮，空闲释放后的第二次录音 | 0.397 秒 | 2.815 秒 |
 
 这些是相同 WAV 的单次观测。优化轮两次录音均通过稿件和帧数检查。较早一轮优化的首条字幕为 2.992 秒。本地验收入口为 swift test --filter CombinedMemoryProbe，提供合成样本并在启动前设置 MallocLargeCache。测试源码、解析器、control.log、treatment.log、treatment.err 与 JSON 指标保存在 .build/residual。执行后移除 Tests 中的临时测试。永久门禁继续覆盖模型释放、转录稿、暂停续录与应用包检查。
+
+## 前端退役路径 · V0.18.8
+
+DocumentTools 使用原生 SwiftUI 工具行，移除了已退役的 DocumentToolsWeb 桥接、React 页面、消息分支及其专用图标导出。ButtonHintsAcrossNativeAndWebControls 现在验证生产中的 TypographyWeb 格式栏。ReadingTests.testNativeNoteToolsRenderStatusAndAvailability 覆盖保存提示、窗口置顶标签和禁用操作，已有的无 WebKit、五个提示目标测试覆盖原生工具行。DiaryView 在执行文档操作前继续核对当前选中的文档。
+
+上文历史探针与实测对应各自记录的版本，复跑旧探针时使用对应标签。Tests/quality_plan_test.py 检查退役的根目录网页入口及当前前端包归属，Sidebar 构建启用 TypeScript 未使用局部声明和参数检查。

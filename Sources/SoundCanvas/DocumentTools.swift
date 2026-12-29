@@ -1,7 +1,6 @@
 import SwiftUI
-import WebKit
 
-enum SaveStatus: String, Encodable {
+enum SaveStatus {
     case saved, dirty, external, failed, unavailable
 
     @MainActor init(_ editor: JournalEditor, external: Bool) {
@@ -46,7 +45,6 @@ struct WindowPinButton: View {
 struct DocumentTools: View {
     @AppStorage("interfaceLanguage") private var ui = InterfaceLanguage.zh
     @Binding var windowPinned: Bool
-    let entry: String
     let dark: Bool
     let source: Bool
     let finding: Bool
@@ -74,66 +72,5 @@ struct DocumentTools: View {
         }
         .foregroundStyle(Ink(dark: dark).secondary)
         .environment(\.colorScheme, dark ? .dark : .light)
-    }
-}
-
-struct DocumentToolsWeb: NSViewRepresentable {
-    struct Payload: Encodable, Equatable {
-        let entry: String
-        let dark, windowPinned, source, finding: Bool
-        let status: SaveStatus
-        var language: InterfaceLanguage = .zh
-    }
-
-    var resource = Bundle.main.url(forResource: "Sidebar", withExtension: "html")
-    let state: Payload
-    let toggleWindowPin: () -> Void
-    let perform: (DiaryAction) -> Void
-    let fallback: () -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeNSView(context: Context) -> WKWebView {
-        context.coordinator.makeView(resource: resource, name: "documentTools", label: state.language("稿件工具", "Note tools"))
-    }
-
-    func updateNSView(_ web: WKWebView, context: Context) {
-        context.coordinator.parent = self
-        context.coordinator.render()
-    }
-
-    static func dismantleNSView(_ web: WKWebView, coordinator: Coordinator) { coordinator.detach(web) }
-
-    @MainActor final class Coordinator: LocalWebBridge {
-        var parent: DocumentToolsWeb
-        private var last: Payload?
-        init(_ parent: DocumentToolsWeb) { self.parent = parent }
-
-        override func render() {
-            guard ready, let web, last != parent.state else { return }
-            last = parent.state
-            web.underPageBackgroundColor = NSColor(Ink(dark: parent.state.dark).paper)
-            do {
-                let payload = try JSONSerialization.jsonObject(with: JSONEncoder().encode(parent.state))
-                web.callAsyncJavaScript("window.renderDocumentTools(state)", arguments: ["state": payload],
-                                        in: nil, in: .page) { [weak self] result in
-                    if case .failure = result { self?.fail() }
-                }
-            } catch { fail() }
-        }
-
-        override func receive(_ body: [String: Any]) {
-            guard body["entry"] as? String == parent.state.entry, let action = body["action"] as? String else { return }
-            if action == "pin" { parent.toggleWindowPin(); return }
-            guard parent.state.status != .unavailable else { return }
-            switch action {
-            case "find": parent.perform(.find)
-            case "source": parent.perform(.source)
-            case "export": parent.perform(.export)
-            default: break
-            }
-        }
-
-        override func fallback() { parent.fallback() }
     }
 }

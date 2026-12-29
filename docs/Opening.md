@@ -1,23 +1,17 @@
-# 按需加载 Mermaid 引擎 · V0.18.1
+# 打开笔记 · V0.18.8（中文审阅稿）
 
-普通笔记加载正文编辑器时跳过图表引擎。第一个 Mermaid 块通过 LocalWebBridge 请求本地 Mermaid.js。并发图表共用加载 Promise，同一窗口复用已加载引擎。加载失败时显示现有错误，可重试。切换笔记使旧图表渲染结果失效。
+[English 正式版](Opening.en.md)
 
-构建号 58 要求应用资源包含 Mermaid.js。打包验证资源存在且与构建一致，合并检查凭据包含它的哈希。ReadingTests.testHybridEditorRoundTrip 验证普通正文尚未加载引擎、流程图触发加载、后续图表复用引擎。
+## 当前加载路径
 
-135 篇笔记的隔离样本，关闭模型预加载，V0.18.0 和 V0.18.1 各测五次。创建 Recorder 到首个标题出现的中位耗时分别为 493 和 429 毫秒，减少约 13%。切换到 901 块长文分别为 171 和 172 毫秒。正文 JavaScript 从 3,587.97 降至 870.16 kB，2,975.56 kB 的 Mermaid.js 按需加载。计时在隔离窗口完成，排除系统启动、首条麦克风字幕和首张图表延迟。
+普通笔记加载 Manuscript.html，第一个 Mermaid 块通过 LocalWebBridge 请求内置的 Mermaid.js。并发图表共用加载 Promise，同一页面复用已加载的引擎。加载失败会显示错误并可重试，切换笔记会使旧图表输出失效。
 
-# 打开笔记 · V0.17.6
+同一个正文网页视图内，结构化编辑器按标题和段落的精确源码缓存解析后的 JSON。缓存按最近最少使用淘汰，上限为 1,536 个块或 256 Ki UTF-16 码元的键，超过 4,096 码元的块跳过缓存。每篇笔记都会准备完整源码校验、源码映射、图片解析、文档状态和撤销历史。
 
-富文本编辑器每次打开都校验完整源码。同一 WebView 内，标题和段落的原文完全相同时复用解析后的 JSON。缓存上限为 1,536 块或键总长 256 Ki 个 UTF-16 码元，优先淘汰最久未用的条目。超过 4,096 个码元的块跳过缓存。每篇笔记独立构建源码映射、文档、图片路径和撤销历史。
+短笔记复用正文宿主。离开至少包含 600 个换行、超过 128 KiB 源码或带 Mermaid 围栏的笔记时，在文档边界重建宿主。切篇前按现有逻辑保存，事件代次校验拒绝旧图片和编辑器回调。Whisper 在录音需要时初始化。[模型生命周期](Model-Lifecycle.md)
 
-当前文档经过两次动画帧回调后通知就绪。原生视图和空白页出现后延迟 50 毫秒请求预热。Recorder 在空闲时自动启动一次 Whisper 预热。立即录音仍可按需加载模型。运行 ReadingTests.testHybridEditorRoundTrip 和 FinishTests.testWarmupWaitsForFirstScreenAndRunsOnce。绘制回调需要可见窗口，隐藏的 WebKit 视图会暂停动画帧。
+## 验证
 
-可见测试窗口使用 135 篇合成笔记，启用 Whisper，每个版本测五次。创建 Recorder 到首个标题出现的中位耗时，重复样本从 512 降到 416 毫秒，段落各异的样本从 528 降到 423 毫秒。切换到 901 块长文分别从 180 降到 175 毫秒、从 193 降到 187 毫秒。计时范围排除系统启动和首条字幕延迟。独立计数实验中，首次打开分别解析 3 块和 901 块，同一视图重开时两者均为零。完整源码校验和文档排版仍会执行。
+ReadingTests.testHybridEditorRoundTrip 验证渲染、图表加载与编辑往返，ReadingTests.testReusedEditorLoadsRelativeImagesFromCurrentNote 检查相对图片、短文复用、重内容宿主回收和源码保留。ReadingTests.testReclaimPolicyKeepsShortNotesAndRecognizesHeavyContent 覆盖回收边界策略。
 
-## 打开笔记 · V0.17.4
-
-切换笔记时富文本编辑器保留 WKWebView。每篇文档使用独立的 TipTap 编辑器和撤销栈。文档身份变化时重置搜索、滚动位置和待处理建议，即使正文相同也要重置。异步图片返回时检查文档代次。原生视图仍按文件区分。
-
-正文加载 Manuscript.html，工具、设置和侧栏加载 Sidebar.html。两份资源都使用离线脚本哈希校验。构建号 53 起必须同时包含两份资源。运行界面与打包门禁。ReadingTests.testHybridEditorRoundTrip 检查撤销、搜索和源码保留。ReadingTests.testReusedEditorLoadsRelativeImagesFromCurrentNote 检查两篇正文相同、图片不同的笔记。
-
-隔离窗口使用 135 篇合成笔记，关闭模型预加载，每组测三次。创建 Recorder 到首个标题出现的中位数从 471 降至 456 毫秒。短文切换从 146 降至 9 毫秒。约 25 KB、900 个块的长文从 269 降至 179 毫秒。计时不含系统启动应用的时间，无法据此判断冷启动提升。
+早期启动实验和耗时保存在 V0.18.7 快照中各自记录的版本，复跑历史探针时使用对应版本。[早期实测](https://github.com/lang2021/Soundink/blob/V0.18.7/docs/Opening.md)

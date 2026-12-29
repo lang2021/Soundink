@@ -17,10 +17,6 @@ if has refiner; then
     bash -n script/install_refiner.sh
     python3 -B Tests/refiner_test.py
 fi
-if has website; then
-    npm ci --prefer-offline --ignore-scripts --no-audit --no-fund
-    npm run build -- --outDir .build/site
-fi
 if ! has swift; then exit 0; fi
 
 mkdir -p .build

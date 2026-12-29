@@ -1,20 +1,21 @@
 from pathlib import Path
+import subprocess
 import sys
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "script"))
-from quality_plan import changed, plan
+from quality_plan import RETIRED_WEB_PATHS, changed, plan
 
 
 class QualityPlanTests(unittest.TestCase):
     def test_docs_and_no_changes(self):
-        self.assertEqual(plan(["AGENTS.md", "docs/修改记录.md", "docs/V0.7.6/find.png"]), "none")
+        self.assertEqual(plan(["AGENTS.md", "docs/修改记录.md", "docs/acceptance.png"]), "none")
         self.assertEqual(plan([]), "none")
 
     def test_ui_does_not_run_models(self):
         paths = ["Sources/SoundCanvas/ButtonHint.swift", "Sources/SoundCanvas/HybridEditor.swift", "Sources/SoundCanvas/SlimScroller.swift", "Sources/SoundCanvas/AudioPanel.swift", "Sources/SoundCanvas/Waveform.swift",
-                 "Sources/SoundCanvas/RecordingPlayback.swift", "Sidebar/src/DocumentTools.tsx", "Sources/SoundCanvas/DiaryView.swift",
+                 "Sources/SoundCanvas/RecordingPlayback.swift", "Sources/SoundCanvas/DocumentTools.swift", "Sources/SoundCanvas/DiaryView.swift",
                  "Tests/SoundCanvasTests/ReadingTests.swift"]
         self.assertEqual(plan(paths), "journal node swift ui")
 
@@ -49,9 +50,22 @@ class QualityPlanTests(unittest.TestCase):
         for f in ["Refiner/refine.py", "Sources/SoundCanvas/LocalProof.swift", "Tests/refiner_test.py"]:
             self.assertEqual(plan([f]), "bundle journal node refiner swift ui")
 
-    def test_gate_and_web_are_independent(self):
+    def test_gate_changes(self):
         self.assertEqual(plan([".github/workflows/quality.yml", "script/quality_gate.sh"]), "gate")
-        self.assertEqual(plan(["src/main.js"]), "node website")
+
+    def test_retired_web_roots_use_desktop_checks(self):
+        for path in ["src/main.js", "public/css/styles.css", "index.html", "package.json", "package-lock.json", "vite.config.js"]:
+            self.assertEqual(plan([path]), "gate journal node swift ui")
+
+    def test_frontend_has_one_package_owner(self):
+        root = Path(__file__).resolve().parents[1]
+        self.assertTrue((root / "Sidebar/package.json").is_file())
+        files = subprocess.check_output(
+            ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+            cwd=root,
+        )
+        for path in files.decode(errors="surrogateescape").split("\0"):
+            self.assertNotIn(path.split("/", 1)[0], RETIRED_WEB_PATHS, path)
 
     def test_unknown_code_and_explicit_full(self):
         for paths in [["Package.swift"], ["Sources/SoundCanvas/New.swift"], ["Tests/new.py"]]:

@@ -26,7 +26,7 @@ With deployment enabled, a normal local merge into main with desktop changes tri
 
 ## Requirements
 
-Use the existing development dependencies and local model with macOS ditto, codesign, iconutil and plutil. Building may need network access. The app uses ad hoc signing and local Homebrew whisper.cpp and ggml libraries. Exclude models, notes, recordings and Apple developer credentials from the archive. Deployment is local to this Mac.
+Use the [development dependencies](../README.md#build-and-run) and local model with macOS ditto, codesign, iconutil and plutil. Building may need network access. The app uses ad hoc signing and local Homebrew whisper.cpp and ggml libraries. Exclude models, notes, recordings and Apple developer credentials from the archive. Deployment is local to this Mac.
 
 ## Allocator launch configuration
 
