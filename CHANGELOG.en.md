@@ -1,3 +1,7 @@
+# V0.18.3 · 2026-12-29
+
+- Load Whisper for recording, retain it while paused and release after 60 seconds idle. Build 60.
+
 # V0.18.2 · 2026-12-28
 
 - Style Mermaid diagrams with gray nodes, rounded groups, lighter connectors and consistent spacing. Build 59.

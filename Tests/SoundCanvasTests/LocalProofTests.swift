@@ -46,7 +46,7 @@ final class LocalProofTests: XCTestCase {
         try Data("今天".utf8).write(to: dir.appending(path: "started"))
         let file = dir.appending(path: "original.md")
         try Data("工作术".utf8).write(to: file)
-        let recorder = Recorder(preloadModel: false)
+        let recorder = Recorder(modelIdleDelay: .zero)
         recorder.selected = try Entry(dir)
         let change = ProofChange(offset: 0, original: "工作术", suggestion: "工作树", reason: "")
         let suggestion = ProofReview(document: try XCTUnwrap(recorder.editor.document),

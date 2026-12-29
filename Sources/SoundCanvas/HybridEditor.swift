@@ -16,7 +16,6 @@ struct HybridEditor: NSViewRepresentable {
     let leave: () -> Void
     let back: () -> Void
     let fallback: () -> Void
-    var onFirstPaint: () -> Void = {}
     var notes: [Entry] = []
     var select: (String) -> Void = { _ in }
     var report: (String) -> Void = { _ in }
@@ -238,7 +237,6 @@ struct HybridEditor: NSViewRepresentable {
             guard current, loadedEntry == parent.entry, body["generation"] as? Int == generation else { return }
             let editor = parent.editor, find = parent.find
             switch body["action"] as? String {
-            case "painted": parent.onFirstPaint()
             case "addTerm":
                 if let term = body["text"] as? String { parent.addTerm(term) }
             case "clipboardCommand":

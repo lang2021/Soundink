@@ -174,7 +174,7 @@ final class ReadingTests: XCTestCase {
         XCTAssertTrue(CommandPalette.results(notes: notes, canEdit: false, query: "源码").isEmpty)
         XCTAssertEqual(CommandPalette.results(notes: notes, canEdit: false, query: "专注").first?.1, .focus)
         _ = NSApplication.shared
-        let recorder = Recorder(preloadModel: false)
+        let recorder = Recorder(modelIdleDelay: .zero)
         let host = NSHostingView(rootView: DiaryView(recorder: recorder, windowPinned: .constant(false)))
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 930, height: 660),
                               styleMask: .borderless, backing: .buffered, defer: false)
