@@ -125,6 +125,30 @@ private final class TestSession: CaptionSession {
 }
 
 extension FinishTests {
+    @MainActor
+    func testReleasedModelReturnsLargeAllocations() async throws {
+        guard ProcessInfo.processInfo.environment["SOUNDCANVAS_DIR"] != nil,
+              ProcessInfo.processInfo.environment["MallocLargeCache"] == "0" else {
+            throw XCTSkip("Requires isolated storage and the packaged app's pre-main allocator environment")
+        }
+        let recorder = Recorder(modelIdleDelay: .milliseconds(100))
+        let before = IdleModelBudget.footprint
+        for _ in 0..<3 {
+            _ = try await recorder.recordingModel()
+            recorder.scheduleModelRelease()
+            for _ in 0..<100 where recorder.hasRecordingModel {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertFalse(recorder.hasRecordingModel)
+        }
+        let after = IdleModelBudget.footprint
+        print("Model release footprint bytes", before, after)
+        XCTAssertGreaterThan(before, 0)
+        XCTAssertGreaterThan(after, 0)
+        XCTAssertLessThan(after, before + 64 * 1024 * 1024)
+        await recorder.unloadModel()
+    }
+
     func testIdleBudgetAdaptsWithoutExtendingConfiguredDelay() {
         XCTAssertEqual(IdleModelBudget.retention(maximum: .seconds(60), footprint: 200_000_000, pressured: false), .seconds(60))
         XCTAssertEqual(IdleModelBudget.retention(maximum: .seconds(60), footprint: 300_000_000, pressured: false), .seconds(5))

@@ -1,3 +1,7 @@
+# V0.18.6 · 2026-12-29
+
+- Return freed large model allocations through a pre-launch allocator configuration and bound autoreleased Whisper objects. Add repeated-release and package regressions. Build 63.
+
 # V0.18.5 · 2026-12-29
 
 - Use native note-header controls to remove one ordinary-use WebKit page. Build 62.

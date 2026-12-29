@@ -24,6 +24,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleVersion</key><string>$build</string>
 <key>SoundCanvasRevision</key><string>$revision</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
+<key>LSEnvironment</key><dict>
+    <key>MallocLargeCache</key><string>0</string>
+</dict>
 <key>CFBundleDocumentTypes</key>
 <array><dict>
     <key>CFBundleTypeName</key><string>Markdown</string>

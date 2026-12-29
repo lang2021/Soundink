@@ -11,16 +11,16 @@ final class WhisperModel {
 
     init() throws {
         guard FileManager.default.isReadableFile(atPath: Entry.model),
-              let context = sc_load(Entry.model) else {
+              let context = autoreleasepool(invoking: { sc_load(Entry.model) }) else {
             throw Failure("无法加载本地模型 " + Entry.model)
         }
         self.context = context
     }
 
-    deinit { sc_free(context) }
+    deinit { autoreleasepool { sc_free(context) } }
 
     func decode(_ samples: [Float], language: String) throws -> Hypothesis {
-        let count = sc_decode(context, samples, Int32(samples.count), language)
+        let count = autoreleasepool { sc_decode(context, samples, Int32(samples.count), language) }
         guard count >= 0, let detected = sc_language(context) else { throw Failure("实时识别失败") }
         let code = String(cString: detected)
         if language == "auto" && code != "en" && code != "zh" {
