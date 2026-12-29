@@ -27,3 +27,7 @@ With deployment enabled, a normal local merge into main with desktop changes tri
 ## Requirements
 
 Use the existing development dependencies and local model with macOS ditto, codesign, iconutil and plutil. Building may need network access. The app uses ad hoc signing and local Homebrew whisper.cpp and ggml libraries. Exclude models, notes, recordings and Apple developer credentials from the archive. Deployment is local to this Mac.
+
+## Allocator launch configuration
+
+The package declares MallocLargeCache=0 in Info.plist LSEnvironment. Launch Services supplies it before allocator initialization on Finder and open launches. The quality gate exports the same value before starting its test processes. Verify the packaged declaration through Tests/cd_test.py and post-recording release through FinishTests.testReleasedModelReturnsLargeAllocations. The measured rationale and the direct-executable testing environment are described in [the model lifecycle record](Model-Lifecycle.en.md).

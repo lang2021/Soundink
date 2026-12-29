@@ -60,6 +60,9 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn("public.plain-text", imported["UTTypeConformsTo"])
         self.assertTrue({"md", "markdown"} <= set(imported["UTTypeTagSpecification"]["public.filename-extension"]))
 
+    def test_launch_services_returns_freed_large_allocations(self):
+        self.assertEqual(cd.info(self.fixture)["LSEnvironment"]["MallocLargeCache"], "0")
+
     def test_install_upgrade_repeat_and_rollback(self):
         old = self.install_old()
         note = self.home / "example.md"

@@ -26,6 +26,8 @@ if ! has swift; then exit 0; fi
 mkdir -p .build
 SOUNDCANVAS_DIR="$(mktemp -d "$PWD/.build/ci.XXXXXX")"
 export SOUNDCANVAS_DIR
+# Match the packaged app's pre-main Launch Services allocator configuration.
+export MallocLargeCache=0
 trap 'rm -rf "$SOUNDCANVAS_DIR"' EXIT
 suites=()
 if has ui; then
