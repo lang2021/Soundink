@@ -1,3 +1,7 @@
+# V0.18.11 · 2026-12-30
+
+- Keep collision suffixes in filenames while new-note headings and sidebar titles retain the template title. Focus the blank body below the heading on creation in both editors, including requests made before WebKit loads. Build 67.
+
 # V0.18.10 · 2026-12-30
 
 - Copy table text as cell values, with tabs between columns and newlines between rows. Preserve HTML table slices for structured paste and verify exact plain-text output for 北极星. Build 66.

@@ -60,7 +60,7 @@ struct HybridEditor: NSViewRepresentable {
         private var projectedTitle = false
         private var generation = 0
         private var reclaiming = false
-        private var pendingFocus: Bool?
+        private var pendingFocus: (title: Bool, body: Bool)?
         private var monitor: Any?
         private var images: Task<Void, Never>?
         private var links: [String: String] = [:]
@@ -145,7 +145,7 @@ struct HybridEditor: NSViewRepresentable {
                       let state = try? JSONSerialization.jsonObject(with: data) else { fail(); return }
                 send("style", ["style": state])
             }
-            if let pendingFocus { focus(title: pendingFocus) }
+            if let pendingFocus { focus(title: pendingFocus.title, body: pendingFocus.body) }
         }
         private func loadImages(_ text: String, file: URL) {
             images?.cancel()
@@ -226,11 +226,11 @@ struct HybridEditor: NSViewRepresentable {
             return true
         }
 
-        func focus(title: Bool = false) {
-            guard ready else { pendingFocus = title; return }
+        func focus(title: Bool = false, body: Bool = false) {
+            guard ready else { pendingFocus = (title, body); return }
             pendingFocus = nil
             web?.window?.makeFirstResponder(web)
-            send("focus", ["all": title])
+            send("focus", ["all": title, "body": body])
         }
         func format(_ action: MarkdownAction, rows: Int = 3, cols: Int = 3) {
             guard !composing else { return }
