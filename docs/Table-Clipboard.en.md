@@ -2,6 +2,8 @@
 
 V0.18.10, build 66. Regression entry point is ReadingTests.testTableClipboardKeepsCellStructure, selected by the UI quality gate.
 
+**V0.19.0:** The default manuscript now uses the accepted original Scratch React editor and beautiful-mermaid. See [current integration and boundaries](Reference-Editor.en.md). The earlier implementation and checks below remain a legacy regression record. `ReferenceEditorTests` exercises the shipped manuscript, including original presentation, rectangular clipboard, fonts, diagram SVG, printing and storage guards. Diagram syntax support follows the pinned original renderer; the old full Mermaid engine is not the default.
+
 ## Symptom and cause
 
 Copy and paste worked for ordinary text after focus returned to the manuscript. Copying a rectangular table selection through the macOS responder action produced no clipboard data. A DOM-only copy test missed this distinction.

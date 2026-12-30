@@ -4,6 +4,10 @@
 
 2026-12-27 · 对照 Scratch 9a0cf13，基于 SoundCanvas V0.12.1。原清单记录的是 V0.11.7 的观察。复用 Scratch 的 TipTap 扩展、代码语言配置和块公式行为。Swift 继续管理文件、录音和历史。
 
+## V0.19.0 正式版覆盖说明
+
+默认正文已改用验收通过的原版 Scratch React 编辑器。[正式接入说明](Reference-Editor.md)定义现有入口、检查和本轮选择的原版行为。下方 V0.18.14 条目保留为前版渲染器基线，不能当作新版默认功能声明。ReferenceEditorTests 验证正式原版编辑器；原生笔记库、历史与音频检查继续适用。
+
 ## 验收记录
 
 截至 V0.18.14，真实 WebKit 交互集中在 ReadingTests.testHybridEditorRoundTrip 和 ClipboardTests。独立文件样本在 JournalToolsTests 中。下表列出实际检查和适用范围。

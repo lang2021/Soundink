@@ -4,6 +4,10 @@
 
 The original comparison on 2026-12-27 used Scratch 9a0cf13 and SoundCanvas V0.12.1; the earlier checklist observed V0.11.7. Reuse includes TipTap extensions, code languages and block math. Swift owns files, recording and history.
 
+## V0.19.0 production override
+
+The default manuscript now uses the accepted original Scratch React editor. [Production integration](Reference-Editor.en.md) defines current entry points, checks and intentional reference behavior. The V0.18.14 rows below remain the previous renderer's baseline, not claims about the new default. ReferenceEditorTests checks the shipped original editor; native library, history and audio checks remain applicable.
+
 ## Verification map
 
 As of V0.18.14, actual WebKit interactions are covered mainly by ReadingTests.testHybridEditorRoundTrip and ClipboardTests. JournalToolsTests covers independent file samples.

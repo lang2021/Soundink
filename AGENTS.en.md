@@ -20,6 +20,7 @@ Select the smallest sufficient set based on features and dependencies. Reproduce
 
 | Change | Minimum verification |
 | --- | --- |
+| Isolated ScratchPreview or its launch/tests | Pinned-source hashes, copy-boundary tests, frontend build and standalone native WebKit acceptance; no production deployment or audio inference |
 | Docs and acceptance images | Git diff check |
 | Hooks, CI and gates | Shell and YAML syntax, gate selection |
 | Local CD, packaging, Makefile, Soundink.command and deployment hooks | Gate syntax, bundle, isolated upgrade, running protection and rollback without touching the real installation |
@@ -43,3 +44,9 @@ The local and CI entry point is script/quality_gate.sh. Sidebar owns the desktop
 - Deploy to ~/Applications/Soundink.app on this Mac. Follow the [deployment guide](docs/Local-CD.en.md). Set version and increment macBuild in Sidebar/package.json and synchronize the package-lock.json root version.
 - With local CD enabled, normal merges automatically check and package. Use make status. When running, the app defers installation. Use make deploy manually. Never force quit, overwrite an active app or rewrite the notes directory.
 - Reuse checks only when baseline, tree and check record match. Verify the installed version, signature, self-check and rollback point after merging.
+
+ScratchPreview owns a separate experimental npm package and standalone host. The preview group does not imply production UI changes. Keep copied upstream sources byte-identical and implement host adaptation outside upstream/. Never register the preview as the default Markdown handler or point it at production notes.
+
+## Production reference editor
+
+ScratchPreview/upstream is also the production manuscript source from V0.19.0. Shared upstream, host shims and production-wrapper changes require both preview and production UI/journal checks. `ReferenceEditorTests` exercises the shipped resource and native clipboard/storage bridge; `ReadingTests` and `ClipboardTests` retain the previous renderer's regression baseline. Never treat the legacy fixture as evidence for the new production editor. The source fingerprint gate applies to both. Keep native save/error guards, source mode, recording projection and generation ownership. A blocked serializer must prevent checkpoints, switching and quitting until undo or explicit discard.

@@ -1,3 +1,9 @@
+# V0.19.0 · Production Scratch editor · 2026-12-30
+
+- Promote the accepted original Scratch manuscript into production, build 72: pinned React editor, original typography, Chinese FontFace, code controls, math and beautiful-mermaid. Preserve native library, audio, history and settings ownership.
+- Adapt native ordered clipboard operations and template focus outside upstream sources. Block unsafe serializer writes, isolate undo across notes, replace duplicate format/width controls, and include production resources in local CD verification.
+- Keep the standalone copy-only preview and provenance gate. See [production editor boundaries](docs/Reference-Editor.en.md).
+
 # V0.18.15 · 2026-12-30
 
 - Restore Scratch's pinned Typography foundation and editor classes. Align list indentation, quotes, page spacing, wrapping and code-block presentation; restore complete font stacks and Chinese-font priority. Keep existing typography preferences and blue link actions. Build 71.

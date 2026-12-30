@@ -37,9 +37,13 @@ class LocalWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     func receive(_ body: [String: Any]) {}
     func fallback() {}
 
+    func configure(_ config: WKWebViewConfiguration) {}
+    func load(_ view: WKWebView, resource: URL) -> Bool { false }
+
     final func makeView(resource: URL?, name: String, label: String) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        configure(config)
         config.userContentController.add(self, name: name)
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
@@ -53,7 +57,7 @@ class LocalWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             return web
         }
         resourceDirectory = url.deletingLastPathComponent()
-        web.loadHTMLString(html, baseURL: nil)
+        if !load(web, resource: url) { web.loadHTMLString(html, baseURL: nil) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
             if self?.ready == false { self?.fail() }
         }

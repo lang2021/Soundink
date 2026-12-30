@@ -127,7 +127,7 @@ struct DiaryView: View {
                 }
                 VStack(spacing: 0) {
                     topBar(compact: proxy.size.width - (hidden || focused ? 85 : width) < 620)
-                    if !focused, idle, let entry = recorder.selected, editor.page != nil, !editor.raw, !editor.sourceMode {
+                    if !showsRichNote, !focused, idle, let entry = recorder.selected, editor.page != nil, !editor.raw, !editor.sourceMode {
                         if toolbarFailed {
                             Text(ui("格式栏加载失败，仍可编辑 Markdown", "Formatting unavailable. You can still edit Markdown.")).font(.caption).foregroundStyle(ink.secondary)
                                 .frame(height: 36)
@@ -251,6 +251,9 @@ struct DiaryView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             recorder.checkForUpdates()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .referenceWidthChanged)) { event in
+            if let change = event.object as? ReferenceWidthChange { reading.setWidth(change.preset, points: change.points) }
         }
         .onChange(of: editor.raw) { copied = false; find.close(restore: false) }
         .onChange(of: editor.draft) {
@@ -405,7 +408,7 @@ struct DiaryView: View {
             if editor.page != nil {
                 Group {
                     if showsRichNote {
-                        ManuscriptHost(editor: HybridEditor(editor: editor, find: find, entry: entry.id, dark: ink.dark,
+                        ManuscriptHost(editor: HybridEditor(referenceFocused: focused, editor: editor, find: find, entry: entry.id, dark: ink.dark,
                                      reading: reading.style, liveWidth: liveWidth,
                                      leave: { if !discard && editor.saveError == nil { recorder.saveEdits() } },
                                      back: { perform(.list) }, fallback: { fallbackID = entry.id },
@@ -419,7 +422,7 @@ struct DiaryView: View {
                     }
                 }
                     .overlay {
-                        if !editor.sourceMode {
+                        if !showsRichNote && !editor.sourceMode {
                             ColumnHandles(reading: reading, liveWidth: $liveWidth, color: NSColor(ink.secondary))
                         }
                     }

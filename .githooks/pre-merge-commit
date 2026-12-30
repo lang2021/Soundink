@@ -9,6 +9,7 @@ if git diff --quiet && [[ "$tree" == "$(git write-tree)" ]]; then
         printf '%s %s\n' "$(git rev-parse HEAD)" "$tree"
         if [[ -f Sidebar/dist/Sidebar.html && -f Sidebar/dist/Manuscript.html && -f Sidebar/dist/Sidebar-Licenses.txt ]]; then
             git hash-object Sidebar/dist/Sidebar.html Sidebar/dist/Manuscript.html Sidebar/dist/Mermaid.js Sidebar/dist/Sidebar-Licenses.txt
+            while IFS= read -r file; do git hash-object "$file"; done < <(rg --files --hidden --no-ignore Sidebar/dist/reference | LC_ALL=C sort)
         fi
     } > .build/cd-checked
 fi

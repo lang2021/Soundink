@@ -55,6 +55,17 @@ class QualityPlanTests(unittest.TestCase):
         for f in ["Refiner/refine.py", "Sources/SoundCanvas/LocalProof.swift", "Tests/refiner_test.py"]:
             self.assertEqual(plan([f]), "bundle journal node refiner swift ui")
 
+    def test_isolated_scratch_preview_scope(self):
+        for path in ["ScratchPreview/Preview.tsx", "ScratchPreview/PreviewHost.swift", "script/scratch_preview.sh", "Tests/scratch_preview_test.py"]:
+            self.assertEqual(plan([path]), "gate preview")
+        self.assertNotIn("preview", plan(["Sidebar/src/editor/Editor.ts"]))
+
+    def test_reference_editor_dependencies_cover_production_and_preview(self):
+        for path in ["ScratchPreview/Production.tsx", "ScratchPreview/production/clipboard.ts", "ScratchPreview/host/core.ts", "ScratchPreview/upstream/src/components/editor/Editor.tsx"]:
+            self.assertEqual(plan([path]), "gate journal node preview swift ui")
+        for path in ["Sources/SoundCanvas/ReferenceServices.swift", "Tests/SoundCanvasTests/ReferenceEditorTests.swift"]:
+            self.assertEqual(plan([path]), "journal node swift ui")
+
     def test_gate_changes(self):
         self.assertEqual(plan([".github/workflows/quality.yml", "script/quality_gate.sh"]), "gate")
 
@@ -75,7 +86,7 @@ class QualityPlanTests(unittest.TestCase):
     def test_unknown_code_and_explicit_full(self):
         for paths in [["Package.swift"], ["Sources/SoundCanvas/New.swift"], ["Tests/new.py"]]:
             self.assertEqual(plan(paths), plan([], full=True))
-        self.assertEqual(plan(["README.md"], full=True), "audio bundle cd cli full gate journal model node refiner swift transcript ui")
+        self.assertEqual(plan(["README.md"], full=True), "audio bundle cd cli full gate journal model node preview refiner swift transcript ui")
 
     @patch("quality_plan.subprocess.run")
     @patch("quality_plan.git")

@@ -1,0 +1,412 @@
+import SwiftUI
+import WebKit
+import XCTest
+
+@testable import SoundCanvas
+
+@MainActor
+final class ReferenceEditorTests: XCTestCase {
+  @MainActor private final class Fixture {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let editor = JournalEditor()
+    let find = PageSearch()
+    let window: NSWindow
+    let host: NSHostingView<HybridEditor>
+    let web: WKWebView
+    private let savedClipboard: [[(NSPasteboard.PasteboardType, Data)]]
+
+    init(_ source: String = "Alpha Beta", onTerm: @escaping (String)->Void = {_ in}) async throws {
+      let resource = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      let file = folder.appending(path: "clipboard.md")
+      try source.write(to: file, atomically: true, encoding: .utf8)
+      let entry = try Entry.openedMarkdown(file)
+      try editor.open(entry, root: folder)
+      window = NSWindow(
+        contentRect: .init(x: 0, y: 0, width: 700, height: 500),
+        styleMask: [.titled,.closable], backing: .buffered, defer: false)
+      host = NSHostingView(
+        rootView: HybridEditor(
+          resource: URL(fileURLWithPath: resource).deletingLastPathComponent().appending(
+            path: "reference/production.html"),
+          editor: editor, find: find, entry: entry.id, dark: false, reading: ReadingStyle(),
+          liveWidth: nil,
+          leave: {}, back: {}, fallback: { XCTFail("Unexpected native fallback") }, addTerm:onTerm))
+      window.isReleasedWhenClosed = false
+      window.contentView = host
+      window.makeKeyAndOrderFront(nil)
+      NSApp.activate(ignoringOtherApps:true)
+      host.layoutSubtreeIfNeeded()
+      func locate(_ view: NSView) -> WKWebView? {
+        if let web = view as? WKWebView { return web }
+        return view.subviews.compactMap(locate).first
+      }
+      web = try XCTUnwrap(locate(host))
+      savedClipboard =
+        NSPasteboard.general.pasteboardItems?.map { item in
+          item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
+        } ?? []
+      try await until(
+        "return !!document.querySelector('.ProseMirror')?.editor && document.querySelector('.ProseMirror').textContent.length > 0 && window.referenceState?.().loading === false"
+      )
+      _ = try await js("editor.commands.focus()")
+      window.makeFirstResponder(web)
+      try await Task.sleep(for: .milliseconds(600))
+    }
+
+    func show(_ id: String, style: ReadingStyle = ReadingStyle()) {
+      host.rootView = HybridEditor(resource: host.rootView.resource,
+        editor: editor, find: find, entry: id, dark: false, reading: style, liveWidth:nil,
+        leave:{},back:{},fallback:{XCTFail("Unexpected native fallback")})
+    }
+
+    func close() {
+      window.orderOut(nil)
+      window.contentView = nil
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.writeObjects(
+        savedClipboard.map { values in
+          let item = NSPasteboardItem()
+          for (type, data) in values { item.setData(data, forType: type) }
+          return item
+        })
+      try? FileManager.default.removeItem(at: folder)
+    }
+
+    func js(_ script: String, _ args: [String: Any] = [:]) async throws -> Any? {
+      try await web.callAsyncJavaScript(
+        "const editor = document.querySelector('.ProseMirror')?.editor; " + script,
+        arguments: args, in: nil, contentWorld: .page)
+    }
+
+    func until(_ script: String, _ args: [String: Any] = [:]) async throws {
+      for _ in 0..<100 {
+        if try await js(script, args) as? Bool == true { return }
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      XCTFail("Timed out waiting for " + script)
+      throw Failure("Clipboard condition timed out")
+    }
+
+    func draft(_ expected: String) async throws {
+      for _ in 0..<100 {
+        if editor.draft == expected { return }
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      XCTAssertEqual(editor.draft, expected)
+    }
+
+    func select(_ needle: String) async throws {
+      let found = try await js(
+        """
+        let found = false;
+        editor.state.doc.descendants((node, pos) => {
+            if (!found && node.isText && node.text.includes(needle)) {
+                const from = pos + node.text.indexOf(needle);
+                editor.commands.setTextSelection({from, to: from + needle.length});
+                found = true;
+            }
+        });
+        return found;
+        """, ["needle": needle])
+      XCTAssertEqual(found as? Bool, true)
+    }
+
+    func command(_ action: String) {
+      XCTAssertTrue(find.rich?.performEditingCommand(action) == true)
+    }
+
+    func setClipboard(_ text: String) {
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    func waitForClipboard(_ text: String) async throws {
+      for _ in 0..<100 {
+        if NSPasteboard.general.string(forType: .string) == text { return }
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      XCTAssertEqual(NSPasteboard.general.string(forType: .string), text)
+    }
+  }
+
+  func testImmediateCutPasteWaitsForClipboardWrite() async throws {
+    let f = try await Fixture()
+    defer { f.close() }
+    _ = try await f.js(
+      "const original = window.manuscriptEditingCommand; window.manuscriptEditingCommand = async c => { await new Promise(resolve => setTimeout(resolve,40)); return original(c) }"
+    )
+    try await f.select("Alpha")
+    f.setClipboard("STALE")
+    f.command("cut")
+    f.command("paste")
+    try await f.until(
+      "return editor.state.doc.textContent === 'Alpha Beta' && editor.state.selection.empty")
+    XCTAssertEqual(NSPasteboard.general.string(forType: .string), "Alpha")
+    f.command("undo")
+    try await f.until("return editor.state.doc.textContent === ' Beta'")
+    f.command("undo")
+    try await f.until("return editor.state.doc.textContent === 'Alpha Beta'")
+  }
+
+  func testCutSelectAllPasteMaintainsCommandOrder() async throws {
+    let f = try await Fixture()
+    defer { f.close() }
+    _ = try await f.js(
+      "const original = window.manuscriptEditingCommand; window.manuscriptEditingCommand = async c => { await new Promise(resolve => setTimeout(resolve,30)); return original(c) }"
+    )
+    try await f.select("Alpha")
+    f.setClipboard("STALE")
+    f.command("cut")
+    f.command("selectAll")
+    f.command("paste")
+    try await f.until(
+      "return editor.state.doc.textContent === 'Alpha' && editor.state.selection.empty")
+    XCTAssertEqual(NSPasteboard.general.string(forType: .string), "Alpha")
+  }
+
+  func testWholeAndPartialTablesCopyRectangularValues() async throws {
+    let f = try await Fixture("| A | B |\n| --- | --- |\n| 北极星 | Beta |\n| Gamma | Delta |")
+    defer { f.close() }
+    for (anchor, head, text) in [
+      (0, 5, "A\tB\n北极星\tBeta\nGamma\tDelta"), (5, 0, "A\tB\n北极星\tBeta\nGamma\tDelta"),
+      (2, 3, "北极星\tBeta"), (2, 4, "北极星\nGamma"),
+    ] {
+      _ = try await f.js(
+        "const cells=[];editor.state.doc.descendants((node,pos)=>{if(['tableCell','tableHeader'].includes(node.type.name))cells.push(pos)}); editor.commands.setCellSelection({anchorCell:cells[anchor],headCell:cells[head]})",
+        ["anchor": anchor, "head": head])
+      f.setClipboard("OLD")
+      f.command("copy")
+      try await f.waitForClipboard(text)
+      XCTAssertTrue(NSPasteboard.general.string(forType: .html)?.contains("<table") == true)
+    }
+    f.command("selectAll")
+    f.command("copy")
+    try await f.waitForClipboard("A\tB\n北极星\tBeta\nGamma\tDelta")
+  }
+
+  func testCutCommitRejectsAChangedSelection() async throws {
+    let f = try await Fixture()
+    defer { f.close() }
+    try await f.select("Alpha")
+    _ = try await f.js(
+      """
+      const original = window.manuscriptEditingCommand;
+      window.manuscriptEditingCommand = c => {
+          const result = original(c);
+          if (c.action === 'cut') editor.commands.setTextSelection({from:7,to:11});
+          if (c.action === 'commitCut') window.cutRejected = result.applied === false;
+          return result;
+      };
+      """)
+    f.command("cut")
+    try await f.until(
+      "return window.cutRejected === true && editor.state.doc.textContent === 'Alpha Beta'")
+    XCTAssertEqual(NSPasteboard.general.string(forType: .string), "Alpha")
+  }
+
+  func testCodeClipboardCopiesRawTextAndRoundTrips() async throws {
+    let f = try await Fixture("```swift\nlet alpha = 1\n\tlet beta = 2\n```")
+    defer { f.close() }
+    try await f.select("alpha")
+    f.command("copy")
+    try await f.waitForClipboard("alpha")
+    try await f.select("beta")
+    f.command("paste")
+    try await f.until("return editor.state.doc.textContent === 'let alpha = 1\\n\\tlet alpha = 2'")
+    f.command("undo")
+    try await f.until("return editor.state.doc.textContent === 'let alpha = 1\\n\\tlet beta = 2'")
+    try await f.select("let alpha = 1\n\tlet beta = 2")
+    f.command("copy")
+    try await f.waitForClipboard("let alpha = 1\n\tlet beta = 2")
+  }
+
+  func testOriginalCoreAppearanceAndNoDuplicateHeader() async throws {
+    let f = try await Fixture("# Title\n\n- First\n  - Nested\n\n> Quote\n\n`code` and [link](https://example.com)")
+    defer { f.close() }
+    try await f.until("return document.querySelector('[data-format-bar]') !== null && document.querySelector('.ProseMirror ul ul') !== null")
+    let size = try await f.js("return getComputedStyle(document.querySelector('.ProseMirror')).fontSize") as? String
+    XCTAssertEqual(size,"15px")
+    let hidden = try await f.js("return getComputedStyle(document.querySelector('[data-tauri-drag-region]')).display") as? String
+    XCTAssertEqual(hidden,"none")
+    XCTAssertFalse(f.editor.dirty)
+  }
+
+  func testSafeEditSaveRevisionAndReopen() async throws {
+    let f = try await Fixture("# Template\n\nBody")
+    defer { f.close() }
+    _ = try await f.js("editor.commands.insertContentAt(editor.state.doc.content.size-1,' updated')")
+    try await f.until("return editor.state.doc.textContent.includes('updated')")
+    for _ in 0..<100 { if f.editor.dirty { break }; try await Task.sleep(for:.milliseconds(20)) }
+    let diagnostic = try await f.js("return window.referenceState()")
+    XCTAssertTrue(f.editor.dirty, String(describing: diagnostic))
+    try f.editor.save()
+    let entry = try Entry.openedMarkdown(f.folder.appending(path:"clipboard.md"))
+    try f.editor.open(entry,root:f.folder)
+    XCTAssertTrue(f.editor.displayedText?.contains("Body updated") == true)
+  }
+
+  func testUnsafeSerializationBlocksStorageUntilUndo() async throws {
+    let source = "# Title\n\n[`literal`](https://example.com/target)\n\nBody"
+    let f = try await Fixture(source)
+    defer { f.close() }
+    _ = try await f.js("editor.commands.insertContentAt(editor.state.doc.content.size-1,' updated')")
+    for _ in 0..<100 { if f.editor.representationError != nil { break }; try await Task.sleep(for:.milliseconds(20)) }
+    XCTAssertNotNil(f.editor.representationError)
+    XCTAssertThrowsError(try f.editor.save())
+    XCTAssertEqual(try String(contentsOf:f.folder.appending(path:"clipboard.md"),encoding:.utf8),source)
+    f.command("undo")
+    for _ in 0..<100 { if f.editor.representationError == nil { break }; try await Task.sleep(for:.milliseconds(20)) }
+    XCTAssertNil(f.editor.representationError)
+  }
+
+  func testFocusNewNoteStartsAfterTemplate() async throws {
+    let f = try await Fixture("# Template")
+    defer { f.close() }
+    f.find.rich?.focus(body:true)
+    try await f.until("return editor.state.doc.childCount === 2 && editor.state.selection.$from.parent.type.name === 'paragraph'")
+  }
+
+  func testSwitchClearsUndoAndRejectsStaleDraft() async throws {
+    let f = try await Fixture("First note")
+    defer { f.close() }
+    _ = try await f.js("editor.commands.insertContentAt(1,'Edited ')")
+    for _ in 0..<100 { if f.editor.dirty { break }; try await Task.sleep(for:.milliseconds(20)) }
+    try f.editor.save()
+    let file=f.folder.appending(path:"second.md")
+    try "Second note".write(to:file,atomically:true,encoding:.utf8)
+    let entry=try Entry.openedMarkdown(file)
+    try f.editor.open(entry,root:f.folder)
+    f.show(entry.id)
+    try await f.until("return editor.state.doc.textContent === 'Second note' && window.referenceState().loading === false")
+    _ = try await f.js("window.webkit.messageHandlers.manuscript.postMessage({action:'change',text:'STALE',generation:1})")
+    try await Task.sleep(for:.milliseconds(100))
+    XCTAssertFalse(f.editor.dirty)
+    f.command("undo")
+    try await f.until("return editor.state.doc.textContent === 'Second note'")
+    XCTAssertFalse(f.editor.dirty)
+  }
+
+  func testFontsDiagramAndLocalImageUseOriginalCore() async throws {
+    let f=try await Fixture("# Fonts\n\n```mermaid\nflowchart LR\nA --> B\n```\n\n![local](pixel.png)")
+    defer {f.close()}
+    let pixel=Data(base64Encoded:"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==")!
+    try pixel.write(to:f.folder.appending(path:"pixel.png"))
+    _ = try await f.js("const i=document.querySelector('.ProseMirror img');i.src=i.src+'&retry=1'")
+    try await f.until("return document.querySelector('.ProseMirror img')?.naturalWidth === 1")
+    try await f.until("return document.querySelector('.mermaid-diagram svg') !== null")
+    var style=ReadingStyle()
+    style.family = .serif
+    style.chinese="PingFang SC"
+    f.show(try XCTUnwrap(f.editor.document?.id),style:style)
+    try await f.until("return getComputedStyle(document.querySelector('.ProseMirror')).fontFamily.includes('Georgia') && [...document.fonts].some(f=>f.family.includes('Scratch Chinese Text')&&f.status==='loaded')")
+  }
+
+  func testPrivateAcceptanceDocumentUsesCopy() async throws {
+    guard let path=ProcessInfo.processInfo.environment["SOUNDINK_TEST_REFERENCE_DOCUMENT"] else {throw XCTSkip("Optional private-copy acceptance")}
+    let original=try Data(contentsOf:URL(fileURLWithPath:path))
+    let f=try await Fixture(String(decoding:original,as:UTF8.self))
+    defer {f.close()}
+    XCTAssertFalse(f.editor.dirty)
+    let structure=try await f.js("return {headings:document.querySelectorAll('.ProseMirror h1,.ProseMirror h2,.ProseMirror h3').length,lists:document.querySelectorAll('.ProseMirror ul,.ProseMirror ol').length}") as? [String:Int]
+    XCTAssertGreaterThan(structure?["headings"] ?? 0,0)
+    XCTAssertGreaterThan(structure?["lists"] ?? 0,0)
+    _ = try await f.js("editor.commands.insertContentAt(editor.state.doc.content.size-1,' Acceptance marker')")
+    for _ in 0..<100 {if f.editor.dirty||f.editor.representationError != nil {break};try await Task.sleep(for:.milliseconds(20))}
+    XCTAssertNil(f.editor.representationError)
+    try f.editor.save()
+    XCTAssertTrue(try String(contentsOf:f.folder.appending(path:"clipboard.md"),encoding:.utf8).contains("Acceptance marker"))
+    XCTAssertEqual(try Data(contentsOf:URL(fileURLWithPath:path)),original)
+  }
+
+  func testUnsafeExplicitDiscardReloadsSafeDocument() async throws {
+    let f=try await Fixture("[`literal`](https://example.com/target)\n\nBody")
+    defer {f.close()}
+    _ = try await f.js("editor.commands.insertContentAt(editor.state.doc.content.size-1,' Unsafe')")
+    for _ in 0..<100 {if f.editor.representationError != nil {break};try await Task.sleep(for:.milliseconds(20))}
+    XCTAssertNotNil(f.editor.representationError)
+    f.editor.cancel()
+    try await f.until("return !editor.state.doc.textContent.includes('Unsafe') && window.referenceState().loading === false")
+    XCTAssertNil(f.editor.representationError)
+  }
+    func testHybridRecordingKeepsTimestampAndAudio() async throws {
+        _ = NSApplication.shared
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let stamp = "2026年12月26日 星期六 10:25:31"
+        let original = "# \(stamp)\n\n\(AudioReference.recording)\n\n上午的记录。下午见到朋友。\n"
+        try Data(stamp.utf8).write(to: folder.appending(path: "started"))
+        try Data("audio".utf8).write(to: folder.appending(path: "audio.wav"))
+        try Data(original.utf8).write(to: folder.appending(path: "original.md"))
+        let entry = try Entry(folder)
+        let editor = JournalEditor(), find = PageSearch()
+        try editor.open(entry, root: folder)
+        let view = HybridEditor(resource: URL(fileURLWithPath: path).deletingLastPathComponent().appending(path: "reference/production.html"), editor: editor, find: find,
+                                entry: entry.id, dark: false, reading: ReadingStyle(), liveWidth: 540,
+                                leave: {}, back: {}, fallback: { XCTFail("native fallback") })
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 700, height: 540),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: view)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let web = try XCTUnwrap(locateReferenceWeb(host))
+        editor.edit()
+        find.open(replace: true)
+        find.query = "朋友"
+        for _ in 0..<100 where find.ranges.isEmpty { try await Task.sleep(for: .milliseconds(35)) }
+        XCTAssertEqual(find.ranges.count, 1)
+        let heading = try await web.evaluateJavaScript("document.querySelector('h1')?.textContent")
+        XCTAssertEqual(heading as? String, "上午的记录。")
+        find.replacement = "同学"
+        find.replace(all: false)
+        for _ in 0..<100 where !editor.dirty { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertEqual(editor.snapshot, original.replacingOccurrences(of: "朋友", with: "同学"))
+        XCTAssertEqual(editor.attachments.count, 1)
+    }
+
+    private func locateReferenceWeb(_ view:NSView)->WKWebView? {
+        if let web=view as? WKWebView{return web}
+        return view.subviews.compactMap(locateReferenceWeb).first
+    }
+
+  func testOriginalLinkCommandAndNestedInputClipboard() async throws {
+    let f=try await Fixture("[Alpha](https://example.com/path) Beta")
+    defer {f.close()}
+    try await f.select("Alpha")
+    f.find.rich?.format(.link)
+    try await f.until("return document.querySelector('.tippy-content input[type=url]') !== null")
+    _ = try await f.js("const field=document.querySelector('.tippy-content input[type=url]');field.focus();field.select()")
+    f.command("copy")
+    try await f.waitForClipboard("https://example.com/path")
+    f.setClipboard("https://example.org/new")
+    f.command("paste")
+    try await f.until("return document.querySelector('.tippy-content input[type=url]').value === 'https://example.org/new' && editor.state.doc.textContent === 'Alpha Beta'")
+  }
+
+  func testSelectionContextMenuKeepsGlossaryEntry() async throws {
+    var term=""
+    let f=try await Fixture("Alpha Beta",onTerm:{term=$0})
+    defer {f.close()}
+    try await f.select("Alpha")
+    _ = try await f.js("editor.view.dom.querySelector('p').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:690,clientY:490}))")
+    try await f.until("return document.querySelectorAll('.soundink-context-menu [role=menuitem]').length === 4")
+    let bounds=try await f.js("const box=document.querySelector('.soundink-context-menu').getBoundingClientRect();return box.right<=innerWidth && box.bottom<=innerHeight") as? Bool
+    XCTAssertEqual(bounds,true)
+    _ = try await f.js("document.querySelector('.soundink-context-menu button:last-child').click()")
+    for _ in 0..<100 {if term == "Alpha" {break};try await Task.sleep(for:.milliseconds(20))}
+    XCTAssertEqual(term,"Alpha")
+  }
+
+  func testReferencePrintIncludesLastParagraphAcrossPages() async throws {
+    let text=(1...60).map{"Paragraph \($0): "+String(repeating:"Body content. ",count:8)}.joined(separator:"\n\n")
+    let f=try await Fixture(text)
+    defer {f.close()}
+    let pdf=try await HybridEditor.Coordinator.printPDF(f.web,info:NSPrintInfo.shared)
+    XCTAssertGreaterThan(pdf.pageCount,1)
+    XCTAssertTrue(pdf.string?.contains("Paragraph 60:") == true)
+    XCTAssertFalse(f.editor.dirty)
+  }
+}

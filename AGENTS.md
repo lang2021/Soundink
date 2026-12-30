@@ -22,6 +22,7 @@
 
 | 改动 | 默认验证 |
 | --- | --- |
+| 独立 ScratchPreview、启动及其测试 | 固定源码校验、副本边界测试、前端构建与独立原生 WebKit 验收；不部署正式版，不跑语音模型 |
 | 文档和验收图 | Git 差异检查 |
 | 合并钩子、CI、门禁脚本 | Shell 和 YAML 语法、门禁选择测试 |
 | 本机 CD、打包脚本、Makefile、Soundink.command 与部署钩子 | 门禁语法、应用包与隔离升级、运行保护和回退测试，不操作真实安装 |
@@ -46,3 +47,9 @@
 - 发布目标为这台 Mac 上的 `~/Applications/Soundink.app`。[部署和升级指南](docs/Local-CD.md) 列出命令与失败处理。桌面发版在 `Sidebar/package.json` 维护 version 和递增的 macBuild，同步 package-lock.json 根版本。
 - 主仓库启用本机 CD 后，正常合并会自动检查和打包。用 `make status` 确认安装结果，应用正在运行时只备好发布包。手动执行 `make deploy` 完成升级，禁止强退、直接覆盖正在使用的包或重写笔记目录。
 - 只有基线、文件树与检查记录一致时才复用合并门禁。Git 合并成功不代表部署成功，发布前还应核对版本、签名、自检与回退点。
+
+ScratchPreview 使用独立试验 npm 包和宿主，preview 分组不代表正式版 UI 改动。上游源码保持逐字节一致，宿主适配放在 upstream/ 之外。预览不得注册为 Markdown 默认程序，也不得指向正式笔记。
+
+## 正式版参考编辑器
+
+V0.19.0 起 ScratchPreview/upstream 同时是正式正文源码。修改共享上游、宿主适配及正式包装层，必须同时运行 preview 和正式 UI／笔记检查。`ReferenceEditorTests` 验证出包资源及原生剪贴板／存储桥；`ReadingTests` 和 `ClipboardTests` 保留前版渲染器回归基线，不能将旧夹具当作新版正式验收证据。来源指纹门禁同时约束两者。保留原生保存／错误保护、源码模式、录音投影及代际归属。序列化被阻止时，检查点、切换及退出都必须等待撤销或用户明确放弃。

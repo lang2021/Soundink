@@ -68,6 +68,8 @@ def verify(app, revision=None):
         resources.append("Manuscript.html")
     if int(data["CFBundleVersion"]) >= 58:
         resources.append("Mermaid.js")
+    if int(data["CFBundleVersion"]) >= 72:
+        resources.append("ReferenceWeb/production.html")
     for name in resources:
         if not (app / "Contents/Resources" / name).stat().st_size:
             raise ValueError(f"资源为空 {name}")
@@ -292,6 +294,7 @@ def checks_for(head):
         print("已复用合并前通过的同一份代码检查。")
         checks = output(*gate, "--plan", "--base", parent)
         assets = ["Sidebar/dist/Sidebar.html", "Sidebar/dist/Manuscript.html", "Sidebar/dist/Mermaid.js", "Sidebar/dist/Sidebar-Licenses.txt"]
+        assets += sorted(str(p) for p in Path("Sidebar/dist/reference").rglob("*") if p.is_file())
         reuse = ("ui" in checks.split() and all(Path(x).is_file() for x in assets)
                  and stamp[1:] == output("git", "hash-object", *assets).splitlines())
         return checks, reuse
