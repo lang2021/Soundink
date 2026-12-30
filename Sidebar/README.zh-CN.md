@@ -41,3 +41,5 @@
 ReadingTests 覆盖编辑器、原生稿件工具和原生与网页提示衔接，SidebarTests 覆盖笔记列表、组件组合、文件夹交互和滚动。Tests/quality_plan_test.py 检查前端构建归属与退役的根目录网页入口。适配复用组件时保留源码许可声明。
 
 早期组件复用计划和窗口对照记录保存在 V0.18.7 的仓库快照中。[历史 UI 记录](https://github.com/lang2021/Soundink/tree/V0.18.7/docs)
+
+正文同时使用 @tailwindcss/typography 0.5.19、prose、prose-lg 与 dark:prose-invert，必须一起维护；只复制覆盖规则无法重现参考样式。ClipboardTests.testScratchTypographyReferenceMetricsAndTracking 约束实测展示值。

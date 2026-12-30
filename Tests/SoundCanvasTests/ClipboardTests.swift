@@ -125,6 +125,44 @@ final class ClipboardTests: XCTestCase {
     }
   }
 
+  func testScratchTypographyReferenceMetricsAndTracking() async throws {
+    // Independently measured from Scratch 9a0cf13 + Typography 0.5.19,
+    // at 15px / 1.6, not values derived from the implementation under test.
+    let f = try await Fixture("# Heading\n\nBody text.\n\n- One\n  - Two\n    - Three\n\n8. Eight\n9. Nine\n\n> Quote\n\n```swift\nlet x = 1\n```\n\n| A | B |\n| --- | --- |\n| North | South |")
+    defer { f.close() }
+    try await f.until("return document.querySelectorAll('ul').length===3 && !!document.querySelector('.code-block pre')")
+    let metrics: [(String, String, Double)] = [
+      (".prose", "fontSize", 15), (".prose", "lineHeight", 24),
+      (".prose", "paddingTop", 32), (".prose", "paddingBottom", 96),
+      ("h1", "fontSize", 33.75), (".prose > p", "marginBottom", 13.125),
+      ("ul", "paddingInlineStart", 18.75), ("ul ul", "paddingInlineStart", 18.75),
+      ("ul ul ul", "paddingInlineStart", 18.75), ("ol", "paddingInlineStart", 18.75),
+      ("blockquote", "marginTop", 25), ("blockquote", "marginBottom", 25),
+      ("blockquote", "borderLeftWidth", 4), ("blockquote", "fontWeight", 500),
+      (".code-block pre", "fontSize", 13.3333), (".code-block pre", "paddingTop", 32),
+      (".code-block pre", "paddingBottom", 12), ("th", "paddingLeft", 11.25),
+    ]
+    for (selector, property, expected) in metrics {
+      let value = try await f.js("return parseFloat(getComputedStyle(document.querySelector(selector))[property])", ["selector":selector,"property":property]) as? Double
+      XCTAssertEqual(try XCTUnwrap(value), expected, accuracy: 0.03, selector + " " + property)
+    }
+    let semantics = try await f.js("""
+      return getComputedStyle(document.querySelector('blockquote')).fontStyle==='italic' &&
+        getComputedStyle(document.querySelector('blockquote p'),'::before').content!=='none' &&
+        getComputedStyle(document.querySelector('ul ul')).listStyleType==='disc' &&
+        getComputedStyle(document.querySelector('ol')).listStyleType==='decimal' &&
+        document.querySelector('ol').start===8 && document.querySelector('table').classList.contains('not-prose');
+      """)
+    XCTAssertEqual(semantics as? Bool, true)
+    _ = try await f.js("document.getElementById('root').style.letterSpacing='1.5px'")
+    let tracking = try await f.js("return getComputedStyle(document.querySelector('.prose > p')).letterSpacing") as? String
+    XCTAssertEqual(tracking, "1.5px")
+    _ = try await f.js("document.documentElement.classList.add('dark');document.querySelector('.ProseMirror').dir='rtl'")
+    let modes = try await f.js("return getComputedStyle(document.querySelector('ul')).paddingInlineStart==='18.75px' && getComputedStyle(document.querySelector('blockquote')).fontStyle==='italic'")
+    XCTAssertEqual(modes as? Bool, true)
+    XCTAssertFalse(f.editor.dirty)
+  }
+
   func testLocalTableDocumentAcceptance() async throws {
     guard let path = ProcessInfo.processInfo.environment["SOUNDINK_TEST_TABLE_DOCUMENT"] else {
       throw XCTSkip("Optional local document acceptance; private content is never a committed fixture")

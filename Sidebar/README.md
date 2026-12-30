@@ -41,3 +41,5 @@ Use the scoped project gate for frontend changes.
 ReadingTests covers the editor, native note tools and mixed native/web hints. SidebarTests covers the note list, composition, folder interactions and scrolling. Tests/quality_plan_test.py checks frontend build ownership and the retired root web entry points. Keep source notices when adapting the reused components.
 
 Earlier component-reuse plans and window comparisons are recorded in the V0.18.7 repository snapshot. [Historical UI records](https://github.com/lang2021/Soundink/tree/V0.18.7/docs)
+
+The manuscript uses @tailwindcss/typography 0.5.19 with prose, prose-lg and dark:prose-invert. Keep these together; copied editor overrides alone do not reproduce the reference cascade. ClipboardTests.testScratchTypographyReferenceMetricsAndTracking guards measured presentation values.

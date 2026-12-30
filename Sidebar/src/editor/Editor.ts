@@ -43,9 +43,14 @@ function appearance({ language, dark, width, reading: r }: Appearance, root: HTM
   document.documentElement.classList.toggle("dark", dark);
   root.lang = language;
   root.dir = r.direction;
-  const family = r.family === "system-sans" ? "-apple-system" : r.family;
+  const families = {
+    "system-sans": '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+    serif: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+    monospace: "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, 'Courier New', monospace",
+  };
+  const family = families[r.family as keyof typeof families] ?? families["system-sans"];
   const set = (key: string, value: string | number) => root.style.setProperty("--editor-" + key, String(value));
-  set("font-family", r.chinese ? family + ", " + JSON.stringify(r.chinese) : family);
+  set("font-family", r.chinese ? JSON.stringify(r.chinese) + ", " + family : family);
   set("max-width", width + "px");
   set("base-font-size", r.size + "px");
   set("bold-weight", r.weight);
@@ -288,10 +293,10 @@ export function installEditor(post: (event: object) => void) {
               defaultValidate(url) || /^[a-z0-9_.-]+\/(?!\/)[a-z0-9_./-]*$/i.test(url),
           },
         }),
-        InlineCode, ...blocks(send,() => editor), Picture,TaskList,TaskItem.configure({nested:true}),TableKit.configure({table:{resizable:false}}),
+        InlineCode, ...blocks(send,() => editor), Picture,TaskList,TaskItem.configure({nested:true}),TableKit.configure({table:{resizable:false,HTMLAttributes:{class:"not-prose"}}}),
         Frontmatter,Wikilink,...textMarks,Markdown,search],
       content: "",
-      editorProps: { attributes:{class:"prose",spellcheck:"false"},
+      editorProps: { attributes:{class:"prose prose-lg dark:prose-invert",spellcheck:"false"},
         clipboardTextSerializer: (slice, view) => {
           const selection = view.state.selection;
           if (selection instanceof CellSelection || slice.content.childCount === 1 && slice.content.firstChild?.type.name === "table") {
