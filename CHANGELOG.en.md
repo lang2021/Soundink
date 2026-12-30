@@ -1,3 +1,8 @@
+# V0.19.0 · Independent editor preview · 2026-12-30
+
+- Add a standalone copy-only macOS trial using 38 byte-identical Scratch source files, the complete React editor, original typography/fonts, math and beautiful-mermaid. Adapt Tauri host operations outside the imported sources.
+- Keep production V0.18.15 and its notes/settings unchanged. Add a dedicated preview gate for source provenance, copy boundaries and native WebKit editing/font/save regressions. This experimental branch is not a production release.
+
 # V0.18.15 · 2026-12-30
 
 - Restore Scratch's pinned Typography foundation and editor classes. Align list indentation, quotes, page spacing, wrapping and code-block presentation; restore complete font stacks and Chinese-font priority. Keep existing typography preferences and blue link actions. Build 71.

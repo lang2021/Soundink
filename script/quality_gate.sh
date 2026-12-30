@@ -17,6 +17,10 @@ if has refiner; then
     bash -n script/install_refiner.sh
     python3 -B Tests/refiner_test.py
 fi
+if has preview; then
+    python3 -B Tests/scratch_preview_test.py
+    ./script/scratch_preview.sh --test
+fi
 if ! has swift; then exit 0; fi
 
 mkdir -p .build

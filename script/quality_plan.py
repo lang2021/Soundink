@@ -16,7 +16,7 @@ AUDIO = {"AppleCaptions", "AudioCapture", "Captions", "LiveTranscriber", "Speech
 GATE = {"script/quality_gate.sh", "script/quality_plan.py", "Tests/quality_plan_test.py",
         ".github/workflows/quality.yml", ".githooks/pre-merge-commit"}
 CD = {"Soundink.command", "SoundCanvas.command", "script/cd.py", "script/build_and_run.sh", "script/package_app.sh", "Tests/cd_test.py", "Makefile", ".githooks/post-merge"}
-FULL = {"refiner", "cd", "full", "gate", "bundle", "ui", "journal", "audio", "cli", "transcript"}
+FULL = {"preview", "refiner", "cd", "full", "gate", "bundle", "ui", "journal", "audio", "cli", "transcript"}
 RETIRED_WEB_PATHS = {"src", "public", "package.json", "package-lock.json", "index.html", "vite.config.js"}
 
 
@@ -24,6 +24,8 @@ def groups_for(name):
     path = Path(name)
     if name.startswith("docs/") or path.suffix == ".md" or name in {"LICENSE", "Sidebar/LICENSE"}:
         return set()
+    if name.startswith("ScratchPreview/") or name in {"script/scratch_preview.sh", "Tests/scratch_preview_test.py"}:
+        return {"preview", "gate"}
     if name.startswith("Refiner/") or name in {"Tests/refiner_test.py", "script/install_refiner.sh",
             "Sources/SoundCanvas/LocalProof.swift", "Sources/SoundCanvas/ProofViews.swift",
             "Tests/SoundCanvasTests/LocalProofTests.swift"}:
