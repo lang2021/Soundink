@@ -31,3 +31,9 @@ html:has(#root.printing), body:has(#root.printing) {height:auto;overflow:visible
 #root [data-editor-scroll]::-webkit-scrollbar-thumb:active {
   background-color: color-mix(in srgb, var(--color-text) 56%, transparent);
 }
+
+/* Width handles share the content viewport, never the native scrollbar lane. */
+#root [data-editor-content-area] > div:has(> [role="separator"]) {
+  right: 12px;
+  overflow: hidden;
+}

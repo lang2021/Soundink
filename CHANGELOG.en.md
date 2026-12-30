@@ -1,6 +1,6 @@
 # V0.19.2 · 2026-12-30
 
-- Restore the former narrow body scrollbar and hover/drag feedback in the production host, preserving the original Scratch editor. Add production-body dimension/theme/native-drag regression coverage. Build 74.
+- Restore the former narrow body scrollbar and hover/drag feedback in the production host, preserving the original Scratch editor. Add production-body dimension/theme/native-drag regression coverage. Build 75.
 
 # V0.19.1 · 2026-12-30
 
