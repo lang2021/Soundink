@@ -2,7 +2,7 @@
 
 ## Review the error log before development and update it before delivery
 
-Use the [project error log](docs/常见错误与回归.md) for all modules, interactions and reference comparisons during development, diagnosis and review.
+Use the [project error log](docs/Errors-and-Regressions.en.md) for all modules, interactions and reference comparisons during development, diagnosis and review.
 
 1. Search the index by task, symptom and operation. Read matching incidents and include their regression checks in acceptance. For reference work, verify the reference version, actual behavior, expected result and requested differences.
 2. Check prior incidents. Record useful first occurrences. Add or update the entry on the second. On the third, mark the total as three and implement prevention. For each later recurrence, update the count and explain why the last measure failed. Follow the log's counting and escalation rules.
@@ -50,3 +50,5 @@ ScratchPreview owns a separate experimental npm package and standalone host. The
 ## Production reference editor
 
 ScratchPreview/upstream is also the production manuscript source from V0.19.0. Shared upstream, dependency manifests, host shims and production-wrapper changes require both preview and production UI/journal checks. `ReferenceEditorTests` exercises the shipped resource and native clipboard/storage bridge; `ReadingTests` and `ClipboardTests` retain the previous renderer's regression baseline. Never treat the legacy fixture as evidence for the new production editor. The source fingerprint gate applies to both. Keep native save/error guards, source mode, recording projection and generation ownership. A blocked serializer must prevent checkpoints, switching and quitting until undo or explicit discard.
+
+GitHistoryTests belongs to the journal group; shared GitHistory storage uses the same audio/CLI scope as Diary. The journal gate includes verified legacy migration, failure rollback, immutable snapshots and local Git history. Shared Diary/AudioReference changes retain audio replay and CLI coverage.

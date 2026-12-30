@@ -2,6 +2,7 @@ import Foundation
 
 enum Command {
     static let help = """
+    soundcanvas history-migrate
     soundcanvas list
     soundcanvas read <id> [--raw]
     soundcanvas transcribe <id>
@@ -11,6 +12,12 @@ enum Command {
     static func execute(_ args: [String]) throws {
         if args == ["--help"] || args == ["help"] {
             print(help)
+            return
+        }
+        if args == ["history-migrate"] {
+            let count = try GitHistory.migrateLibrary(Entry.root)
+            try GitHistory.compact()
+            print("Migrated history groups: \(count)")
             return
         }
         let entries = try Entry.list()

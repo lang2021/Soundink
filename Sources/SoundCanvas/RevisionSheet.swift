@@ -20,7 +20,7 @@ struct RevisionSheet: View {
     private func revisionLabel(_ text: String) -> String {
         guard ui == .en else { return text }
         let names = ["本地校对": "Local review", "原稿": "Original", "当前笔记": "Current note", "AI 校对稿": "Proofread",
-                     "追加录音": "Recording added", "重转录": "Retranscribed", "编辑": "Edited", "恢复": "Restored"]
+                     "编辑前": "Before edit", "外部修改": "External change", "追加录音": "Recording added", "重转录": "Retranscribed", "编辑": "Edited", "恢复": "Restored"]
         let parts = text.components(separatedBy: "  ")
         guard let first = parts.first, let label = names[first] else { return text }
         return ([label] + parts.dropFirst()).joined(separator: "  ")

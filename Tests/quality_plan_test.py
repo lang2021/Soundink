@@ -41,6 +41,10 @@ class QualityPlanTests(unittest.TestCase):
         self.assertEqual(plan(["Sources/SoundCanvas/JournalPage.swift"]), "journal swift")
         self.assertEqual(plan(["Tests/SoundCanvasTests/TranscriptTests.swift"]), "swift transcript")
 
+    def test_git_history_has_storage_regressions(self):
+        self.assertEqual(plan(["Tests/SoundCanvasTests/GitHistoryTests.swift"]), "journal swift")
+        self.assertEqual(plan(["Sources/SoundCanvas/GitHistory.swift"]), "audio cli journal model swift transcript")
+
     def test_mixed_work_keeps_replay(self):
         scope = plan(["Sidebar/src/theme.css", "Sources/SoundCanvas/AudioCapture.swift"])
         self.assertEqual(scope, "audio journal model node swift transcript ui")

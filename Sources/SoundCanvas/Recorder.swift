@@ -466,11 +466,11 @@ final class Recorder: ObservableObject {
             switch removal {
             case .note(let note):
                 guard canTrash(note.entry) else { return }
-                try note.perform(using: move)
+                try note.perform { try GitHistory.removing($0, perform: move) }
                 library.forget(note.entry.id)
             case .folder(let folder):
                 guard canTrashFolder(folder.id) else { return }
-                try folder.perform(using: move)
+                try folder.perform { try GitHistory.removing($0, perform: move) }
                 library.forgetFolder(folder.id)
             }
             message = ""

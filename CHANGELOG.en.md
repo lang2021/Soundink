@@ -1,3 +1,8 @@
+# V0.20.0 · 2026-12-31
+
+- Move automatic revision history to an application-owned local Git repository, build76. Preserve grouped autosave, immutable historical reads, existing History/Restore controls, external conflicts and attachment relocation.
+- Verify and resume migration of legacy copies, retain original raw bytes in Git, cover interrupted imports, publication rollback, Trash identity and packed storage. Add `soundcanvas history-migrate` for the batch pass.
+
 # V0.19.2 · 2026-12-30
 
 - Restore the former narrow body scrollbar and hover/drag feedback in the production host, preserving the original Scratch editor. Add production-body dimension/theme/native-drag regression coverage. Build 75.

@@ -220,7 +220,7 @@ extension Entry {
     func document() throws -> DocumentSheet {
         let versions = try revisions()
         guard let base = versions.last else { throw Failure("无法读取稿件") }
-        return DocumentSheet(entry: self, versions: versions, base: base, text: try base.read())
+        return DocumentSheet(entry: self, versions: versions, base: base, text: try String(contentsOf:base.id,encoding:.utf8))
     }
 }
 

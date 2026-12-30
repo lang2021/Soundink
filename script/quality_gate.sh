@@ -36,7 +36,7 @@ if has ui; then
     suites+=(ReadingTests SidebarTests ClipboardTests ReferenceEditorTests)
 fi
 if has refiner; then suites+=(LocalProofTests); fi
-if has journal; then suites+=(JournalTests JournalToolsTests RevisionTests); fi
+if has journal; then suites+=(JournalTests JournalToolsTests RevisionTests GitHistoryTests); fi
 if has transcript; then suites+=(TranscriptTests); fi
 if has audio; then suites+=(FinishTests ReplayTests); fi
 if has transcript || has model; then ./script/prepare_vad.sh; fi

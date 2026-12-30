@@ -54,3 +54,5 @@ Scratch 9a0cf13 的 Editor.tsx 使用虚拟选区锚点与交互式 Tippy 地址
 ClipboardTests.testAdjacentLinksWithSameURLKeepSeparateTitleRanges 检查地址相同、标题不同的相邻链接仍各自独立。ReadingTests 只检查可见弹层控件，排除隐藏的悬停按钮。
 
 V0.18.15 排版基准及回归范围见[排版记录](Typography.md)。
+
+从 V0.20.0 起，[本地 Git 历史](History-Storage.md)在应用数据目录支持原有自动历史与恢复流程。GitHistoryTests 增加迁移与故障覆盖。
