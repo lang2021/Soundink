@@ -19,3 +19,5 @@ Compare a real window in light/dark themes, including idle, hover and drag, widt
 ## REF-01 occurrence 4
 
 The V0.19.0 editor migration changed the body container and stylesheet imports. The old `.manuscript` scrollbar selector no longer matched. Existing sidebar/settings assertions still passed because they never exercised the new production body. Restore the requested host styling and add a production-body regression rather than modifying the copied reference editor or importing unrelated sidebar layout rules. This is a newly confirmed migration omission after the earlier typography incidents.
+
+Final-window acceptance found the original width-handle overlay extending over the scrollbar lane. The host now limits and clips that overlay to the content viewport. A production regression checks its right boundary before the native drag. The initial 700px drag test alone did not prove the entire lane was clear; a temporary hit-test probe also missed this overlap. Compare geometry and actual track clicks in the real window.

@@ -257,6 +257,17 @@ final class ReferenceEditorTests: XCTestCase {
     }
     f.show(f.host.rootView.entry)
     try await f.until("return !document.documentElement.classList.contains('dark')")
+    for viewport in [1100.0,700.0] {
+      f.window.setContentSize(NSSize(width:viewport,height:500))
+      f.host.layoutSubtreeIfNeeded()
+      try await f.until("""
+        const s=document.querySelector('[data-editor-scroll]'),r=s.getBoundingClientRect();
+        const handle=document.querySelector('[aria-label="Resize editor width (right)"]');
+        if(!handle) return s.clientWidth<=parseFloat(getComputedStyle(document.querySelector('.ProseMirror')).maxWidth);
+        const overlay=handle.parentElement.getBoundingClientRect();
+        return overlay.right<=r.right-12 && getComputedStyle(handle.parentElement).overflowX==='hidden';
+        """)
+    }
     let rectValue = try await f.js("""
       const s=document.querySelector('[data-editor-scroll]');s.scrollTop=0;
       const r=s.getBoundingClientRect();return {x:r.right-6,y:r.top+14};
