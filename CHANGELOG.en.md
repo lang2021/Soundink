@@ -1,3 +1,7 @@
+# V0.18.12 · 2026-12-30
+
+- Restyle code-block controls using Scratch’s compact top-right layout, a custom language-select surface and an SVG copy button. Show copy confirmation after macOS clipboard acknowledgement, preserve custom language labels and cover narrow-view layout and real WebKit copy. Build 68.
+
 # V0.18.11 · 2026-12-30
 
 - Keep collision suffixes in filenames while new-note headings and sidebar titles retain the template title. Focus the blank body below the heading on creation in both editors, including requests made before WebKit loads. Build 67.

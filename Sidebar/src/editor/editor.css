@@ -446,8 +446,79 @@ table.not-prose th > * {
 .note-popup input { width: 260px; max-width: 100%; background: var(--color-bg-muted); }
 .note-popup button:hover, .note-popup .chosen { background: var(--color-bg-emphasis); }
 
-.code-options { display:flex; align-items:center; justify-content:flex-end; gap:12px; font-size:12px; color:var(--color-text-muted); }
-.code-options select { margin-right:auto; background:var(--color-bg); }
+/* Scratch 9a0cf13 code-block toolbar placement and compact select styling. */
+.prose .code-block {
+  position: relative;
+  margin: 1em 0;
+  border-radius: 9px;
+  background: var(--color-bg-muted);
+}
+.prose .code-block pre {
+  margin: 0;
+  padding: 40px 16px 16px;
+  border-radius: inherit;
+  background: transparent;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  line-height: 1.65;
+}
+.prose .code-block pre code {
+  color: var(--color-text);
+  background: transparent;
+  padding: 0;
+  font-size: .933em;
+  font-weight: 400;
+}
+.code-options {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 16px);
+  color: var(--color-text-muted);
+  font: 12px/1.3 -apple-system, BlinkMacSystemFont, sans-serif;
+  opacity: .55;
+  transition: opacity .15s ease;
+  user-select: none;
+}
+.code-block:hover .code-options, .code-options:focus-within { opacity: 1; }
+.code-options button, .code-language {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+}
+.code-options button { padding: 0 7px; cursor: pointer; }
+.code-options svg { width: 15px; height: 15px; flex: none; }
+.code-options :is(button,select):focus-visible { outline: 2px solid var(--color-text-muted); outline-offset: 2px; }
+.code-options button:hover, .code-language:hover { background: var(--color-bg-emphasis); color: var(--color-text); }
+.code-options button:disabled { opacity: .4; cursor: default; background: transparent; }
+.code-copy { min-width: 28px; }
+.code-copy[data-copied] { color: var(--color-text); }
+.code-language { position: relative; min-width: 0; }
+.code-language select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  max-width: 128px;
+  height: 26px;
+  padding: 0 24px 0 7px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.code-language svg { position: absolute; right: 5px; width: 13px; height: 13px; pointer-events: none; }
+.code-language option { color: var(--color-text); background: var(--color-bg); }
 .prose pre { white-space:pre-wrap; }
 .hljs-keyword { color:var(--color-syntax-keyword); }
 .hljs-string { color:var(--color-syntax-string); }
@@ -497,15 +568,8 @@ dialog.note-popup { margin:auto; width:420px; color:var(--color-text); }
   border-radius: 12px;
   background: var(--color-bg);
 }
-.diagram-block .code-options { gap: 6px; margin-bottom: 10px; }
-.diagram-block .code-options :is(button,select) {
-  min-height: 28px;
-  padding: 3px 9px;
-  border-radius: 6px;
-  font-size: 12px;
-  color: var(--color-text-muted);
-}
-.diagram-block .code-options button:hover { background: var(--color-bg-muted); color: var(--color-text); }
+.diagram-block .code-options { position: relative; top: auto; right: auto; justify-content: flex-end; max-width: none; margin-bottom: 10px; }
+.prose .diagram-block pre { padding: 12px 16px; background: var(--color-bg-muted); }
 .prose .diagram-block img { display: block; margin: 0 auto; border-radius: 8px; }
 .prose .diagram-block img[hidden] { display: none; }
 .dark .diagram-block img { filter: invert(.9) hue-rotate(180deg); }

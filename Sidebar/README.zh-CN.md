@@ -10,6 +10,7 @@
 | --- | --- |
 | src/components/ui | 复用的输入框、提示、选择框、按钮和列表组件，列表行包含当前选中语义。 |
 | src/components/icons | 保留署名的侧栏、设置与格式图标。 |
+| src/editor/Blocks.ts 与 editor.css | 代码块工具栏布局和语言选择样式参考 Scratch 9a0cf13 的 CodeBlockView.tsx 与 App.css，DOM NodeView 使用现有原生剪贴板桥接并接收回执。 |
 | src/lib/utils.ts 与 src/theme.css | 公用样式组合，以及适配后的 Scratch 配色、滚动和间距。 |
 | src/FormatBar.tsx 与 src/Typography.tsx | 单行 Markdown 格式栏，以及与当前编辑选区的桥接。 |
 | src/SettingsPage.tsx 与 src/settings | 设置导航、文件夹、集成、外观和个人术语库，Swift 负责文件操作和持久化。 |

@@ -191,6 +191,72 @@ final class ReadingTests: XCTestCase {
         XCTAssertEqual(recorder.reading.style.maxWidth, width)
     }
 
+    func testCodeToolbarLayoutCopyFeedbackAndLanguage() async throws {
+        _ = NSApplication.shared
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "code.md")
+        let source = "```swift\nlet title = \"北极星\"\n\tprint(title)\n```\n\n```custom-language\nvalue\n```"
+        try source.write(to: file, atomically: true, encoding: .utf8)
+        let entry = try Entry.openedMarkdown(file)
+        let editor = JournalEditor(), find = PageSearch()
+        try editor.open(entry, root: folder)
+        let view = HybridEditor(resource: URL(fileURLWithPath: path).deletingLastPathComponent().appending(path: "Manuscript.html"),
+            editor: editor, find: find, entry: entry.id, dark: false, reading: ReadingStyle(), liveWidth: nil,
+            leave: {}, back: {}, fallback: { XCTFail("Unexpected fallback") })
+        let window = NSWindow(contentRect: .init(x: 0,y: 0,width: 360,height: 500),styleMask: .borderless,backing: .buffered,defer: false)
+        let host = NSHostingView(rootView: view)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let web = try XCTUnwrap(webView(in: host))
+        for _ in 0..<100 {
+            if try await web.evaluateJavaScript("document.querySelectorAll('.code-block').length === 2") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(35))
+        }
+        let layout = try await web.evaluateJavaScript("""
+            [...document.querySelectorAll('.code-block')].every(block => {
+              const toolbar=block.querySelector('.code-options'), select=block.querySelector('select');
+              const tools=toolbar.getBoundingClientRect(), box=block.getBoundingClientRect();
+              return toolbar.role==='toolbar' && getComputedStyle(toolbar).position==='absolute' &&
+                getComputedStyle(select).appearance==='none' && tools.left>=box.left && tools.right<=box.right &&
+                !!block.querySelector('.code-copy svg') && !!block.querySelector('.code-copy').ariaLabel;
+            }) && document.querySelectorAll('select')[1].value === 'custom-language'
+            """)
+        XCTAssertEqual(layout as? Bool, true)
+        let board = NSPasteboard.general
+        let saved = board.pasteboardItems?.map { item in
+            item.types.compactMap { type in item.data(forType: type).map { (type,$0) } }
+        } ?? []
+        defer {
+            board.clearContents()
+            board.writeObjects(saved.map { values in
+                let item = NSPasteboardItem()
+                for (type,data) in values { item.setData(data,forType:type) }
+                return item
+            })
+        }
+        board.clearContents()
+        let pending = try await web.evaluateJavaScript("""
+            (()=>{ const b=document.querySelector('.code-copy');b.click();return b.dataset.copied === undefined; })()
+            """)
+        XCTAssertEqual(pending as? Bool,true)
+        for _ in 0..<100 {
+            if try await web.evaluateJavaScript("document.querySelector('.code-copy').dataset.copied === 'true'") as? Bool == true { break }
+            try await Task.sleep(for:.milliseconds(20))
+        }
+        XCTAssertEqual(board.string(forType:.string),"let title = \"北极星\"\n\tprint(title)")
+        let acknowledged = try await web.evaluateJavaScript("document.querySelector('.code-copy').dataset.copied === 'true'")
+        XCTAssertEqual(acknowledged as? Bool,true)
+        _ = try await web.evaluateJavaScript("const select=document.querySelector('select');select.value='python';select.dispatchEvent(new Event('change',{bubbles:true}))")
+        for _ in 0..<100 where !editor.draft.contains("```python") { try await Task.sleep(for:.milliseconds(20)) }
+        XCTAssertTrue(editor.draft.contains("```python"))
+        XCTAssertTrue(editor.draft.contains("print(title)"))
+        XCTAssertEqual(try String(contentsOf:file,encoding:.utf8),source)
+    }
+
     func testNativeNewNoteBodyCaretUsesSecondLine() {
         let text = ManuscriptTextView()
         text.string = "# 🌟 同一天的标题\n\n"
