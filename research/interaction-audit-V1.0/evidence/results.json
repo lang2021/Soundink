@@ -1,0 +1,404 @@
+[
+  {
+    "actual" : "海🌊",
+    "expected" : "海🌊",
+    "id" : "plain.copy-text",
+    "pass" : true
+  },
+  {
+    "actual" : "Alpha 海🌊 Beta",
+    "expected" : "Alpha 海🌊 Beta",
+    "id" : "plain.copy-preserves-doc",
+    "pass" : true
+  },
+  {
+    "actual" : "Alpha  Beta",
+    "expected" : "Alpha  Beta",
+    "id" : "plain.cut-removes-only-selection",
+    "pass" : true
+  },
+  {
+    "actual" : "Alpha 海🌊 Beta",
+    "expected" : "Alpha 海🌊 Beta",
+    "id" : "plain.cut-undo",
+    "pass" : true
+  },
+  {
+    "actual" : "Alpha  Beta",
+    "expected" : "Alpha  Beta",
+    "id" : "plain.cut-redo",
+    "pass" : true
+  },
+  {
+    "actual" : "**Alpha**",
+    "expected" : "Alpha",
+    "id" : "bold.copy-text",
+    "pass" : false
+  },
+  {
+    "actual" : "Alpha",
+    "expected" : "Alpha",
+    "id" : "bold.copy-preserves-doc",
+    "pass" : true
+  },
+  {
+    "actual" : "",
+    "expected" : "",
+    "id" : "bold.cut-removes-only-selection",
+    "pass" : true
+  },
+  {
+    "actual" : "Alpha",
+    "expected" : "Alpha",
+    "id" : "bold.cut-undo",
+    "pass" : true
+  },
+  {
+    "actual" : "",
+    "expected" : "",
+    "id" : "bold.cut-redo",
+    "pass" : true
+  },
+  {
+    "actual" : "`x < y`",
+    "expected" : "x < y",
+    "id" : "inline-code.copy-text",
+    "pass" : false
+  },
+  {
+    "actual" : "x < y",
+    "expected" : "x < y",
+    "id" : "inline-code.copy-preserves-doc",
+    "pass" : true
+  },
+  {
+    "actual" : "",
+    "expected" : "",
+    "id" : "inline-code.cut-removes-only-selection",
+    "pass" : true
+  },
+  {
+    "actual" : "x < y",
+    "expected" : "x < y",
+    "id" : "inline-code.cut-undo",
+    "pass" : true
+  },
+  {
+    "actual" : "",
+    "expected" : "",
+    "id" : "inline-code.cut-redo",
+    "pass" : true
+  },
+  {
+    "actual" : "```swift\nalpha\n```",
+    "expected" : "alpha",
+    "id" : "code-substring.copy-text",
+    "pass" : false
+  },
+  {
+    "actual" : "let alpha = 1\nlet beta = 2",
+    "expected" : "let alpha = 1\nlet beta = 2",
+    "id" : "code-substring.copy-preserves-doc",
+    "pass" : true
+  },
+  {
+    "actual" : "let  = 1\nlet beta = 2",
+    "expected" : "let  = 1\nlet beta = 2",
+    "id" : "code-substring.cut-removes-only-selection",
+    "pass" : true
+  },
+  {
+    "actual" : "let alpha = 1\nlet beta = 2",
+    "expected" : "let alpha = 1\nlet beta = 2",
+    "id" : "code-substring.cut-undo",
+    "pass" : true
+  },
+  {
+    "actual" : "let  = 1\nlet beta = 2",
+    "expected" : "let  = 1\nlet beta = 2",
+    "id" : "code-substring.cut-redo",
+    "pass" : true
+  },
+  {
+    "actual" : "```swift\nlet alpha = 1\n\tlet beta = 2\n```",
+    "expected" : "let alpha = 1\n\tlet beta = 2",
+    "id" : "code-multiline.copy-text",
+    "pass" : false
+  },
+  {
+    "actual" : "let alpha = 1\n\tlet beta = 2",
+    "expected" : "let alpha = 1\n\tlet beta = 2",
+    "id" : "code-multiline.copy-preserves-doc",
+    "pass" : true
+  },
+  {
+    "actual" : "",
+    "expected" : "",
+    "id" : "code-multiline.cut-removes-only-selection",
+    "pass" : true
+  },
+  {
+    "actual" : "let alpha = 1\n\tlet beta = 2",
+    "expected" : "let alpha = 1\n\tlet beta = 2",
+    "id" : "code-multiline.cut-undo",
+    "pass" : true
+  },
+  {
+    "actual" : "",
+    "expected" : "",
+    "id" : "code-multiline.cut-redo",
+    "pass" : true
+  },
+  {
+    "actual" : "北极星",
+    "expected" : "北极星",
+    "id" : "table-text.copy-text",
+    "pass" : true
+  },
+  {
+    "actual" : "北极星BetaGammaDelta",
+    "expected" : "北极星BetaGammaDelta",
+    "id" : "table-text.copy-preserves-doc",
+    "pass" : true
+  },
+  {
+    "actual" : "BetaGammaDelta",
+    "expected" : "BetaGammaDelta",
+    "id" : "table-text.cut-removes-only-selection",
+    "pass" : true
+  },
+  {
+    "actual" : "北极星BetaGammaDelta",
+    "expected" : "北极星BetaGammaDelta",
+    "id" : "table-text.cut-undo",
+    "pass" : true
+  },
+  {
+    "actual" : "BetaGammaDelta",
+    "expected" : "BetaGammaDelta",
+    "id" : "table-text.cut-redo",
+    "pass" : true
+  },
+  {
+    "actual" : "Pasted 🌊\nsecond Beta",
+    "expected" : "Pasted 🌊\nsecond Beta",
+    "id" : "code-plain.paste",
+    "pass" : true
+  },
+  {
+    "actual" : "Alpha Beta",
+    "expected" : "Alpha Beta",
+    "id" : "code-plain.paste-undo",
+    "pass" : true
+  },
+  {
+    "actual" : "Pasted 🌊secondBetaGammaDelta",
+    "expected" : "Pasted 🌊secondBetaGammaDelta",
+    "id" : "table-plain.paste",
+    "pass" : true
+  },
+  {
+    "actual" : "北极星BetaGammaDelta",
+    "expected" : "北极星BetaGammaDelta",
+    "id" : "table-plain.paste-undo",
+    "pass" : true
+  },
+  {
+    "actual" : "Pasted 🌊second Beta",
+    "expected" : "Pasted 🌊second Beta",
+    "id" : "paragraph-plain.paste",
+    "pass" : true
+  },
+  {
+    "actual" : "Alpha Beta",
+    "expected" : "Alpha Beta",
+    "id" : "paragraph-plain.paste-undo",
+    "pass" : true
+  },
+  {
+    "actual" : "RAW Beta",
+    "expected" : "RAW Beta",
+    "id" : "code-html.paste-prefers-plain",
+    "pass" : true
+  },
+  {
+    "actual" : "let alpha = 1\n\tlet beta = 2",
+    "expected" : "let alpha = 1\n\tlet beta = 2",
+    "id" : "code-button.copy-text",
+    "pass" : true
+  },
+  {
+    "actual" : "STALE Beta",
+    "expected" : "Alpha Beta",
+    "id" : "rapid-cut-paste-0ms",
+    "pass" : false
+  },
+  {
+    "actual" : "Alpha Beta",
+    "expected" : "Alpha Beta",
+    "id" : "rapid-cut-paste-20ms",
+    "pass" : true
+  },
+  {
+    "actual" : "Alpha Beta",
+    "expected" : "Alpha Beta",
+    "id" : "rapid-cut-paste-150ms",
+    "pass" : true
+  },
+  {
+    "actual" : "北极星\nBeta\tGamma\nDelta",
+    "expected" : "北极星\tBeta\nGamma\tDelta",
+    "id" : "table-rectangle.copy-tsv",
+    "pass" : false
+  },
+  {
+    "actual" : "true",
+    "expected" : "true",
+    "id" : "table-rectangle.has-html",
+    "pass" : true
+  },
+  {
+    "actual" : "北极星\tBeta",
+    "expected" : "北极星\tBeta",
+    "id" : "table-row.copy-tsv",
+    "pass" : true
+  },
+  {
+    "actual" : "北极星\nGamma",
+    "expected" : "北极星\nGamma",
+    "id" : "table-column.copy-tsv",
+    "pass" : true
+  },
+  {
+    "actual" : "北极星\nBeta\tGamma\nDelta",
+    "expected" : "北极星\tBeta\nGamma\tDelta",
+    "id" : "table-whole.copy-tsv",
+    "pass" : false
+  },
+  {
+    "actual" : "北极星\nBeta\tGamma\nDelta",
+    "expected" : "北极星\tBeta\nGamma\tDelta",
+    "id" : "table-reverse.copy-tsv",
+    "pass" : false
+  },
+  {
+    "actual" : "A\nB\t北极星\nBeta\tGamma\nDelta",
+    "expected" : "A\tB\n北极星\tBeta\nGamma\tDelta",
+    "id" : "table-headed-whole.copy-tsv",
+    "pass" : false
+  },
+  {
+    "actual" : "`literal` **bold**\n\tindent Beta",
+    "expected" : "`literal` **bold**\n\tindent Beta",
+    "id" : "code-paste.markup-stays-literal",
+    "pass" : true
+  },
+  {
+    "actual" : "Alpha ```swift\nAlpha\n```",
+    "expected" : "Alpha Alpha",
+    "id" : "code-copy-paste.roundtrip",
+    "pass" : false
+  },
+  {
+    "actual" : "Alpha",
+    "expected" : "https:\/\/example.org",
+    "id" : "link-input.copy",
+    "pass" : false
+  },
+  {
+    "actual" : "https:\/\/example.org",
+    "expected" : "https:\/\/example.org",
+    "id" : "link-input.copy-field",
+    "pass" : true
+  },
+  {
+    "actual" : "Alpha Beta",
+    "expected" : "Alpha Beta",
+    "id" : "link-input.copy-preserves-body",
+    "pass" : true
+  },
+  {
+    "actual" : "<missing>",
+    "expected" : "",
+    "id" : "link-input.cut-field",
+    "pass" : false
+  },
+  {
+    "actual" : " Beta",
+    "expected" : "Alpha Beta",
+    "id" : "link-input.cut-preserves-body",
+    "pass" : false
+  },
+  {
+    "actual" : "<missing>",
+    "expected" : "https:\/\/new.example",
+    "id" : "link-input.paste-field",
+    "pass" : false
+  },
+  {
+    "actual" : "Alpha Beta",
+    "expected" : "Alpha Beta",
+    "id" : "link-input.paste-preserves-body",
+    "pass" : true
+  },
+  {
+    "actual" : "false",
+    "expected" : "false",
+    "id" : "focus.native-field-not-intercepted",
+    "pass" : true
+  },
+  {
+    "actual" : "🌊",
+    "expected" : "🌊",
+    "id" : "native-source.copy-emoji",
+    "pass" : true
+  },
+  {
+    "actual" : "Native  source",
+    "expected" : "Native  source",
+    "id" : "native-source.cut",
+    "pass" : true
+  },
+  {
+    "actual" : "Native 🌊 source",
+    "expected" : "Native 🌊 source",
+    "id" : "native-source.undo",
+    "pass" : true
+  },
+  {
+    "actual" : "Replaced 🌊 source",
+    "expected" : "Replaced 🌊 source",
+    "id" : "native-source.paste",
+    "pass" : true
+  },
+  {
+    "actual" : "UNCHANGED",
+    "expected" : "UNCHANGED",
+    "id" : "collapsed-selection.copy-noop",
+    "pass" : true
+  },
+  {
+    "actual" : "false",
+    "expected" : "false",
+    "id" : "ime-composition.clipboard-not-intercepted",
+    "pass" : true
+  },
+  {
+    "actual" : "false",
+    "expected" : "true",
+    "id" : "context-menu.window-key",
+    "pass" : false
+  },
+  {
+    "actual" : "true",
+    "expected" : "true",
+    "id" : "context-menu.includes-clipboard",
+    "pass" : true
+  },
+  {
+    "actual" : "<nil>",
+    "expected" : "Alpha",
+    "id" : "context-menu.copy",
+    "pass" : false
+  }
+]

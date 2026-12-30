@@ -10,7 +10,7 @@ V0.18.10，构建 66。回归入口为 ReadingTests.testTableClipboardKeepsCellS
 
 ## 行为与实现
 
-编辑菜单通过 HybridEditor.Coordinator.clipboard 将 Command-C、Command-X、Command-V 交给当前聚焦的结构化正文。原生输入框和源码视图继续使用 AppKit 响应链。右键剪贴板操作共用正文入口，焦点和文档代次检查限制操作当前正文。
+编辑菜单通过 HybridEditor.Coordinator.performEditingCommand 将 Command-C、Command-X、Command-V 交给当前聚焦的结构化正文。原生输入框和源码视图继续使用 AppKit 响应链。右键剪贴板操作共用正文入口，焦点和文档代次检查限制操作当前正文。
 
 内置页面派发编辑器的复制、剪切和粘贴事件，保留矩形选区的 HTML 和切片信息。clipboardTextSerializer 在 HTML 之外提供单元格纯文字，多单元格按列使用制表符、按行使用换行。剪切和粘贴分别建立独立撤销组。剪贴板数据通过已有本地桥接传递。只有图片的粘贴沿用 WebKit 原有路径。
 
@@ -23,3 +23,7 @@ V0.18.10，构建 66。回归入口为 ReadingTests.testTableClipboardKeepsCellS
 ## V0.18.10 第二次事件
 
 从单元格复制「北极星」时，得到带空表头的一列表格 Markdown。V0.18.9 只检查纯文字中包含预期词语，因此表格标记也通过了验收。现在表格剪贴板文字使用单元格值，HTML 保留结构。逐字断言覆盖单个单元格、单元格内文字选区和一行两列。原来的结构化粘贴、剪切与撤销检查继续保留在同一 UI 回归中。
+
+## V0.18.13 修复
+
+整表和局部行片段统一通过 TableMap 序列化。剪贴板协调器等待每次写入完成后再读取排队的粘贴，并使用核对后的剪切确认。ClipboardTests 与审计复现纳入 UI 门禁范围，详见 Interaction-Audit-V1.0.md 的修复记录。

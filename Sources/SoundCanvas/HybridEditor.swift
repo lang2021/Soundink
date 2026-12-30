@@ -61,6 +61,8 @@ struct HybridEditor: NSViewRepresentable {
         private var generation = 0
         private var reclaiming = false
         private var pendingFocus: (title: Bool, body: Bool)?
+        private var editingTask: Task<Void, Never>?
+        private var editingEpoch = 0
         private var monitor: Any?
         private var images: Task<Void, Never>?
         private var links: [String: String] = [:]
@@ -84,6 +86,9 @@ struct HybridEditor: NSViewRepresentable {
             }
         }
         func stop() {
+            editingEpoch += 1
+            editingTask?.cancel()
+            editingTask = nil
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
             images?.cancel()
@@ -211,17 +216,51 @@ struct HybridEditor: NSViewRepresentable {
             return result
         }
 
-        func clipboard(_ action: String) -> Bool {
-            guard ["copy", "cut", "paste"].contains(action), current, ready, !composing, let web,
+        func performEditingCommand(_ action: String) -> Bool {
+            guard ["copy", "cut", "paste", "undo", "redo", "selectAll"].contains(action), current, ready, !composing, let web,
                   let responder = web.window?.firstResponder as? NSView,
                   responder === web || responder.isDescendant(of: web) else { return false }
-            if action == "paste" {
-                let board = NSPasteboard.general
-                // Images continue through WebKit's existing image-paste path.
-                guard board.string(forType: .html) != nil || board.string(forType: .string) != nil else { return false }
-                send("clipboardPaste", ["html": board.string(forType: .html) ?? "", "text": board.string(forType: .string) ?? ""])
-            } else {
-                send("clipboardCopy", ["cut": action == "cut"])
+            let previous = editingTask
+            let generation = generation, epoch = editingEpoch
+            editingTask = Task { [weak self, weak web] in
+                await previous?.value
+                guard let self, let web, !Task.isCancelled, current, self.generation == generation,
+                      editingEpoch == epoch, !composing,
+                      let responder = web.window?.firstResponder as? NSView,
+                      responder === web || responder.isDescendant(of: web) else { return }
+                do {
+                    var command: [String: Any] = ["action": action, "generation": generation]
+                    if action == "paste" {
+                        let board = NSPasteboard.general
+                        guard board.string(forType: .html) != nil || board.string(forType: .string) != nil else {
+                            _ = web.tryToPerform(NSSelectorFromString("paste:"), with: nil)
+                            return
+                        }
+                        command["html"] = board.string(forType: .html) ?? ""
+                        command["text"] = board.string(forType: .string) ?? ""
+                    }
+                    let result = try await web.callAsyncJavaScript("return window.manuscriptEditingCommand(command)",
+                        arguments: ["command": command], in: nil, contentWorld: .page) as? [String: Any] ?? [:]
+                    guard current, self.generation == generation, editingEpoch == epoch, !Task.isCancelled else { return }
+                    if result["native"] as? Bool == true {
+                        _ = web.tryToPerform(NSSelectorFromString(action + ":"), with: nil)
+                    } else if let text = result["text"] as? String, let html = result["html"] as? String {
+                        let item = NSPasteboardItem()
+                        item.setString(text, forType: .string)
+                        if !html.isEmpty { item.setString(html, forType: .html) }
+                        NSPasteboard.general.clearContents()
+                        guard NSPasteboard.general.writeObjects([item]) else { throw Failure("无法写入剪贴板") }
+                        if let ticket = result["ticket"] as? Int {
+                            _ = try await web.callAsyncJavaScript("return window.manuscriptEditingCommand(command)",
+                                arguments: ["command": ["action": "commitCut", "generation": generation, "ticket": ticket]],
+                                in: nil, contentWorld: .page)
+                        }
+                    }
+                } catch {
+                    guard current, self.generation == generation, !Task.isCancelled else { return }
+                    editingEpoch += 1
+                    parent.report(error.localizedDescription)
+                }
             }
             return true
         }
@@ -275,13 +314,7 @@ struct HybridEditor: NSViewRepresentable {
                 guard let command = body["key"] as? String, ["copy", "cut", "paste"].contains(command),
                       let web, web.window?.isKeyWindow == true else { return }
                 web.window?.makeFirstResponder(web)
-                if !clipboard(command) { _ = web.tryToPerform(NSSelectorFromString(command + ":"), with: nil) }
-            case "clipboardWrite":
-                guard let text = body["text"] as? String, let html = body["html"] as? String else { return }
-                let board = NSPasteboard.general
-                board.clearContents()
-                board.setString(text, forType: .string)
-                if !html.isEmpty { board.setString(html, forType: .html) }
+                if !performEditingCommand(command) { _ = web.tryToPerform(NSSelectorFromString(command + ":"), with: nil) }
             case "copy", "html":
                 guard let value = body["text"] as? String else { return }
                 let type: NSPasteboard.PasteboardType = body["action"] as? String == "html" ? .html : .string

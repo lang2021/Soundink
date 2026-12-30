@@ -8,7 +8,7 @@ UI = {
     "App", "ButtonHint", "CloseGuard", "DiaryView", "DocumentTools", "LibrarySidebar",
     "HybridEditor", "LocalWebBridge", "ManuscriptMarks", "ManuscriptView", "MarkdownAction",
     "PageSearch", "AudioPanel", "RecordingPlayback", "Waveform", "ReadingStyle", "RevisionSheet", "ScratchSidebar", "SettingsPage",
-    "SlimScroller", "TypographyWeb", "ReadingTests", "SidebarTests",
+    "SlimScroller", "TypographyWeb", "ReadingTests", "SidebarTests", "ClipboardTests",
 }
 JOURNAL = {"JournalPage", "JournalTools", "JournalToolsTests", "JournalTests", "RevisionTests"}
 AUDIO = {"AppleCaptions", "AudioCapture", "Captions", "LiveTranscriber", "SpeechWindows",
@@ -28,6 +28,8 @@ def groups_for(name):
             "Sources/SoundCanvas/LocalProof.swift", "Sources/SoundCanvas/ProofViews.swift",
             "Tests/SoundCanvasTests/LocalProofTests.swift"}:
         return {"refiner", "ui", "bundle"}
+    if name.startswith("research/interaction-audit-V1.0/"):
+        return {"ui"}
     if name in CD:
         return {"cd", "gate", "bundle", "ui"}
     if name in GATE:

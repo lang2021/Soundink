@@ -1,3 +1,7 @@
+# V0.18.13 · 2026-12-30
+
+- Repair the four manuscript clipboard audit findings. Route embedded inputs to their own selections, serialize clipboard requests, commit cuts after clipboard writes, normalize full/partial table slices and copy selected code as raw text. Promote focused clipboard regressions into the local UI quality gate and retain audit evidence. Build 69.
+
 # V0.18.12 · 2026-12-30
 
 - Restyle code-block controls using Scratch’s compact top-right layout, a custom language-select surface and an SVG copy button. Show copy confirmation after macOS clipboard acknowledgement, preserve custom language labels and cover narrow-view layout and real WebKit copy. Build 68.
