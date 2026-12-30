@@ -1,5 +1,7 @@
 import { contextMenu } from "./ContextMenu";
 import type { Editor } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
+import { linkPreview, type LinkTarget } from "./LinkPreview";
 
 
 type Item = { key: string; title: string; folder: string };
@@ -26,11 +28,11 @@ export function interactions(editor: Editor, post: Post) {
     popup.style.left = Math.max(4,Math.min(x,innerWidth-popup.offsetWidth-4))+"px";
     popup.style.top = Math.max(4,Math.min(y,innerHeight-popup.offsetHeight-4))+"px";
   }
-  function button(text: string, fn: () => void) {
+  function button(text: string, fn: () => void, close = true) {
     const b = document.createElement("button");
     b.textContent = text;
     b.onmousedown = e => e.preventDefault();
-    b.onclick = () => { hide(); fn(); };
+    b.onclick = () => { if (close) hide(); fn(); };
     popup.append(b);
     choice.push(b.onclick.bind(b) as () => void);
   }
@@ -71,28 +73,47 @@ export function interactions(editor: Editor, post: Post) {
       post("suggest",{text:query});
     }
   }
-  function link() {
+  const preview = linkPreview(editor, post, target => link(target), () => !popup.hidden);
+  function link(target?: LinkTarget) {
+    if (target && target.doc !== editor.state.doc) return;
+    preview.hide();
     hide();
-    const selected = editor.state.selection;
-    const existing = editor.getAttributes("link").href;
+    const selected = target ?? editor.state.selection;
+    const doc = editor.state.doc;
+    const existing = target?.href ?? editor.getAttributes("link").href;
+    const en = root.closest<HTMLElement>("[lang]")?.lang === "en";
     const input = document.createElement("input");
     input.type = "url";
     input.placeholder = "https://";
+    input.setAttribute("aria-label", en ? "Link address" : "链接地址");
     input.value = existing ?? "";
     popup.append(input);
     function apply() {
       const url = input.value.trim();
-      if (!/^https?:\/\/[^/\s]+/i.test(url)) { input.focus(); return; }
-      hide();
-      const chain = editor.chain().focus().extendMarkRange("link");
-      if (selected.empty && !existing) chain.insertContent({type:"text",text:url,marks:[{type:"link",attrs:{href:url}}]}).run();
+      if (doc !== editor.state.doc || editor.view.composing) { hide(); return; }
+      if (!url || !editor.can().setLink({href:url})) {
+        input.setAttribute("aria-invalid", "true"); input.focus(); return;
+      }
+      editor.view.dispatch(closeHistory(editor.state.tr));
+      const chain = editor.chain().focus().setTextSelection({from:selected.from,to:selected.to});
+      if (existing && !target) chain.extendMarkRange("link");
+      if (selected.from === selected.to && !existing) chain.insertContent({type:"text",text:url,marks:[{type:"link",attrs:{href:url}}]}).run();
       else chain.setLink({href:url}).run();
+      editor.view.dispatch(closeHistory(editor.state.tr));
+      hide();
     }
-    button("应用",apply);
-    if (existing) button("移除链接",() => editor.chain().focus().extendMarkRange("link").unsetLink().run());
+    button(en ? "Apply" : "应用",apply,false);
+    if (existing) button(en ? "Remove link" : "移除链接",() => {
+      if (doc !== editor.state.doc || editor.view.composing) return;
+      editor.view.dispatch(closeHistory(editor.state.tr));
+      const chain = editor.chain().focus().setTextSelection({from:selected.from,to:selected.to});
+      if (!target) chain.extendMarkRange("link");
+      chain.unsetLink().run();
+      editor.view.dispatch(closeHistory(editor.state.tr));
+    });
     input.onkeydown = event => {
       if (event.key === "Escape") { hide(); editor.commands.focus(); }
-      if (event.key === "Enter") apply();
+      if (event.key === "Enter") { event.preventDefault(); apply(); }
     };
     const point = editor.view.coordsAtPos(selected.from);
     show(point.left, point.bottom+5);
@@ -105,13 +126,9 @@ export function interactions(editor: Editor, post: Post) {
     if (wiki) post("jump",{key:wiki.dataset.noteTitle});
     const anchor = target.closest("a");
     if (!anchor) return;
-    const position = editor.view.posAtDOM(anchor,0);
-    if (position > 0) editor.commands.setTextSelection(position + 1);
-    event.preventDefault();
-    if (event.metaKey) post("open",{key:anchor.getAttribute("href")});
-    else link();
+    if (event.metaKey) { event.preventDefault(); post("open",{key:anchor.getAttribute("href")}); }
   });
-  contextMenu(editor,post,hide);
+  contextMenu(editor,post,() => {hide();preview.hide();});
   root.addEventListener("keydown",event => {
     if (event.isComposing || popup.hidden) return;
     if (event.key === "Escape") hide();

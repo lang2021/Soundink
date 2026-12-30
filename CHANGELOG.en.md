@@ -1,3 +1,8 @@
+# V0.18.14 · 2026-12-30
+
+- Preserve original whitespace around Markdown blocks when the lexer normalizes a table's trailing blank lines, preventing an unnecessary whole-document fallback. Add table editing, undo and source-round-trip regressions and optional private-copy acceptance. Build 70.
+- Show blue underlined links and a single-row hover toolbar with URL, copy, edit and remove actions. Link mutations target the hovered mark, preserve labels and formatting, and remain undoable. Cover narrow layouts, relative paths, stale targets, input clipboard operations and light/dark presentation.
+
 # V0.18.13 · 2026-12-30
 
 - Repair the four manuscript clipboard audit findings. Route embedded inputs to their own selections, serialize clipboard requests, commit cuts after clipboard writes, normalize full/partial table slices and copy selected code as raw text. Promote focused clipboard regressions into the local UI quality gate and retain audit evidence. Build 69.
