@@ -269,21 +269,28 @@ final class ReferenceEditorTests: XCTestCase {
         return overlay.right<=r.right-12 && getComputedStyle(handle.parentElement).overflowX==='hidden';
         """,["viewport":viewport])
     }
-    f.window.acceptsMouseMovedEvents=true
-    f.window.makeKeyAndOrderFront(nil)
-    f.window.makeFirstResponder(f.web)
-    NSApp.activate(ignoringOtherApps:true)
     let rectValue = try await f.js("""
       const s=document.querySelector('[data-editor-scroll]');s.scrollTop=0;
       const r=s.getBoundingClientRect();return {x:r.right-6,y:r.top+14};
       """)
     let rect = try XCTUnwrap(rectValue as? [String:Double])
     let start=f.web.convert(NSPoint(x:rect["x"]!,y:f.web.isFlipped ? rect["y"]! : f.web.bounds.height-rect["y"]!),to:nil)
+    let content=try XCTUnwrap(f.window.contentView)
+    XCTAssertTrue(content.hitTest(content.convert(start,from:nil)) === f.web,
+      "The native scrollbar lane must reach WebKit")
+    // XCTest does not activate NSApplication. NSWindow may discard its synthetic
+    // input as an inactive-window click; exercise WebKit's native responders.
     func mouse(_ type:NSEvent.EventType,_ point:NSPoint) throws {
       let event=try XCTUnwrap(NSEvent.mouseEvent(with:type,location:point,modifierFlags:[],
         timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:f.window.windowNumber,
         context:nil,eventNumber:0,clickCount:1,pressure:type == .leftMouseUp ? 0 : 1))
-      f.window.sendEvent(event)
+      switch type {
+      case .mouseMoved: f.web.mouseMoved(with:event)
+      case .leftMouseDown: f.web.mouseDown(with:event)
+      case .leftMouseDragged: f.web.mouseDragged(with:event)
+      case .leftMouseUp: f.web.mouseUp(with:event)
+      default: break
+      }
     }
     try mouse(.mouseMoved,start)
     try await Task.sleep(for:.milliseconds(100))
