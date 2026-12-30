@@ -72,6 +72,23 @@ export function installClipboard(editor: Editor, context: {
                 return {};
             }
             if (c.action === "paste") {
+                const {selection, doc} = editor.state;
+                let marks = selection.empty ? editor.state.storedMarks ?? selection.$from.marks() : undefined;
+                let mixed = false;
+                if (!selection.empty) doc.nodesBetween(selection.from, selection.to, node => {
+                    if (!node.isText) return;
+                    if (!marks) marks = node.marks;
+                    else if (marks.length !== node.marks.length || !marks.every((mark, index) => mark.eq(node.marks[index]))) mixed = true;
+                });
+                // Pasting into one code run is literal text replacement. Reuse its
+                // complete mark set so the default code exclusion rule cannot
+                // strip an existing link or formatting during the paste pipeline.
+                if (!mixed && c.text && marks?.some(mark => mark.type.name === 'code')) {
+                    const tr = closeHistory(editor.state.tr).replaceSelectionWith(editor.schema.text(c.text, marks), false);
+                    editor.view.dispatch(tr);
+                    editor.view.dispatch(closeHistory(editor.state.tr));
+                    return {};
+                }
                 const data = new DataTransfer();
                 if (c.html)
                     data.setData("text/html", c.html);

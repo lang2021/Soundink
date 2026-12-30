@@ -52,4 +52,4 @@ ScratchPreview 使用独立试验 npm 包和宿主，preview 分组不代表正�
 
 ## 正式版参考编辑器
 
-V0.19.0 起 ScratchPreview/upstream 同时是正式正文源码。修改共享上游、宿主适配及正式包装层，必须同时运行 preview 和正式 UI／笔记检查。`ReferenceEditorTests` 验证出包资源及原生剪贴板／存储桥；`ReadingTests` 和 `ClipboardTests` 保留前版渲染器回归基线，不能将旧夹具当作新版正式验收证据。来源指纹门禁同时约束两者。保留原生保存／错误保护、源码模式、录音投影及代际归属。序列化被阻止时，检查点、切换及退出都必须等待撤销或用户明确放弃。
+V0.19.0 起 ScratchPreview/upstream 同时是正式正文源码。修改共享上游、依赖清单、宿主适配及正式包装层，必须同时运行 preview 和正式 UI／笔记检查。`ReferenceEditorTests` 验证出包资源及原生剪贴板／存储桥；`ReadingTests` 和 `ClipboardTests` 保留前版渲染器回归基线，不能将旧夹具当作新版正式验收证据。来源指纹门禁同时约束两者。保留原生保存／错误保护、源码模式、录音投影及代际归属。序列化被阻止时，检查点、切换及退出都必须等待撤销或用户明确放弃。
