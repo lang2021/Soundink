@@ -4,7 +4,7 @@
 
 Soundink is a local-first macOS app for recording thoughts, watching live transcripts and working with Markdown notes. It combines a SwiftUI desktop shell, a structured Markdown editor, local speech recognition and an optional local proofreading model.
 
-The desktop application is currently **V0.18.9, build 65**. The build targets Apple silicon Macs running macOS 26 or later.
+The desktop application is currently **V0.18.10, build 66**. The build targets Apple silicon Macs running macOS 26 or later.
 
 ## Features
 

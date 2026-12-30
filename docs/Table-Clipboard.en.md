@@ -1,6 +1,6 @@
 # Table clipboard commands
 
-V0.18.9, build 65. Regression entry point is ReadingTests.testTableClipboardKeepsCellStructure, selected by the UI quality gate.
+V0.18.10, build 66. Regression entry point is ReadingTests.testTableClipboardKeepsCellStructure, selected by the UI quality gate.
 
 ## Symptom and cause
 
@@ -12,10 +12,14 @@ The custom copy handler also prevented the editor's normal HTML serialization an
 
 The Edit menu routes Command-C, Command-X and Command-V to the focused structured manuscript through HybridEditor.Coordinator.clipboard. Native text fields and source views continue through the AppKit responder chain. Right-click clipboard actions share the manuscript route. Focus and document-generation checks limit operations to the current manuscript.
 
-The bundled page dispatches the editor's copy, cut and paste events, retaining HTML and slice metadata for rectangular selections. clipboardTextSerializer supplies Markdown alongside HTML and wraps selected table rows in a table for serialization. Cut and paste create separate undo groups. Clipboard payloads use the existing local bridge. Image-only paste uses WebKit's existing path.
+The bundled page dispatches the editor's copy, cut and paste events, retaining HTML and slice metadata for rectangular selections. clipboardTextSerializer supplies plain cell text alongside HTML. Multiple cells use tabs between columns and newlines between rows. Cut and paste create separate undo groups. Clipboard payloads use the existing local bridge. Image-only paste uses WebKit's existing path.
 
 ## Verification
 
 The regression first failed on the old copy handler, with empty clipboard content and cleared destination cells. Moving serialization fixed DOM copy and paste, while an additional macOS responder test still failed to copy a cell selection. The final regression covers DOM events and the production native-to-editor clipboard route, preserving the original system clipboard afterward. The existing round-trip regression checks formatted ordinary-text copy.
 
 Use an isolated table with Alpha/Beta and Gamma/Delta rows. Select the first row's two cells, copy and paste into the second row. Both rows should contain Alpha/Beta, with the same column count. Also check a single-cell text selection, native search-field copy and paste, source mode and undo.
+
+## Second incident in V0.18.10
+
+Copying 北极星 from a cell produced a one-column Markdown table with an empty header. The V0.18.9 tests only checked that plain text contained the expected word, so table markers passed. Table clipboard text now contains cell values, while HTML retains the structure. Exact assertions cover a single cell, a text selection within it, and a two-cell row. The original structured paste, cut and undo checks remain in the same UI regression.

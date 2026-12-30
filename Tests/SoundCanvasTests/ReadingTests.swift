@@ -208,7 +208,10 @@ final class ReadingTests: XCTestCase {
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 700, height: 540),
                               styleMask: .borderless, backing: .buffered, defer: false)
         let host = NSHostingView(rootView: view)
-        window.contentView = host
+        let container = NSView(frame: window.contentLayoutRect)
+        host.frame = container.bounds
+        container.addSubview(host)
+        window.contentView = container
         defer { window.contentView = nil }
         host.layoutSubtreeIfNeeded()
         let web = try XCTUnwrap(webView(in: host))
@@ -235,7 +238,7 @@ final class ReadingTests: XCTestCase {
         let html = try XCTUnwrap(result?["html"] as? String)
         XCTAssertTrue(html.contains("<table"))
         XCTAssertTrue(html.contains("data-pm-slice"))
-        XCTAssertTrue((result?["text"] as? String)?.contains("Alpha") == true)
+        XCTAssertEqual(result?["text"] as? String, "Alpha\tBeta")
         XCTAssertEqual(result?["cells"] as? [String], ["Alpha", "Beta", "Alpha", "Beta"])
 
         let pasteboard = NSPasteboard.general
@@ -267,7 +270,7 @@ final class ReadingTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertTrue(pasteboard.string(forType: .html)?.contains("<table") == true)
-        XCTAssertTrue(pasteboard.string(forType: .string)?.contains("Alpha") == true)
+        XCTAssertEqual(pasteboard.string(forType: .string), "Alpha\tBeta")
         _ = try await web.evaluateJavaScript("""
             tableClipboardEditor.commands.setCellSelection({anchorCell:tableClipboardPositions[2],headCell:tableClipboardPositions[3]});
             """)
@@ -288,8 +291,27 @@ final class ReadingTests: XCTestCase {
         _ = try await web.evaluateJavaScript("tableClipboardEditor.commands.undo()")
         let restored = try await web.evaluateJavaScript("[...document.querySelectorAll('td')].map(n=>n.textContent)")
         XCTAssertEqual(restored as? [String], ["Alpha", "Beta", "Alpha", "Beta"])
+        let singleCell = try await web.evaluateJavaScript("""
+            (() => {
+              const editor = tableClipboardEditor;
+              const cell = tableClipboardPositions[0];
+              editor.commands.setTextSelection({from:cell+2,to:cell+7});
+              editor.commands.insertContent('北极星');
+              editor.commands.setCellSelection({anchorCell:cell,headCell:cell});
+              const copy = () => {
+                const data = new DataTransfer();
+                editor.view.dom.dispatchEvent(new ClipboardEvent('copy',{clipboardData:data,bubbles:true,cancelable:true}));
+                return data.getData('text/plain');
+              };
+              const cellText = copy();
+              editor.commands.setTextSelection({from:cell+2,to:cell+5});
+              return {cell:cellText,text:copy()};
+            })()
+            """) as? [String: String]
+        XCTAssertEqual(singleCell?["cell"], "北极星")
+        XCTAssertEqual(singleCell?["text"], "北极星")
         let field = NSTextView(frame: .init(x: 0, y: 0, width: 100, height: 30))
-        host.addSubview(field)
+        container.addSubview(field)
         window.makeFirstResponder(field)
         XCTAssertFalse(find.rich?.clipboard("copy") == true)
         field.removeFromSuperview()

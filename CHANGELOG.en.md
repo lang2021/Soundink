@@ -1,3 +1,7 @@
+# V0.18.10 · 2026-12-30
+
+- Copy table text as cell values, with tabs between columns and newlines between rows. Preserve HTML table slices for structured paste and verify exact plain-text output for 北极星. Build 66.
+
 # V0.18.9 · 2026-12-30
 
 - Restore structured table clipboard data for copy and paste. Keep Markdown plain text through the clipboard serializer and add table-selection regressions for DOM clipboard events and the native clipboard route. Build 65.

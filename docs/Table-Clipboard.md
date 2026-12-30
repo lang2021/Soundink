@@ -1,6 +1,6 @@
 # 表格剪贴板命令
 
-V0.18.9，构建 65。回归入口为 ReadingTests.testTableClipboardKeepsCellStructure，由 UI 质量门禁选择。
+V0.18.10，构建 66。回归入口为 ReadingTests.testTableClipboardKeepsCellStructure，由 UI 质量门禁选择。
 
 ## 现象与原因
 
@@ -12,10 +12,14 @@ V0.18.9，构建 65。回归入口为 ReadingTests.testTableClipboardKeepsCellSt
 
 编辑菜单通过 HybridEditor.Coordinator.clipboard 将 Command-C、Command-X、Command-V 交给当前聚焦的结构化正文。原生输入框和源码视图继续使用 AppKit 响应链。右键剪贴板操作共用正文入口，焦点和文档代次检查限制操作当前正文。
 
-内置页面派发编辑器的复制、剪切和粘贴事件，保留矩形选区的 HTML 和切片信息。clipboardTextSerializer 在 HTML 之外提供 Markdown，并将选中的表格行包入表格后序列化。剪切和粘贴分别建立独立撤销组。剪贴板数据通过已有本地桥接传递。只有图片的粘贴沿用 WebKit 原有路径。
+内置页面派发编辑器的复制、剪切和粘贴事件，保留矩形选区的 HTML 和切片信息。clipboardTextSerializer 在 HTML 之外提供单元格纯文字，多单元格按列使用制表符、按行使用换行。剪切和粘贴分别建立独立撤销组。剪贴板数据通过已有本地桥接传递。只有图片的粘贴沿用 WebKit 原有路径。
 
 ## 验证
 
 旧复制处理首先在回归中失败，表现为剪贴板内容为空、目标单元格被清空。迁移序列化后，网页复制粘贴通过，但追加的 macOS 响应链测试仍无法复制单元格选区。最终回归覆盖网页事件及生产使用的原生到编辑器剪贴板入口，结束后恢复原系统剪贴板。已有往返回归检查普通格式文字的复制。
 
 使用隔离表格，第一行内容为 Alpha/Beta，第二行为 Gamma/Delta。选中第一行的两个单元格，复制并粘贴到第二行。两行应均为 Alpha/Beta，列数保持一致。同时检查单元格内文字选区、原生搜索框复制粘贴、源码模式和撤销。
+
+## V0.18.10 第二次事件
+
+从单元格复制「北极星」时，得到带空表头的一列表格 Markdown。V0.18.9 只检查纯文字中包含预期词语，因此表格标记也通过了验收。现在表格剪贴板文字使用单元格值，HTML 保留结构。逐字断言覆盖单个单元格、单元格内文字选区和一行两列。原来的结构化粘贴、剪切与撤销检查继续保留在同一 UI 回归中。
