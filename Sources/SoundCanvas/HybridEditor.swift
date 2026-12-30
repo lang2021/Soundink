@@ -286,7 +286,12 @@ struct HybridEditor: NSViewRepresentable {
                 guard let value = body["text"] as? String else { return }
                 let type: NSPasteboard.PasteboardType = body["action"] as? String == "html" ? .html : .string
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(value, forType: type)
+                let copied = NSPasteboard.general.setString(value, forType: type)
+                if let button = body["copyButton"] as? String {
+                    web?.callAsyncJavaScript("""
+                        document.getElementById(button)?.dispatchEvent(new CustomEvent('code-copy-result',{detail:copied}));
+                        """, arguments: ["button": button, "copied": copied], in: nil, in: .page) { _ in }
+                }
             case "imagePaste":
                 if let raw = body["text"] as? String, let bytes = Data(base64Encoded: raw) { insertPicture(bytes) }
             case "imagePicker":

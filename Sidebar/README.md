@@ -10,6 +10,7 @@ The desktop frontend lives in this directory. It is built into bundled WebKit re
 | --- | --- |
 | src/components/ui | Reused input, tooltip, select, button and list components. List rows include current-selection semantics. |
 | src/components/icons | Reused sidebar, settings and formatting icons with their attribution. |
+| src/editor/Blocks.ts and editor.css | Code-block toolbar layout and language-select styling adapted from Scratch CodeBlockView.tsx and App.css at 9a0cf13. DOM NodeViews use the existing native clipboard bridge with acknowledgement. |
 | src/lib/utils.ts and src/theme.css | Shared class composition and adapted Scratch colors, scrolling and spacing. |
 | src/FormatBar.tsx and src/Typography.tsx | The single-row Markdown toolbar and its bridge to the current editor selection. |
 | src/SettingsPage.tsx and src/settings | Settings navigation, folders, integrations, appearance and personal glossary. Swift handles file operations and persistence. |
