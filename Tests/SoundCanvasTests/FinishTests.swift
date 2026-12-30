@@ -43,7 +43,7 @@ final class FinishTests: XCTestCase {
         XCTAssertEqual(try fresh.read(raw: true), raw)
         XCTAssertEqual(try fresh.revisions()[1].read(), "手动修改")
         XCTAssertTrue(try fresh.read().contains("散步"))
-        XCTAssertTrue(try fresh.read().contains("![录音](../audio.wav)"))
+        XCTAssertEqual(try AudioReference(fresh.read())?.resolve(from: XCTUnwrap(fresh.current), in: root), fresh.audio)
     }
 
     func testIncompleteFeedRetranscribesInsteadOfSavingPartialText() async throws {

@@ -261,13 +261,18 @@ final class ReferenceEditorTests: XCTestCase {
       f.window.setContentSize(NSSize(width:viewport,height:500))
       f.host.layoutSubtreeIfNeeded()
       try await f.until("""
+        if(Math.abs(innerWidth-viewport)>1) return false;
         const s=document.querySelector('[data-editor-scroll]'),r=s.getBoundingClientRect();
         const handle=document.querySelector('[aria-label="Resize editor width (right)"]');
         if(!handle) return s.clientWidth<=parseFloat(getComputedStyle(document.querySelector('.ProseMirror')).maxWidth);
         const overlay=handle.parentElement.getBoundingClientRect();
         return overlay.right<=r.right-12 && getComputedStyle(handle.parentElement).overflowX==='hidden';
-        """)
+        """,["viewport":viewport])
     }
+    f.window.acceptsMouseMovedEvents=true
+    f.window.makeKeyAndOrderFront(nil)
+    f.window.makeFirstResponder(f.web)
+    NSApp.activate(ignoringOtherApps:true)
     let rectValue = try await f.js("""
       const s=document.querySelector('[data-editor-scroll]');s.scrollTop=0;
       const r=s.getBoundingClientRect();return {x:r.right-6,y:r.top+14};
