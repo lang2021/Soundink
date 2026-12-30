@@ -7,6 +7,7 @@ import { CellSelection, TableMap } from '@tiptap/pm/tables';
 import { Editor } from './upstream/src/components/editor/Editor';
 import { ThemeProvider, useTheme } from './upstream/src/context/ThemeContext';
 import { TooltipProvider } from './upstream/src/components/ui';
+import {installCodeLinkSerialization} from './host/markdown';
 import { installClipboard } from './production/clipboard';
 import './upstream/src/App.css';
 import 'katex/dist/katex.min.css';
@@ -53,7 +54,7 @@ function signature(doc: Node) {
     return JSON.stringify([text, [...new Set(links)].sort()]);
 }
 function markdown(editor: TiptapEditor) {
-    return editor.storage.markdown.manager.serialize(editor.getJSON()).replace(/&nbsp;|&#160;/g, ' ').replace(/reference:\/\/asset\?path=([^\s)]+)/g, (_, path: string) => decodeURIComponent(path));
+    return editor.storage.markdown.manager.serialize(editor.getJSON()).replace(/reference:\/\/asset\?path=([^\s)]+)/g, (_, path: string) => decodeURIComponent(path));
 }
 function publish(content?: string) {
     if (!active || active.isDestroyed || loading || context.composing)
@@ -121,6 +122,7 @@ function App() {
             setInstance(null);
             return;
         }
+        installCodeLinkSerialization(editor);
         active = editor;
         setInstance(editor);
         (editor.view.dom as HTMLElement & {

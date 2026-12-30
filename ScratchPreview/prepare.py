@@ -15,6 +15,8 @@ MATRIX = """# Preview acceptance
 
 Body with **bold**, *italic*, `inline code` and [a link](https://example.org).
 
+Linked [`inline code`](https://example.org/code "Code title").
+
 - First
   - Second
     - Third

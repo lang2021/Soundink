@@ -250,6 +250,7 @@ final class ReferenceEditorTests: XCTestCase {
     let source = "# Title\n\n[`literal`](https://example.com/target)\n\nBody"
     let f = try await Fixture(source)
     defer { f.close() }
+    _ = try await f.js("editor.storage.markdown.manager.serialize=()=>'Injected serialization failure'")
     _ = try await f.js("editor.commands.insertContentAt(editor.state.doc.content.size-1,' updated')")
     for _ in 0..<100 { if f.editor.representationError != nil { break }; try await Task.sleep(for:.milliseconds(20)) }
     XCTAssertNotNil(f.editor.representationError)
@@ -322,6 +323,7 @@ final class ReferenceEditorTests: XCTestCase {
   func testUnsafeExplicitDiscardReloadsSafeDocument() async throws {
     let f=try await Fixture("[`literal`](https://example.com/target)\n\nBody")
     defer {f.close()}
+    _ = try await f.js("editor.storage.markdown.manager.serialize=()=>'Injected serialization failure'")
     _ = try await f.js("editor.commands.insertContentAt(editor.state.doc.content.size-1,' Unsafe')")
     for _ in 0..<100 {if f.editor.representationError != nil {break};try await Task.sleep(for:.milliseconds(20))}
     XCTAssertNotNil(f.editor.representationError)
@@ -408,5 +410,96 @@ final class ReferenceEditorTests: XCTestCase {
     XCTAssertGreaterThan(pdf.pageCount,1)
     XCTAssertTrue(pdf.string?.contains("Paragraph 60:") == true)
     XCTAssertFalse(f.editor.dirty)
+  }
+
+  func testInlineCodeLinksSaveReopenAndUndoWithoutLoss() async throws {
+    let source = """
+    # Combinations
+
+    Entities [`&nbsp; &#160;`](https://example.com/entities) and [`$& $1 $$`](https://example.com/replacement)
+
+    [`literal`](https://example.com/a "Title") and [prefix `code` suffix](https://example.com/b).
+
+    [**`bold`**](https://example.com/c) [*`italic`*](https://example.com/d) [~~`strike`~~](https://example.com/e)
+
+    [``a`b``](https://example.com/f)[`next`](https://example.com/g) and [`` `edge` ``](https://example.com/h)
+
+    | Name | Destination |
+    | --- | --- |
+    | [`table`](https://example.com/i) | [code `cell` label](https://example.com/j) |
+    | [``a\\|b  c``](https://example.com/pipe) | [`same A`](https://example.com/same "First")[`same B`](https://example.com/same "Second") |
+
+    $$
+    x^2
+    $$
+
+    Body
+    """
+    let f=try await Fixture(source)
+    defer {f.close()}
+    let before=try await f.js("return editor.state.doc.toJSON()")
+    let destinations=try await f.js("const targets=[];editor.state.doc.descendants(n=>n.marks.forEach(m=>{if(m.type.name==='link')targets.push(m.attrs.href)}));return [...new Set(targets)].sort()") as? [String]
+    let codeLiterals=try await f.js("const values=[];editor.state.doc.descendants(n=>{if(n.isText&&n.marks.some(m=>m.type.name==='code'))values.push(n.text)});return values") as? [String]
+    for literal in ["&nbsp; &#160;","$& $1 $$","a|b  c"] {XCTAssertTrue(codeLiterals?.contains(literal) == true)}
+    XCTAssertEqual(destinations,["a","b","c","d","e","entities","f","g","h","i","j","pipe","replacement","same"].map{"https://example.com/"+$0})
+    _ = try await f.js("editor.commands.insertContentAt(editor.state.doc.content.size-1,' updated')")
+    for _ in 0..<100 {if f.editor.dirty||f.editor.representationError != nil {break};try await Task.sleep(for:.milliseconds(20))}
+    XCTAssertNil(f.editor.representationError)
+    XCTAssertTrue(f.editor.dirty)
+    f.command("undo")
+    try await f.until("return !editor.state.doc.textContent.endsWith(' updated')")
+    XCTAssertNil(f.editor.representationError)
+    f.command("redo")
+    try await f.until("return editor.state.doc.textContent.endsWith(' updated')")
+    for _ in 0..<100 {if f.editor.dirty {break};try await Task.sleep(for:.milliseconds(20))}
+    XCTAssertNil(f.editor.representationError)
+    try f.editor.save()
+    let disk=try String(contentsOf:f.folder.appending(path:"clipboard.md"),encoding:.utf8)
+    for suffix in ["a","b","c","d","e","f","g","h","i","j"] {XCTAssertTrue(disk.contains("https://example.com/"+suffix))}
+    let entry=try Entry.openedMarkdown(f.folder.appending(path:"clipboard.md"))
+    let other=f.folder.appending(path:"other.md")
+    try "Other document".write(to:other,atomically:true,encoding:.utf8)
+    let otherEntry=try Entry.openedMarkdown(other)
+    try f.editor.open(otherEntry,root:f.folder);f.show(otherEntry.id)
+    try await f.until("return editor.state.doc.textContent === 'Other document' && window.referenceState().loading === false")
+    try f.editor.open(entry,root:f.folder);f.show(entry.id)
+    try await f.until("return editor.state.doc.textContent.endsWith(' updated') && window.referenceState().loading === false")
+    let after=try await f.js("return editor.state.doc.toJSON()")
+    // Node-for-node comparison checks code marks, labels, links and link titles,
+    // while allowing the reference serializer's empty trailing paragraph.
+    let same=try await f.js("""
+      const canonical=n=>{
+        const out={...n};
+        if(out.content)out.content=out.content.map(canonical).filter(n=>!(n.type==='paragraph'&&!n.content?.length));
+        if(out.type==='text')out.text=out.text.replace(/ updated$/,'');
+        return Object.fromEntries(Object.keys(out).sort().map(k=>[k,out[k]]));
+      };
+      const stable=value=>Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,stable(value[k])])):value;
+      return JSON.stringify(stable(canonical(before)))===JSON.stringify(stable(canonical(after)));
+      """,["before":try XCTUnwrap(before),"after":try XCTUnwrap(after)]) as? Bool
+    if same != true {
+      let data=try JSONSerialization.data(withJSONObject:["before":try XCTUnwrap(before),"after":try XCTUnwrap(after)],options:[.prettyPrinted,.sortedKeys])
+      try data.write(to:URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appending(path:".build/code-links-roundtrip.json"))
+    }
+    XCTAssertEqual(same,true)
+  }
+
+  func testEditingLinkedCodeLabelKeepsCodeAndDestination() async throws {
+    let f=try await Fixture("[`oldLabel`](https://example.com/target)")
+    defer {f.close()}
+    try await f.select("oldLabel")
+    f.setClipboard("newLabel");f.command("paste")
+    try await f.until("return editor.state.doc.textContent.includes('newLabel')")
+    for _ in 0..<100 {if f.editor.dirty||f.editor.representationError != nil {break};try await Task.sleep(for:.milliseconds(20))}
+    XCTAssertNil(f.editor.representationError)
+    let preserved=try await f.js("const nodes=[];editor.state.doc.descendants(n=>{if(n.isText&&n.text.includes('newLabel'))nodes.push(n)});return nodes.some(n=>n.marks.some(m=>m.type.name==='code')&&n.marks.some(m=>m.type.name==='link'&&m.attrs.href==='https://example.com/target'))") as? Bool
+    XCTAssertEqual(preserved,true)
+    f.command("undo")
+    try await f.until("return editor.state.doc.textContent === 'oldLabel'")
+    f.command("redo")
+    try await f.until("return editor.state.doc.textContent === 'newLabel'")
+    try f.editor.save()
+    let disk=try String(contentsOf:f.folder.appending(path:"clipboard.md"),encoding:.utf8)
+    XCTAssertTrue(disk.contains("`newLabel`"));XCTAssertTrue(disk.contains("https://example.com/target"))
   }
 }

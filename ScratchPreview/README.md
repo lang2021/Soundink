@@ -6,7 +6,7 @@ This standalone macOS application trials the original Scratch manuscript editor 
 
 ## Reused implementation
 
-upstream/ contains the exact transitive source files for Scratch 9a0cf13's Editor, AppearanceSettingsSection, ThemeProvider, React NodeViews, extensions and UI dependencies. upstream-manifest.json records their SHA-256 values; verify.py blocks edits to these files. The source license and Vite dependency licenses are bundled. Host substitutions live outside upstream/ and replace Tauri system APIs only. The original parser, serializer, Sans/Serif/Mono maps, Unicode-range Chinese FontFace mechanism, Typography, math and beautiful-mermaid renderer remain in use. No Soundink custom parser or link/highlight/color extensions are injected.
+upstream/ contains the exact transitive source files for Scratch 9a0cf13's Editor, AppearanceSettingsSection, ThemeProvider, React NodeViews, extensions and UI dependencies. upstream-manifest.json records their SHA-256 values; verify.py blocks edits to these files. The source license and Vite dependency licenses are bundled. Host substitutions live outside upstream/. They adapt Tauri system APIs and include the [V0.19.1 code-link persistence repair](../docs/Code-Links.en.md). The original parser, serializer, Sans/Serif/Mono maps, Unicode-range Chinese FontFace mechanism, Typography, math and beautiful-mermaid renderer remain in use. The narrow code-link boundary/serialization adapter is shared with production; no custom visual link/highlight/color extensions are injected.
 
 ## Run
 
@@ -39,3 +39,7 @@ Scratch deliberately regenerates Markdown when saving. Byte-identical source is 
 ## Current trial findings
 
 The four private document copies were exercised locally. Two exposed original-reference serialization differences: link labels containing inline code can lose their URL targets on save/readback. The host refuses that write and displays an alert without changing the original editor sources. An unchanged document is not rewritten merely by navigation. Undo the trial edit to continue switching, or explicitly discard the unsaved trial edit on quit. Therefore this trial is ready for visual comparison, not approved for production adoption. The regular gate tests safety behavior; private acceptance reports passed_with_findings rather than claiming those serialization cases are repaired.
+
+## Code-link repair · V0.19.1
+
+The original code-link findings above are historical. The shared host adapter now repairs these combinations, including backticks, table whitespace and link titles. Real private-copy edit/save/readback passes rather than relying on refusal. Other unexpected losses still trigger the guard. See [implementation and regressions](../docs/Code-Links.en.md).

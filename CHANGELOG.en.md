@@ -1,3 +1,8 @@
+# V0.19.1 · 2026-12-30
+
+- Save inline code inside links normally, including nested emphasis, adjacent destinations/titles, backticks and code inside tables. Add a narrow code-aware link boundary adapter and ordered serialization outside the pinned Scratch sources. Preserve literal code spaces, pipes and entity text.
+- Keep code and link marks when pasting into a linked code run. Add real save/readback/reopen and undo/redo regressions; keep injected-failure checks for genuine unsafe serialization. Build 73.
+
 # V0.19.0 · Production Scratch editor · 2026-12-30
 
 - Promote the accepted original Scratch manuscript into production, build 72: pinned React editor, original typography, Chinese FontFace, code controls, math and beautiful-mermaid. Preserve native library, audio, history and settings ownership.

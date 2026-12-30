@@ -6,7 +6,7 @@
 
 ## 直接复用范围
 
-upstream/ 保留 Scratch 9a0cf13 的 Editor、AppearanceSettingsSection、ThemeProvider、React NodeView、扩展和 UI 依赖的原始传递源码。upstream-manifest.json 记录 SHA-256，verify.py 拦截对这些文件的改动。源码许可证和 Vite 依赖许可均随应用打包。宿主替代放在 upstream/ 外，只替换 Tauri 系统接口。解析、序列化、Sans／Serif／Mono、限制中文范围的 FontFace、Typography、公式和 beautiful-mermaid 均使用原版。没有注入 Soundink 自写解析器或链接／高亮／颜色扩展。
+upstream/ 保留 Scratch 9a0cf13 的 Editor、AppearanceSettingsSection、ThemeProvider、React NodeView、扩展和 UI 依赖的原始传递源码。upstream-manifest.json 记录 SHA-256，verify.py 拦截对这些文件的改动。源码许可证和 Vite 依赖许可均随应用打包。宿主适配放在 upstream/ 外，处理 Tauri 系统接口及 [V0.19.1 代码链接持久化修复](../docs/Code-Links.md)。解析、序列化、Sans／Serif／Mono、限制中文范围的 FontFace、Typography、公式和 beautiful-mermaid 均使用原版。正式版和预览共用狭义代码链接边界／序列化适配，不注入自定义视觉链接／高亮／颜色扩展。
 
 ## 运行
 
@@ -39,3 +39,7 @@ Scratch 保存时会重新生成 Markdown，不保证源码逐字节相同。私
 ## 当前试验发现
 
 已在本地检查四篇私有文档副本，其中两篇暴露原版序列化差异：链接文字包含行内代码时，保存回读可能丢失链接目标。宿主拒绝该次写入并显示提示，没有改写原版编辑器源码。未修改文档不会仅因切换而重写；撤销试验修改后可继续切换，退出时也可明确放弃未保存修改。因此当前交付用于视觉比较，尚未批准接入正式版。常规门禁验证保护行为，私有验收标记 passed_with_findings，不声称这些序列化边界已经修好。
+
+## 代码链接修复 · V0.19.1
+
+上方原版代码链接问题保留为历史证据。共享宿主适配层现已修复这些组合，包括反引号、表格空白和链接标题。真实私有副本修改／保存／回读通过，不再依赖拒绝保存；其他未知损失仍触发保护。见[实现与回归](../docs/Code-Links.md)。

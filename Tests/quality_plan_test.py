@@ -61,7 +61,7 @@ class QualityPlanTests(unittest.TestCase):
         self.assertNotIn("preview", plan(["Sidebar/src/editor/Editor.ts"]))
 
     def test_reference_editor_dependencies_cover_production_and_preview(self):
-        for path in ["ScratchPreview/Production.tsx", "ScratchPreview/production/clipboard.ts", "ScratchPreview/host/core.ts", "ScratchPreview/upstream/src/components/editor/Editor.tsx"]:
+        for path in ["ScratchPreview/Production.tsx", "ScratchPreview/production/clipboard.ts", "ScratchPreview/host/core.ts", "ScratchPreview/upstream/src/components/editor/Editor.tsx", "ScratchPreview/package.json", "ScratchPreview/package-lock.json"]:
             self.assertEqual(plan([path]), "gate journal node preview swift ui")
         for path in ["Sources/SoundCanvas/ReferenceServices.swift", "Tests/SoundCanvasTests/ReferenceEditorTests.swift"]:
             self.assertEqual(plan([path]), "journal node swift ui")

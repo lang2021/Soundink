@@ -60,7 +60,8 @@ extension PreviewHost {
             try await until("return editor.state.doc.textContent.includes('Polar')")
             _ = try await js("await window.previewFlush()")
             let saved = try String(contentsOf: store.note(current!.path), encoding:.utf8)
-            try require(saved.contains("Polar") && saved.contains("https://example.org"), "Save lost text or link")
+            try require(saved.contains("Polar") && saved.contains("https://example.org/code"), "Save lost text or code-link target")
+            try await until("return !!document.querySelector('a[href=\"https://example.org/code\"] code')")
             results.append("Native copy/paste menu, selection, undo/redo and copy save")
             let first = current!.path
             let second = try store.list()[1]["path"]!
@@ -92,7 +93,7 @@ extension PreviewHost {
                 let readback = try await js("""
                     const md=editor.storage.markdown.manager;
                     const source=editor.state.doc;
-                    const parsed=editor.schema.nodeFromJSON(md.parse(md.serialize(editor.getJSON()).replace(/&nbsp;|&#160;/g,' ')));
+                    const parsed=editor.schema.nodeFromJSON(md.parse(md.serialize(editor.getJSON())));
                     const links=doc=>{const out=[];doc.descendants(n=>n.marks.forEach(m=>{if(m.type.name==='link')out.push(m.attrs.href)}));return [...new Set(out)].sort().join('\\n')};
                     const text=doc=>{const out=[];doc.descendants(n=>{if(n.isTextblock){const t=n.type.spec.code?n.textContent:n.textContent.replaceAll(String.fromCharCode(160),' ').trim();if(t)out.push(t)}});return JSON.stringify(out)}; return {valid:text(source)===text(parsed) && links(source)===links(parsed),source:text(source),parsed:text(parsed),linksBefore:links(source),linksAfter:links(parsed)};
                     """) as? [String:Any]
