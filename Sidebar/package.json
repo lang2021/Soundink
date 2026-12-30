@@ -1,8 +1,8 @@
 {
   "name": "soundcanvas-sidebar",
   "private": true,
-  "version": "0.18.14",
-  "macBuild": 70,
+  "version": "0.18.15",
+  "macBuild": 71,
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build && vite build --mode manuscript && vite build --mode diagram && node bundle.mjs"
@@ -34,6 +34,7 @@
     "tailwind-merge": "3.5.0"
   },
   "devDependencies": {
+    "@tailwindcss/typography": "0.5.19",
     "@tailwindcss/vite": "4.2.1",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",

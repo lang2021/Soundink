@@ -48,3 +48,5 @@ Scratch 9a0cf13 的 Editor.tsx 使用虚拟选区锚点与交互式 Tippy 地址
 验证入口为 ClipboardTests.testLinkHoverActionsTargetTableLinkAndPreserveMarks、testLinkPreviewDismissesStaleTargetsAndRejectsScriptEdits、testLinkInputClipboardPreservesBodyAndSupportsUndo，以及 testTableWhitespaceKeepsStructuredEditingAndExactSource。可在本地指定 SOUNDINK_TEST_TABLE_DOCUMENT 为私有副本路径运行 testLocalTableDocumentAcceptance，测试只修改隔离副本。常规 UI 门禁不依赖私有文件。
 
 ClipboardTests.testAdjacentLinksWithSameURLKeepSeparateTitleRanges 检查地址相同、标题不同的相邻链接仍各自独立。ReadingTests 只检查可见弹层控件，排除隐藏的悬停按钮。
+
+V0.18.15 排版基准及回归范围见[排版记录](Typography.md)。

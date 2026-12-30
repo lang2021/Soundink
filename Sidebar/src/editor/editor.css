@@ -407,18 +407,12 @@ table.not-prose th > * {
 }
 #root.manuscript { overflow: auto; background: var(--color-bg); }
 .manuscript .prose {
-  padding: 28px 24px 60px;
+  padding: 32px 24px 96px;
   min-height: 100%;
   outline: none;
   -webkit-user-select: text;
-  overflow-wrap: anywhere;
   --editor-paragraph-spacing: .875em;
 }
-.prose :is(pre,blockquote,img) { margin-bottom: .875em; }
-.prose blockquote { border-inline-start-width: 3px; padding-inline-start: 1em; }
-.prose ul:not([data-type]) { list-style-type: disc; }
-.prose ol { list-style-type: decimal; }
-.prose :is(ul:not([data-type]),ol) { padding-inline-start: 1.5em; }
 .prose img { max-width: 100%; height: auto; }
 .prose .selectedCell { background: var(--color-selection); }
 .prose ::selection { background: var(--color-selection); }
@@ -487,11 +481,10 @@ table.not-prose th > * {
 }
 .prose .code-block pre {
   margin: 0;
-  padding: 40px 16px 16px;
+  padding: 32px 16px 12px;
   border-radius: inherit;
   background: transparent;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  line-height: 1.65;
+  font-family: var(--font-mono);
 }
 .prose .code-block pre code {
   color: var(--color-text);

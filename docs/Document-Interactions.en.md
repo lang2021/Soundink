@@ -48,3 +48,5 @@ Scratch 9a0cf13 Editor.tsx anchors an interactive Tippy URL editor to a virtual 
 Verification entry points are ClipboardTests.testLinkHoverActionsTargetTableLinkAndPreserveMarks, testLinkPreviewDismissesStaleTargetsAndRejectsScriptEdits, testLinkInputClipboardPreservesBodyAndSupportsUndo and testTableWhitespaceKeepsStructuredEditingAndExactSource. For local acceptance, set SOUNDINK_TEST_TABLE_DOCUMENT to a private copy and run testLocalTableDocumentAcceptance. Only isolated copies are edited. The regular UI gate has no dependency on private files.
 
 ClipboardTests.testAdjacentLinksWithSameURLKeepSeparateTitleRanges verifies that adjacent links sharing a URL but having different titles remain separate editing targets. ReadingTests inspects only visible popup controls, excluding hidden hover actions.
+
+V0.18.15 presentation baseline and regression coverage: [Typography](Typography.en.md).

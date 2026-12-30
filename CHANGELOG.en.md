@@ -1,3 +1,8 @@
+# V0.18.15 · 2026-12-30
+
+- Restore Scratch's pinned Typography foundation and editor classes. Align list indentation, quotes, page spacing, wrapping and code-block presentation; restore complete font stacks and Chinese-font priority. Keep existing typography preferences and blue link actions. Build 71.
+- Add measured reference-style checks to the WebKit UI gate, including nested lists, ordered starts, quote metrics, code/table spacing, custom tracking and dark/RTL smoke checks. Record REF-01 occurrence 3.
+
 # V0.18.14 · 2026-12-30
 
 - Preserve original whitespace around Markdown blocks when the lexer normalizes a table's trailing blank lines, preventing an unnecessary whole-document fallback. Add table editing, undo and source-round-trip regressions and optional private-copy acceptance. Build 70.
