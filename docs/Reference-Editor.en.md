@@ -25,3 +25,5 @@ Run `./script/quality_gate.sh --plan` then the scoped gate. Shared frontend chan
 `script/build_sidebar.sh` builds both frontend packages and places the original editor under Sidebar/dist/reference. Packaging installs it under Resources/ReferenceWeb and bundles attribution. Local CD verifies the resource and includes every reference file in checked-tree asset hashes. Keep one production installer and application. Rollback restores the preceding production package through existing local CD.
 
 Local acceptance on 2026-12-30: 17 gate-selection tests, 4 copy/provenance tests, standalone native preview acceptance, 112 Swift tests (2 optional private-file cases skipped), and 12 isolated local-CD tests passed. The user-selected December 22 article passed the optional production copy/edit/save/readback path separately; the original bytes were unchanged. No speech-model inference or remote CI was run for this frontend integration.
+
+From V0.19.2 the host restores the [former narrow body scrollbar](Body-Scrollbar.en.md), including hover/drag feedback. The original editor sources remain unchanged.

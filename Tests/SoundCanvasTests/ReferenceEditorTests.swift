@@ -54,9 +54,9 @@ final class ReferenceEditorTests: XCTestCase {
       try await Task.sleep(for: .milliseconds(600))
     }
 
-    func show(_ id: String, style: ReadingStyle = ReadingStyle()) {
+    func show(_ id: String, style: ReadingStyle = ReadingStyle(), dark: Bool = false) {
       host.rootView = HybridEditor(resource: host.rootView.resource,
-        editor: editor, find: find, entry: id, dark: false, reading: style, liveWidth:nil,
+        editor: editor, find: find, entry: id, dark: dark, reading: style, liveWidth:nil,
         leave:{},back:{},fallback:{XCTFail("Unexpected native fallback")})
     }
 
@@ -219,6 +219,78 @@ final class ReferenceEditorTests: XCTestCase {
     try await f.select("let alpha = 1\n\tlet beta = 2")
     f.command("copy")
     try await f.waitForClipboard("let alpha = 1\n\tlet beta = 2")
+  }
+
+  func testBodyScrollbarUsesLegacyDimensionsAndNativeDrag() async throws {
+    let source = (1...100).map { "Paragraph \($0) with enough text to scroll." }.joined(separator:"\n\n")
+    let f = try await Fixture(source)
+    defer { f.close() }
+    _ = try await f.js("editor.commands.blur(); document.activeElement?.blur(); document.querySelector('[data-editor-scroll]').scrollTop=0")
+    try await Task.sleep(for:.milliseconds(150))
+    func capture(_ name:String) async throws {
+      guard let directory=ProcessInfo.processInfo.environment["SOUNDINK_TEST_SCROLLBAR_EVIDENCE"] else { return }
+      let image=try await f.web.takeSnapshot(configuration:nil)
+      let bitmap=try XCTUnwrap(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+      let png=try XCTUnwrap(bitmap.representation(using:.png,properties:[:]))
+      try FileManager.default.createDirectory(atPath:directory,withIntermediateDirectories:true)
+      try png.write(to:URL(fileURLWithPath:directory).appending(path:name+".png"))
+    }
+    for dark in [false,true] {
+      f.show(f.host.rootView.entry,dark:dark)
+      try await f.until("return document.documentElement.classList.contains('dark')===dark",["dark":dark])
+      let metrics = try await f.js("""
+        const s=document.querySelector('[data-editor-scroll]');
+        const track=getComputedStyle(s,'::-webkit-scrollbar');
+        const thumb=getComputedStyle(s,'::-webkit-scrollbar-thumb');
+        return {width:track.width,border:thumb.borderLeftWidth,min:thumb.minHeight,
+          clip:thumb.backgroundClip,color:thumb.backgroundColor,
+          scrollable:s.scrollHeight>s.clientHeight};
+        """,["dark":dark]) as? [String:Any]
+      XCTAssertEqual(metrics?["width"] as? String,"12px")
+      XCTAssertEqual(metrics?["border"] as? String,"4px")
+      XCTAssertEqual(metrics?["min"] as? String,"32px")
+      XCTAssertEqual(metrics?["clip"] as? String,"padding-box")
+      XCTAssertNotEqual(metrics?["color"] as? String,"rgba(0, 0, 0, 0)")
+      XCTAssertEqual(metrics?["scrollable"] as? Bool,true)
+      try await Task.sleep(for:.milliseconds(80))
+      try await capture(dark ? "dark-idle" : "light-idle")
+    }
+    f.show(f.host.rootView.entry)
+    try await f.until("return !document.documentElement.classList.contains('dark')")
+    let rectValue = try await f.js("""
+      const s=document.querySelector('[data-editor-scroll]');s.scrollTop=0;
+      const r=s.getBoundingClientRect();return {x:r.right-6,y:r.top+14};
+      """)
+    let rect = try XCTUnwrap(rectValue as? [String:Double])
+    let start=f.web.convert(NSPoint(x:rect["x"]!,y:f.web.isFlipped ? rect["y"]! : f.web.bounds.height-rect["y"]!),to:nil)
+    func mouse(_ type:NSEvent.EventType,_ point:NSPoint) throws {
+      let event=try XCTUnwrap(NSEvent.mouseEvent(with:type,location:point,modifierFlags:[],
+        timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:f.window.windowNumber,
+        context:nil,eventNumber:0,clickCount:1,pressure:type == .leftMouseUp ? 0 : 1))
+      f.window.sendEvent(event)
+    }
+    try mouse(.mouseMoved,start)
+    try await Task.sleep(for:.milliseconds(100))
+    try await capture("light-hover")
+    try mouse(.leftMouseDown,start)
+    try await Task.sleep(for:.milliseconds(80))
+    let pressedTop=try await f.js("return document.querySelector('[data-editor-scroll]').scrollTop") as? Double
+    XCTAssertEqual(pressedTop,0,"Press the thumb, not the page track")
+    for step in 1...8 {
+      try mouse(.leftMouseDragged,NSPoint(x:start.x,y:start.y-Double(step)*12))
+      try await Task.sleep(for:.milliseconds(25))
+    }
+    try await capture("light-drag")
+    try mouse(.leftMouseUp,NSPoint(x:start.x,y:start.y-96))
+    try await f.until("return document.querySelector('[data-editor-scroll]').scrollTop>100")
+    let width=try await f.js("return document.querySelector('.ProseMirror').getBoundingClientRect().width") as? Double
+    _ = try await f.js("const s=document.querySelector('[data-editor-scroll]');s.scrollTop=s.scrollHeight")
+    try await f.until("const s=document.querySelector('[data-editor-scroll]');return Math.abs(s.scrollHeight-s.clientHeight-s.scrollTop)<2")
+    _ = try await f.js("editor.commands.setContent('<p>Short note</p>',{emitUpdate:false})")
+    try await f.until("const s=document.querySelector('[data-editor-scroll]');return s.scrollHeight===s.clientHeight")
+    let shortWidth=try await f.js("return document.querySelector('.ProseMirror').getBoundingClientRect().width") as? Double
+    XCTAssertEqual(width,shortWidth,"Scrollbar appearance must not shift manuscript width")
+    XCTAssertFalse(f.editor.dirty)
   }
 
   func testOriginalCoreAppearanceAndNoDuplicateHeader() async throws {
