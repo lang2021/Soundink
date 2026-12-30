@@ -26,6 +26,11 @@ struct SoundCanvas: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @Environment(\.openWindow) private var openWindow
 
+    private func clipboard(_ action: String) {
+        if recorder.find.rich?.clipboard(action) == true { return }
+        NSApp.sendAction(NSSelectorFromString(action + ":"), to: nil, from: nil)
+    }
+
     var body: some Scene {
         // Finder can launch the app without first constructing its normal window.
         delegate.openWindow = openWindow
@@ -40,6 +45,15 @@ struct SoundCanvas: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 930, height: 660)
         .commands {
+            CommandGroup(replacing: .pasteboard) {
+                Button(ui("剪切", "Cut")) { clipboard("cut") }.keyboardShortcut("x")
+                Button(ui("复制", "Copy")) { clipboard("copy") }.keyboardShortcut("c")
+                Button(ui("粘贴", "Paste")) { clipboard("paste") }.keyboardShortcut("v")
+                Button(ui("删除", "Delete")) { NSApp.sendAction(NSSelectorFromString("delete:"), to: nil, from: nil) }
+                Divider()
+                Button(ui("全选", "Select All")) { NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }
+                    .keyboardShortcut("a")
+            }
             CommandGroup(replacing: .appSettings) {
                 Button(ui("设置…", "Settings…")) { recorder.actions.send(.settings) }
                     .keyboardShortcut(",").disabled(!recorder.canBrowse)
