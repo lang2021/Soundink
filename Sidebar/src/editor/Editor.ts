@@ -8,6 +8,7 @@ import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import Image from "@tiptap/extension-image";
 import { Plugin, Selection } from "@tiptap/pm/state";
+import { CellSelection } from "@tiptap/pm/tables";
 import { closeHistory } from "@tiptap/pm/history";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node } from "@tiptap/pm/model";
@@ -273,10 +274,23 @@ export function installEditor(post: (event: object) => void) {
         Frontmatter,Wikilink,...textMarks,Markdown,search],
       content: "",
       editorProps: { attributes:{class:"prose",spellcheck:"false"},
-        clipboardTextSerializer: slice => {
+        clipboardTextSerializer: (slice, view) => {
+          const selection = view.state.selection;
+          if (selection instanceof CellSelection) {
+            const rows: string[] = [];
+            slice.content.forEach(row => {
+              const cells: string[] = [];
+              row.forEach(cell => cells.push(cell.textBetween(0,cell.content.size,"\n")));
+              rows.push(cells.join("\t"));
+            });
+            return rows.join("\n");
+          }
+          for (let depth = selection.$from.depth; depth > 0; depth--) {
+            if (selection.$from.node(depth).type.name === "table")
+              return slice.content.textBetween(0,slice.content.size,"\n");
+          }
           const content = slice.content.toJSON() ?? [];
-          const nodes = content[0]?.type === "tableRow" ? [{type:"table",content}] : content;
-          return editor.markdown!.serialize(markedContent({type:"doc",content:nodes}));
+          return editor.markdown!.serialize(markedContent({type:"doc",content}));
         },
         handlePaste: (_, event) => {
           const file = event.clipboardData?.files[0];
