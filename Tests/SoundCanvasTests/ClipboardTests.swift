@@ -259,6 +259,16 @@ final class ClipboardTests: XCTestCase {
     try await f.until("return document.querySelector('.link-preview').hidden")
   }
 
+  func testAdjacentLinksWithSameURLKeepSeparateTitleRanges() async throws {
+    let f = try await Fixture("[One](https://example.org \"First\")[Two](https://example.org \"Second\")")
+    defer { f.close() }
+    try await f.hover("a[title=Second]")
+    _ = try await f.js("document.querySelector('[data-link-action=remove]').click()")
+    try await f.until("return document.querySelectorAll('a').length===1 && document.querySelector('a').getAttribute('title')==='First' && editor.state.doc.textContent==='OneTwo'")
+    f.command("undo")
+    try await f.until("return document.querySelectorAll('a').length===2")
+  }
+
   func testLinkInputClipboardPreservesBodyAndSupportsUndo() async throws {
     let f = try await Fixture()
     defer { f.close() }

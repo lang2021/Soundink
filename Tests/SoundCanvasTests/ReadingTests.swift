@@ -626,11 +626,15 @@ final class ReadingTests: XCTestCase {
         rich.focus(title: true)
         rich.format(.link)
         try await waitFor("!!document.querySelector('.note-popup input')")
-        _ = try await web.evaluateJavaScript("document.querySelector('.note-popup input').value='https://example.org'; document.querySelector('.note-popup button').click()")
+        _ = try await web.evaluateJavaScript("document.querySelector('.note-popup input').value='https://example.org'; document.querySelector('.note-popup:not([hidden]) button').click()")
         try await waitFor("!!document.querySelector('h1 a')") { editor.draft.contains("[标题](https://example.org)") }
         _ = try await web.evaluateJavaScript("document.querySelector('h1 a').click()")
-        try await waitFor("document.querySelectorAll('.note-popup button').length === 2")
-        _ = try await web.evaluateJavaScript("document.querySelector('.note-popup button:last-child').click()")
+        try await waitFor("!document.querySelector('.note-popup input')")
+        _ = try await web.evaluateJavaScript("document.querySelector('h1 a').dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))")
+        try await waitFor("document.querySelector('.link-preview')?.hidden === false")
+        _ = try await web.evaluateJavaScript("document.querySelector('[data-link-action=edit]').click()")
+        try await waitFor("document.querySelectorAll('.note-popup:not([hidden]) button').length === 2")
+        _ = try await web.evaluateJavaScript("document.querySelector('.note-popup:not([hidden]) button:last-child').click()")
         try await waitFor("!document.querySelector('h1 a')") { editor.draft == "# 标题\n\n段落" }
         editor.draft = "# 标题\n\n/tod"
         try await waitFor("document.querySelector('p')?.textContent === '/tod'")
@@ -642,8 +646,8 @@ final class ReadingTests: XCTestCase {
               document.execCommand('insertText',false,'o');
             })()
             """)
-        try await waitFor("document.querySelector('.note-popup button')?.textContent === '任务清单'")
-        _ = try await web.evaluateJavaScript("document.querySelector('.note-popup button').click()")
+        try await waitFor("document.querySelector('.note-popup:not([hidden]) button')?.textContent === '任务清单'")
+        _ = try await web.evaluateJavaScript("document.querySelector('.note-popup:not([hidden]) button').click()")
         try await waitFor("!!document.querySelector('input[type=checkbox]')")
         editor.draft = "# 标题\n\n| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |"
         try await waitFor("document.querySelectorAll('td').length === 3")
@@ -651,7 +655,7 @@ final class ReadingTests: XCTestCase {
             (() => {
               const cell = document.querySelector('td:last-child'), box = cell.getBoundingClientRect();
               cell.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:box.x+12,clientY:box.y+12}));
-              document.querySelector('.note-popup button').click();
+              document.querySelector('.note-popup:not([hidden]) button').click();
             })()
             """)
         try await waitFor("document.querySelectorAll('td').length === 6")
@@ -669,7 +673,7 @@ final class ReadingTests: XCTestCase {
               document.execCommand('insertText',false,'[[标');
             })()
             """)
-        try await waitFor("document.querySelector('.note-popup button')?.textContent === '标题'")
+        try await waitFor("document.querySelector('.note-popup:not([hidden]) button')?.textContent === '标题'")
         _ = try await web.evaluateJavaScript("""
             document.querySelector('.ProseMirror').dispatchEvent(new KeyboardEvent('keydown',
                 {key:'Enter',code:'Enter',bubbles:true,cancelable:true}))

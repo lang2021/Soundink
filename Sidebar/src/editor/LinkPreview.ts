@@ -63,7 +63,9 @@ export function linkPreview(editor: Editor, post: (action: string, data?: object
     clearTimeout(timer);
     if (a === anchor && valid() && !bar.hidden) return;
     const pos = editor.view.posAtDOM(a, 0), href = a.getAttribute("href")!;
-    const range = getMarkRange(editor.state.doc.resolve(pos),editor.schema.marks.link,{href});
+    const resolved = editor.state.doc.resolve(pos), type = editor.schema.marks.link;
+    const mark = resolved.nodeAfter?.marks.find(m => m.type === type && m.attrs.href === href);
+    const range = mark && getMarkRange(resolved,type,mark.attrs);
     if (!range) { hide(); return; }
     target = {...range,href,doc:editor.state.doc};
     anchor = a;
