@@ -191,6 +191,110 @@ final class ReadingTests: XCTestCase {
         XCTAssertEqual(recorder.reading.style.maxWidth, width)
     }
 
+    func testTableClipboardKeepsCellStructure() async throws {
+        _ = NSApplication.shared
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "table.md")
+        try "| A | B |\n| --- | --- |\n| Alpha | Beta |\n| Gamma | Delta |\n".write(to: file, atomically: true, encoding: .utf8)
+        let editor = JournalEditor(), find = PageSearch()
+        let entry = try Entry.openedMarkdown(file)
+        try editor.open(entry, root: folder)
+        let view = HybridEditor(resource: URL(fileURLWithPath: path).deletingLastPathComponent().appending(path: "Manuscript.html"),
+            editor: editor, find: find, entry: entry.id, dark: false, reading: ReadingStyle(), liveWidth: nil,
+            leave: {}, back: {}, fallback: { XCTFail("Unexpected fallback") })
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 700, height: 540),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: view)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let web = try XCTUnwrap(webView(in: host))
+        for _ in 0..<100 {
+            if try await web.evaluateJavaScript("!!document.querySelector('td')") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(35))
+        }
+        let result = try await web.evaluateJavaScript("""
+            (() => {
+              const root = document.querySelector('.ProseMirror');
+              const editor = root.editor;
+              const positions = [];
+              editor.state.doc.descendants((node,pos) => { if (node.type.name === 'tableCell') positions.push(pos); });
+              editor.commands.setCellSelection({anchorCell:positions[0],headCell:positions[1]});
+              const dt = new DataTransfer();
+              root.dispatchEvent(new ClipboardEvent('copy',{clipboardData:dt,bubbles:true,cancelable:true}));
+              const html = dt.getData('text/html');
+              const text = dt.getData('text/plain');
+              editor.commands.setCellSelection({anchorCell:positions[2],headCell:positions[3]});
+              root.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
+              return {html,text,cells:[...root.querySelectorAll('td')].map(n=>n.textContent)};
+            })()
+            """) as? [String: Any]
+        let html = try XCTUnwrap(result?["html"] as? String)
+        XCTAssertTrue(html.contains("<table"))
+        XCTAssertTrue(html.contains("data-pm-slice"))
+        XCTAssertTrue((result?["text"] as? String)?.contains("Alpha") == true)
+        XCTAssertEqual(result?["cells"] as? [String], ["Alpha", "Beta", "Alpha", "Beta"])
+
+        let pasteboard = NSPasteboard.general
+        let saved = pasteboard.pasteboardItems?.map { item in
+            item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
+        } ?? []
+        defer {
+            pasteboard.clearContents()
+            let items = saved.map { values in
+                let item = NSPasteboardItem()
+                for (type, data) in values { item.setData(data, forType: type) }
+                return item
+            }
+            pasteboard.writeObjects(items)
+        }
+        _ = try await web.evaluateJavaScript("""
+            window.tableClipboardEditor = document.querySelector('.ProseMirror').editor;
+            tableClipboardEditor.commands.undo();
+            tableClipboardEditor.commands.focus();
+            const cells = [];
+            tableClipboardEditor.state.doc.descendants((node,pos) => { if (node.type.name === 'tableCell') cells.push(pos); });
+            window.tableClipboardPositions = cells;
+            tableClipboardEditor.commands.setCellSelection({anchorCell:cells[0],headCell:cells[1]});
+            """)
+        window.makeFirstResponder(web)
+        pasteboard.clearContents()
+        XCTAssertTrue(find.rich?.clipboard("copy") == true)
+        for _ in 0..<100 where pasteboard.string(forType: .html) == nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(pasteboard.string(forType: .html)?.contains("<table") == true)
+        XCTAssertTrue(pasteboard.string(forType: .string)?.contains("Alpha") == true)
+        _ = try await web.evaluateJavaScript("""
+            tableClipboardEditor.commands.setCellSelection({anchorCell:tableClipboardPositions[2],headCell:tableClipboardPositions[3]});
+            """)
+        XCTAssertTrue(find.rich?.clipboard("paste") == true)
+        for _ in 0..<100 {
+            if try await web.evaluateJavaScript("document.querySelectorAll('td')[2].textContent") as? String == "Alpha" { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let cells = try await web.evaluateJavaScript("[...document.querySelectorAll('td')].map(n=>n.textContent)")
+        XCTAssertEqual(cells as? [String], ["Alpha", "Beta", "Alpha", "Beta"])
+        XCTAssertTrue(find.rich?.clipboard("cut") == true)
+        for _ in 0..<100 {
+            if try await web.evaluateJavaScript("document.querySelectorAll('td')[2].textContent") as? String == "" { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let cutCells = try await web.evaluateJavaScript("[...document.querySelectorAll('td')].map(n=>n.textContent)")
+        XCTAssertEqual(cutCells as? [String], ["Alpha", "Beta", "", ""])
+        _ = try await web.evaluateJavaScript("tableClipboardEditor.commands.undo()")
+        let restored = try await web.evaluateJavaScript("[...document.querySelectorAll('td')].map(n=>n.textContent)")
+        XCTAssertEqual(restored as? [String], ["Alpha", "Beta", "Alpha", "Beta"])
+        let field = NSTextView(frame: .init(x: 0, y: 0, width: 100, height: 30))
+        host.addSubview(field)
+        window.makeFirstResponder(field)
+        XCTAssertFalse(find.rich?.clipboard("copy") == true)
+        field.removeFromSuperview()
+    }
+
     func testHybridEditorRoundTrip() async throws {
         _ = NSApplication.shared
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])

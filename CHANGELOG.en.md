@@ -1,3 +1,7 @@
+# V0.18.9 · 2026-12-30
+
+- Restore structured table clipboard data for copy and paste. Keep Markdown plain text through the clipboard serializer and add table-selection regressions for DOM clipboard events and macOS menu key equivalents. Build 65.
+
 # V0.18.8 · 2026-12-29
 
 - Remove the retired web visualizer, root npm toolchain, obsolete document-toolbar bridge and superseded planning/UI snapshots. Preserve historical evidence through versioned links, migrate toolbar regressions to production components and enforce frontend ownership/unused-code checks. Build 64.

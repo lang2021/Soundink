@@ -211,6 +211,21 @@ struct HybridEditor: NSViewRepresentable {
             return result
         }
 
+        func clipboard(_ action: String) -> Bool {
+            guard ["copy", "cut", "paste"].contains(action), current, ready, !composing, let web,
+                  let responder = web.window?.firstResponder as? NSView,
+                  responder === web || responder.isDescendant(of: web) else { return false }
+            if action == "paste" {
+                let board = NSPasteboard.general
+                // Images continue through WebKit's existing image-paste path.
+                guard board.string(forType: .html) != nil || board.string(forType: .string) != nil else { return false }
+                send("clipboardPaste", ["html": board.string(forType: .html) ?? "", "text": board.string(forType: .string) ?? ""])
+            } else {
+                send("clipboardCopy", ["cut": action == "cut"])
+            }
+            return true
+        }
+
         func focus(title: Bool = false) {
             guard ready else { pendingFocus = title; return }
             pendingFocus = nil
@@ -260,7 +275,13 @@ struct HybridEditor: NSViewRepresentable {
                 guard let command = body["key"] as? String, ["copy", "cut", "paste"].contains(command),
                       let web, web.window?.isKeyWindow == true else { return }
                 web.window?.makeFirstResponder(web)
-                _ = web.tryToPerform(NSSelectorFromString(command + ":"), with: nil)
+                if !clipboard(command) { _ = web.tryToPerform(NSSelectorFromString(command + ":"), with: nil) }
+            case "clipboardWrite":
+                guard let text = body["text"] as? String, let html = body["html"] as? String else { return }
+                let board = NSPasteboard.general
+                board.clearContents()
+                board.setString(text, forType: .string)
+                if !html.isEmpty { board.setString(html, forType: .html) }
             case "copy", "html":
                 guard let value = body["text"] as? String else { return }
                 let type: NSPasteboard.PasteboardType = body["action"] as? String == "html" ? .html : .string

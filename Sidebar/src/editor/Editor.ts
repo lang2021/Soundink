@@ -22,7 +22,7 @@ type Appearance = { language: string; dark: boolean; width: number; reading: {
   family: string; chinese: string; size: number; weight: number; lineHeight: number;
   direction: string; letterSpacing: number;
 }};
-type Command = { switching?: boolean; action: string; text: string; key: string; rows: number; cols: number;
+type Command = { cut?: boolean; html?: string; switching?: boolean; action: string; text: string; key: string; rows: number; cols: number;
   index: number; all: boolean; style: Appearance; generation: number };
 
 // Markdown permits inline code inside emphasis, links and annotations.
@@ -273,14 +273,11 @@ export function installEditor(post: (event: object) => void) {
         Frontmatter,Wikilink,...textMarks,Markdown,search],
       content: "",
       editorProps: { attributes:{class:"prose",spellcheck:"false"},
-        handleDOMEvents: { copy: (view, event) => {
-          if (view.state.selection.empty || !event.clipboardData) return false;
-          const content = view.state.selection.content().content.toJSON();
-          const text = editor.markdown!.serialize(markedContent({type:"doc",content}));
-          event.clipboardData.setData("text/plain",text);
-          event.preventDefault();
-          return true;
-        }},
+        clipboardTextSerializer: slice => {
+          const content = slice.content.toJSON() ?? [];
+          const nodes = content[0]?.type === "tableRow" ? [{type:"table",content}] : content;
+          return editor.markdown!.serialize(markedContent({type:"doc",content:nodes}));
+        },
         handlePaste: (_, event) => {
           const file = event.clipboardData?.files[0];
           if (!file || !file.type.startsWith("image/") || file.size > 32000000) return false;
@@ -334,6 +331,21 @@ export function installEditor(post: (event: object) => void) {
     }
     if (c.generation !== generation) return;
     switch (c.action) {
+      case "clipboardCopy": {
+        if (editor.state.selection.empty) break;
+        const data = new DataTransfer();
+        editor.view.dom.dispatchEvent(new ClipboardEvent(c.cut ? "cut" : "copy",
+          {clipboardData:data,bubbles:true,cancelable:true}));
+        if (data.types.length) send("clipboardWrite",{text:data.getData("text/plain"),html:data.getData("text/html")});
+        break;
+      }
+      case "clipboardPaste": {
+        const data = new DataTransfer();
+        if (c.html) data.setData("text/html",c.html);
+        if (c.text) data.setData("text/plain",c.text);
+        editor.view.dom.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
+        break;
+      }
       case "copyHTML": {
         const copy = editor.view.dom.cloneNode(true) as HTMLElement;
         copy.querySelectorAll(".code-options, .ProseMirror-separator, .ProseMirror-trailingBreak, [hidden]").forEach(n => n.remove());
