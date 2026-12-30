@@ -150,18 +150,18 @@
   overflow-x: auto;
 }
 
-/* Links - solid bottom border, muted at rest */
-.prose :where(a):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
-  color: var(--color-text);
-  text-decoration: none;
+/* Links remain recognizable inside tables and across wrapped lines. */
+.prose a {
+  color: #175cd3;
+  text-decoration: underline;
+  text-decoration-color: #175cd3;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
   font-weight: 500;
-  border-bottom: 1px solid currentcolor;
-  transition: color 0.15s;
+  border-bottom: 0;
 }
-.prose
-  :where(a):not(:where([class~="not-prose"], [class~="not-prose"] *)):hover {
-  color: var(--color-text-muted);
-}
+.dark .prose a { color: #8bb8ff; text-decoration-color: #8bb8ff; }
+.prose a :is(strong,em,code) { color: inherit; }
 
 /* Wikilinks - dashed bottom border to distinguish from external links */
 .prose span[data-wikilink] {
@@ -445,6 +445,38 @@ table.not-prose th > * {
 }
 .note-popup input { width: 260px; max-width: 100%; background: var(--color-bg-muted); }
 .note-popup button:hover, .note-popup .chosen { background: var(--color-bg-emphasis); }
+.note-popup input[aria-invalid=true] { outline: 1px solid #b42318; }
+.link-preview:not([hidden]) { display: flex; }
+.link-preview {
+  align-items: center;
+  gap: 3px;
+  width: max-content;
+  max-width: min(440px, calc(100vw - 8px));
+  overflow: hidden;
+  padding: 4px;
+  color: var(--color-text);
+}
+.link-address {
+  display: block;
+  min-width: 0;
+  padding: 0 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+.link-preview button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+}
+.link-preview button svg { width: 17px; height: 17px; }
+.link-preview button:focus-visible { outline: 2px solid #175cd3; outline-offset: -2px; }
+@media print { .link-preview { display: none !important; } }
 
 /* Scratch 9a0cf13 code-block toolbar placement and compact select styling. */
 .prose .code-block {

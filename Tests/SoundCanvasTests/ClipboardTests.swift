@@ -69,13 +69,26 @@ final class ClipboardTests: XCTestCase {
         arguments: args, in: nil, contentWorld: .page)
     }
 
-    func until(_ script: String) async throws {
+    func until(_ script: String, _ args: [String: Any] = [:]) async throws {
       for _ in 0..<100 {
-        if try await js(script) as? Bool == true { return }
+        if try await js(script, args) as? Bool == true { return }
         try await Task.sleep(for: .milliseconds(20))
       }
       XCTFail("Timed out waiting for " + script)
       throw Failure("Clipboard condition timed out")
+    }
+
+    func draft(_ expected: String) async throws {
+      for _ in 0..<100 {
+        if editor.draft == expected { return }
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      XCTAssertEqual(editor.draft, expected)
+    }
+
+    func hover(_ selector: String = "td a") async throws {
+      _ = try await js("const a=document.querySelector(selector);a.dispatchEvent(new PointerEvent('pointerover',{bubbles:true}));", ["selector":selector])
+      try await until("return document.querySelector('.link-preview')?.hidden === false")
     }
 
     func select(_ needle: String) async throws {
@@ -110,6 +123,140 @@ final class ClipboardTests: XCTestCase {
       }
       XCTAssertEqual(NSPasteboard.general.string(forType: .string), text)
     }
+  }
+
+  func testLocalTableDocumentAcceptance() async throws {
+    guard let path = ProcessInfo.processInfo.environment["SOUNDINK_TEST_TABLE_DOCUMENT"] else {
+      throw XCTSkip("Optional local document acceptance; private content is never a committed fixture")
+    }
+    let source = try String(contentsOfFile: path, encoding: .utf8)
+    let f = try await Fixture(source)
+    defer { f.close() }
+    try await f.until("return document.querySelectorAll('table tr').length === 7")
+    print("TABLE_ACCEPTANCE", try await f.js("""
+      const table = document.querySelector('table');
+      const r = table.getBoundingClientRect();
+      return JSON.stringify({rows:table.rows.length,cells:table.querySelectorAll('td,th').length,
+        table:[r.x,r.width],client:table.clientWidth,scroll:table.scrollWidth,
+        viewport:innerWidth,types:editor.state.doc.content.content.map(n=>n.type.name)});
+      """) ?? "none")
+    if let snapshot = ProcessInfo.processInfo.environment["SOUNDINK_TEST_TABLE_SNAPSHOT"] {
+      let image = try await f.web.takeSnapshot(configuration: nil)
+      if let data = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: data) {
+        try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: snapshot))
+      }
+    }
+    XCTAssertEqual(f.editor.displayedText, source)
+    let title = try await f.js("return editor.state.doc.firstChild.textContent") as? String
+    let heading = try XCTUnwrap(title)
+    try await f.select(heading)
+    _ = try await f.js("editor.commands.insertContent('Acceptance copy')")
+    let updated = source.replacingOccurrences(of: heading, with: "Acceptance copy")
+    try await f.draft(updated)
+    try f.editor.save()
+    let saved = try String(contentsOf: f.folder.appending(path: "clipboard.md"), encoding: .utf8)
+    XCTAssertEqual(saved, updated)
+    let reopened = try await Fixture(saved)
+    defer { reopened.close() }
+    try await reopened.until("return document.querySelectorAll('table tr').length === 7 && document.querySelectorAll('td,th').length === 14")
+  }
+
+  func testTableWhitespaceKeepsStructuredEditingAndExactSource() async throws {
+    let table = "| A | B |\n| --- | --- |\n| North | South |"
+    for suffix in ["\n\n\n ", "\n \n\t\n", "\n  \n\n## Next\n\n    let x = 1  \n\n"] {
+      let source = "# Title\n\nBefore\n\n" + table + suffix
+      let f = try await Fixture(source)
+      try await f.until("return document.querySelectorAll('table tr').length === 2")
+      XCTAssertEqual(f.editor.displayedText, source)
+      try await f.select("Before")
+      _ = try await f.js("editor.commands.insertContent('After')")
+      try await f.draft(source.replacingOccurrences(of: "Before", with: "After"))
+      f.command("undo")
+      try await f.draft(source)
+      f.close()
+    }
+    let crlf = ("# Title\n\n" + table + "\n\n ").replacingOccurrences(of: "\n", with: "\r\n")
+    let f = try await Fixture(crlf)
+    defer { f.close() }
+    try await f.until("return document.querySelectorAll('table tr').length === 2")
+    try await f.select("North")
+    _ = try await f.js("editor.commands.insertContent('Polar')")
+    try await f.draft(crlf.replacingOccurrences(of: "North", with: "Polar"))
+    f.command("undo")
+    try await f.draft(crlf)
+  }
+
+  func testLinkHoverActionsTargetTableLinkAndPreserveMarks() async throws {
+    let href = "https://example.org/a-long-link/" + String(repeating: "section/", count: 24)
+    let source = "Before [Other](https://other.example)\n\n| A | B |\n| --- | --- |\n| [**North** `Star`](" + href + ") | South |\n\n "
+    let f = try await Fixture(source)
+    defer { f.close() }
+    try await f.select("Before")
+    let selection = try await f.js("return JSON.stringify(editor.state.selection.toJSON())") as? String
+    for width in [360.0,700.0] {
+      f.host.setFrameSize(.init(width: width, height: 500))
+      f.host.layoutSubtreeIfNeeded()
+      try await Task.sleep(for: .milliseconds(80))
+      try await f.hover()
+      let fits = try await f.js("""
+        const bar=document.querySelector('.link-preview'),r=bar.getBoundingClientRect();
+        const buttons=[...bar.querySelectorAll('button')].map(b=>b.getBoundingClientRect());
+        return r.left>=0 && r.right<=innerWidth && buttons.length===3 &&
+          buttons.every(b=>b.top===buttons[0].top && b.left>=r.left && b.right<=r.right) &&
+          getComputedStyle(document.querySelector('td a')).textDecorationLine==='underline' &&
+          getComputedStyle(document.querySelector('td a')).color==='rgb(23, 92, 211)';
+        """)
+      XCTAssertEqual(fits as? Bool, true)
+      let after = try await f.js("return JSON.stringify(editor.state.selection.toJSON())") as? String
+      XCTAssertEqual(after, selection)
+      _ = try await f.js("""
+        const bar=document.querySelector('.link-preview');
+        document.querySelector('td a').dispatchEvent(new PointerEvent('pointerout',{bubbles:true,relatedTarget:bar}));
+        bar.dispatchEvent(new PointerEvent('pointerenter'));
+        """)
+      try await Task.sleep(for: .milliseconds(220))
+      try await f.until("return !document.querySelector('.link-preview').hidden")
+    }
+    f.setClipboard("OLD")
+    _ = try await f.js("document.querySelector('[data-link-action=copy]').click()")
+    try await f.waitForClipboard(href)
+    _ = try await f.js("document.querySelector('[data-link-action=edit]').click()")
+    try await f.until("return document.querySelector('.note-popup input')?.value === href", ["href":href])
+    _ = try await f.js("""
+      const input=document.querySelector('.note-popup input');input.value='docs/';
+      input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+      """)
+    try await f.draft(source.replacingOccurrences(of: href, with: "docs/"))
+    try await f.until("return document.querySelector('td a[href=\"docs/\"] strong')?.textContent === 'North' && document.querySelector('td a code')?.textContent === 'Star'")
+    try await f.hover()
+    _ = try await f.js("document.querySelector('[data-link-action=remove]').click()")
+    try await f.until("return !document.querySelector('td a') && !!document.querySelector('td strong') && !!document.querySelector('td code') && !!document.querySelector('a[href=\"https://other.example\"]')")
+    f.command("undo")
+    try await f.draft(source.replacingOccurrences(of: href, with: "docs/"))
+    f.command("undo")
+    try await f.draft(source)
+  }
+
+  func testLinkPreviewDismissesStaleTargetsAndRejectsScriptEdits() async throws {
+    let f = try await Fixture("[Alpha](https://example.org) Beta")
+    defer { f.close() }
+    try await f.hover("p a")
+    _ = try await f.js("document.querySelector('[data-link-action=edit]').click()")
+    _ = try await f.js("""
+      const input=document.querySelector('.note-popup input');input.value='javascript:alert(1)';
+      document.querySelector('.note-popup:not(.link-preview) button').click();
+      """)
+    try await f.until("return document.querySelector('.note-popup input')?.getAttribute('aria-invalid') === 'true' && document.querySelector('a').getAttribute('href')==='https://example.org'")
+    _ = try await f.js("document.querySelector('.note-popup input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))")
+    try await f.hover("p a")
+    try await f.select("Beta")
+    _ = try await f.js("editor.commands.insertContent('Changed');document.querySelector('[data-link-action=remove]').click()")
+    try await f.until("return document.querySelector('.link-preview').hidden && document.querySelector('a')?.textContent === 'Alpha'")
+    _ = try await f.js("document.getElementById('root').lang='en';document.documentElement.classList.add('dark')")
+    try await f.hover("p a")
+    try await f.until("return document.querySelector('[data-link-action=copy]').getAttribute('aria-label')==='Copy link' && getComputedStyle(document.querySelector('a')).color==='rgb(139, 184, 255)'")
+    _ = try await f.js("document.dispatchEvent(new Event('scroll'))")
+    try await f.until("return document.querySelector('.link-preview').hidden")
   }
 
   func testLinkInputClipboardPreservesBodyAndSupportsUndo() async throws {

@@ -16,6 +16,7 @@
 | src/SettingsPage.tsx 与 src/settings | 设置导航、文件夹、集成、外观和个人术语库，Swift 负责文件操作和持久化。 |
 | src/main.tsx | 侧栏组合、拖动，以及侧栏、设置和格式栏的消息入口。 |
 | src/editor 与 src/manuscript.ts | 结构化 Markdown 编辑、源码保留、图片引用、右键菜单、公式和图表接入。 |
+| src/editor/LinkPreview.ts 与 Interactions.ts | 单行链接悬停操作及地址编辑，按标记范围定位，保留原有文字，使用现有原生剪贴板桥接。 |
 | src/diagram.ts | 按需加载的 Mermaid 引擎入口。 |
 
 稿件顶部的保存状态、窗口置顶、查找、源码和导出控件由 Sources/SoundCanvas/DocumentTools.swift 的原生 SwiftUI 实现。界面语言和偏好由 Swift 持久化，网页组件通过 LocalWebBridge 接收状态并发送动作，侧栏事件序号和文档身份校验会拒绝过期操作。

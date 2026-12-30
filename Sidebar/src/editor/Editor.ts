@@ -129,16 +129,31 @@ function writer(editor: Editor, original: string, cached: ReturnType<typeof bloc
     if (token.type === "html") throw Error("native syntax");
   });
   const blocks: {raw: string; gap: string; type: string}[] = [];
-  let prefix = "";
-  for (const token of tokens) {
-    if (token.type === "space") {
-      if (blocks.length) blocks[blocks.length-1].gap += token.raw;
-      else prefix += token.raw;
-    } else {
-      const raw = token.raw.replace(/\n+$/, "");
-      blocks.push({raw, type: token.type, gap: token.raw.slice(raw.length)});
-    }
+  // Marked normalizes whitespace at the end of a table token (including a
+  // final space-only line). Map its meaningful prefix into the original text,
+  // and take separators from that text rather than normalized token.raw.
+  let prefix = "", offset = 0;
+  function separator(text: string) {
+    const previous = blocks.at(-1);
+    if (!previous) { prefix = text; return; }
+    const horizontal = text.match(/^[ \t]*/)?.[0] ?? "";
+    previous.raw += horizontal;
+    previous.gap = text.slice(horizontal.length);
   }
+  for (const token of tokens) {
+    if (token.type === "space") continue;
+    const core = token.raw.replace(/[ \t\n]+$/, "");
+    const whitespace = source.slice(offset).match(/^[ \t\n]*/)?.[0] ?? "";
+    const leading = core.match(/^[ \t\n]*/)?.[0] ?? "";
+    const start = offset + whitespace.length - leading.length;
+    if (!core || start < offset || !source.startsWith(core,start)) throw Error("unmapped source");
+    separator(source.slice(offset,start));
+    blocks.push({raw:core, type:token.type, gap:""});
+    offset = start + core.length;
+  }
+  const tail = source.slice(offset);
+  if (/[^ \t\n]/.test(tail)) throw Error("unmapped source");
+  separator(tail);
   if (prefix + blocks.map(b => b.raw+b.gap).join("") !== source) throw Error("unmapped source");
   // Parse complete top-level tokens in isolation. The shared Markdown lexer can
   // otherwise yield an empty blockquote following a nested task list.

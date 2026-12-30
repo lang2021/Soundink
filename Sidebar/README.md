@@ -16,6 +16,7 @@ The desktop frontend lives in this directory. It is built into bundled WebKit re
 | src/SettingsPage.tsx and src/settings | Settings navigation, folders, integrations, appearance and personal glossary. Swift handles file operations and persistence. |
 | src/main.tsx | Sidebar composition, drag/drop and the sidebar, settings and typography message routes. |
 | src/editor and src/manuscript.ts | Structured Markdown editing, source preservation, image references, context menus, math and diagram integration. |
+| src/editor/LinkPreview.ts and Interactions.ts | Single-row link hover actions and URL editing, with mark-range targeting, original-label preservation and the existing native clipboard bridge. |
 | src/diagram.ts | On-demand Mermaid engine entry. |
 
 The note-header save indicator, window pin, find, source and export controls are native SwiftUI in Sources/SoundCanvas/DocumentTools.swift. Interface-language values and user preferences are persisted by Swift. Web components receive state and emit actions through LocalWebBridge. Sidebar epochs and document identity checks reject obsolete actions.
