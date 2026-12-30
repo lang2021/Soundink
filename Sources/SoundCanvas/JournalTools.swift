@@ -398,20 +398,20 @@ enum JournalOutput {
             let sanitized = expanded.components(separatedBy: CharacterSet.controlCharacters.union(
                 CharacterSet(charactersIn: "/\\:"))).joined(separator: "-")
                 .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
-            var title = ""
+            var stem = ""
             for character in sanitized {
-                guard title.utf8.count + character.utf8.count <= 180 else { break }
-                title.append(character)
+                guard stem.utf8.count + character.utf8.count <= 180 else { break }
+                stem.append(character)
             }
-            if title.isEmpty { title = fallback }
+            if stem.isEmpty { stem = fallback }
             // A long title may have truncated the counter, so always make progress.
-            let base = title
-            if previous == base { title += "-\(suffix)" }
-            previous = base
-            let filename = title + ".md"
+            let heading = stem
+            if previous == heading { stem += "-\(suffix)" }
+            previous = heading
+            let filename = stem + ".md"
             let file = directory.appending(path: filename)
             do {
-                try Data("# \(title)\n\n".utf8).write(to: file, options: .withoutOverwriting)
+                try Data("# \(heading)\n\n".utf8).write(to: file, options: .withoutOverwriting)
                 if !pattern.isEmpty { NoteFolder.incrementCounter(in: library) }
                 return parent.isEmpty ? filename : parent + "/" + filename
             } catch CocoaError.fileWriteFileExists {

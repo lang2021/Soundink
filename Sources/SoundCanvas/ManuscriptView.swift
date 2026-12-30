@@ -18,6 +18,13 @@ final class ManuscriptTextView: NSTextView {
     @objc private func addSelectedTerm(_ item: NSMenuItem) {
         if let text = item.representedObject as? String { addTerm(text) }
     }
+    func requestBodyFocus() {
+        let newline = (string as NSString).range(of: "\n")
+        let position = newline.location == NSNotFound ? string.utf16.count : NSMaxRange(newline)
+        setSelectedRange(NSRange(location: position, length: 0))
+        requestFocus()
+    }
+
     private var pendingFocus = false
     private var reflowPending = false
 

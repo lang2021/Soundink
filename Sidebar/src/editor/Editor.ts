@@ -23,7 +23,7 @@ type Appearance = { language: string; dark: boolean; width: number; reading: {
   family: string; chinese: string; size: number; weight: number; lineHeight: number;
   direction: string; letterSpacing: number;
 }};
-type Command = { cut?: boolean; html?: string; switching?: boolean; action: string; text: string; key: string; rows: number; cols: number;
+type Command = { body?: boolean; cut?: boolean; html?: string; switching?: boolean; action: string; text: string; key: string; rows: number; cols: number;
   index: number; all: boolean; style: Appearance; generation: number };
 
 // Markdown permits inline code inside emphasis, links and annotations.
@@ -375,6 +375,14 @@ export function installEditor(post: (event: object) => void) {
       case "insertImage": editor.chain().focus().setImage({src:c.key,alt:"图片"}).run(); break;
       case "style": appearance(c.style,root); break;
       case "focus":
+        if (c.body) {
+          const first = editor.state.doc.firstChild;
+          if (first?.type.name === "heading") {
+            if (editor.state.doc.childCount === 1)
+              editor.commands.insertContentAt(first.nodeSize,{type:"paragraph"});
+            editor.commands.setTextSelection(first.nodeSize+1);
+          } else editor.commands.setTextSelection(1);
+        }
         if (c.all) editor.commands.setTextSelection({from:1,to:1+editor.state.doc.firstChild!.content.size});
         editor.commands.focus(); break;
       case "format": format(c); selection(); break;

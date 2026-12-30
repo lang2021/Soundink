@@ -1153,12 +1153,20 @@ final class JournalToolsTests: XCTestCase {
         let note = try XCTUnwrap(Entry.list(in: root).first { $0.id == first })
         XCTAssertEqual(try note.read(), "# 新笔记\n\n")
         try Data("保留原文".utf8).write(to: note.original)
-        XCTAssertEqual(try JournalOutput.createNote(beside: note, in: root, template: "新笔记"), "计划/新笔记-1.md")
+        let second = try JournalOutput.createNote(beside: note, in: root, template: "新笔记")
+        XCTAssertEqual(second, "计划/新笔记-1.md")
+        let duplicate = try XCTUnwrap(Entry.list(in: root).first { $0.id == second })
+        XCTAssertEqual(try duplicate.read(), "# 新笔记\n\n")
+        XCTAssertEqual(JournalPreview(duplicate).title, "新笔记")
+        let third = try JournalOutput.createNote(beside: note, in: root, template: "新笔记")
+        XCTAssertEqual(third, "计划/新笔记-2.md")
+        let thirdNote = try XCTUnwrap(Entry.list(in: root).first { $0.id == third })
+        XCTAssertEqual(try thirdNote.read(), "# 新笔记\n\n")
         XCTAssertEqual(try note.read(), "保留原文")
         let safe = try JournalOutput.createNote(beside: nil, in: root, template: "../复盘-{counter}")
         XCTAssertFalse(safe.contains("/"))
-        XCTAssertTrue(safe.hasSuffix("复盘-3.md"))
-        XCTAssertEqual(try Entry.list(in: root).filter { $0.status == "markdown" }.count, 3)
+        XCTAssertTrue(safe.hasSuffix("复盘-4.md"))
+        XCTAssertEqual(try Entry.list(in: root).filter { $0.status == "markdown" }.count, 4)
     }
 
     @MainActor

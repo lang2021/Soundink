@@ -25,7 +25,7 @@ struct DiaryView: View {
     @State private var toolbarFailed = false
     @State private var liveWidth: CGFloat?
     @State private var focusBody: String?
-    @State private var selectNewTitle = false
+    @State private var focusNewBody = false
     private enum Naming {
         case create(String)
         case rename(LibraryTarget)
@@ -42,7 +42,7 @@ struct DiaryView: View {
         settingsOpen = false
         hidden = false
         focusBody = nil
-        selectNewTitle = false
+        focusNewBody = false
     }
 
     init(recorder: Recorder, windowPinned: Binding<Bool>) {
@@ -426,15 +426,12 @@ struct DiaryView: View {
                     .task(id: focusBody) {
                         guard !Task.isCancelled, focusBody == entry.id,
                               recorder.selected?.id == entry.id else { return }
-                        if let rich = find.rich { rich.focus(title: selectNewTitle) }
+                        if let rich = find.rich { rich.focus(body: focusNewBody) }
                         else if let text = find.textView as? ManuscriptTextView {
-                            text.requestFocus()
-                            if selectNewTitle, text.string.hasPrefix("# ") {
-                                let title = text.string.dropFirst(2).prefix(while: { !$0.isNewline })
-                                text.setSelectedRange(NSRange(location: 2, length: title.utf16.count))
-                            }
+                            if focusNewBody { text.requestBodyFocus() }
+                            else { text.requestFocus() }
                         }
-                        selectNewTitle = false
+                        focusNewBody = false
                         focusBody = nil
                     }
             } else {
@@ -476,7 +473,7 @@ struct DiaryView: View {
         recorder.select(id)
         if recorder.selected?.id == id, editor.page != nil {
             editor.edit()
-            selectNewTitle = false
+            focusNewBody = false
             focusBody = id
         }
     }
@@ -511,7 +508,7 @@ struct DiaryView: View {
             naming = .create(recorder.library.creationDirectory ?? NoteDirectory.parent(of: recorder.selected))
         case .newNote:
             if let id = recorder.newNote() {
-                selectNewTitle = true
+                focusNewBody = true
                 focusBody = id
             }
         case .newRecording:

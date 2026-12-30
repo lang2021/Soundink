@@ -191,6 +191,57 @@ final class ReadingTests: XCTestCase {
         XCTAssertEqual(recorder.reading.style.maxWidth, width)
     }
 
+    func testNativeNewNoteBodyCaretUsesSecondLine() {
+        let text = ManuscriptTextView()
+        text.string = "# 🌟 同一天的标题\n\n"
+        text.setSelectedRange(NSRange(location: 2, length: 3))
+        text.requestBodyFocus()
+        XCTAssertEqual(text.selectedRange(), NSRange(location: "# 🌟 同一天的标题\n".utf16.count, length: 0))
+    }
+
+    func testNewTemplateNoteFocusesBodyBeforeFirstTyping() async throws {
+        _ = NSApplication.shared
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "same-day-1.md")
+        try "# 同一天的标题\n\n".write(to: file, atomically: true, encoding: .utf8)
+        let editor = JournalEditor(), find = PageSearch()
+        let entry = try Entry.openedMarkdown(file)
+        try editor.open(entry, root: folder)
+        let view = HybridEditor(resource: URL(fileURLWithPath: path).deletingLastPathComponent().appending(path: "Manuscript.html"),
+            editor: editor, find: find, entry: entry.id, dark: false, reading: ReadingStyle(), liveWidth: nil,
+            leave: {}, back: {}, fallback: { XCTFail("Unexpected fallback") })
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 700, height: 540),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: view)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let web = try XCTUnwrap(webView(in: host))
+        // New-note focus can be requested before the bundled page finishes loading.
+        find.rich?.focus(body: true)
+        let condition = """
+            (() => {
+              const editor = document.querySelector('.ProseMirror')?.editor;
+              return !!editor && editor.state.selection.empty &&
+                editor.state.selection.$from.parent.type.name === 'paragraph' &&
+                document.querySelector('h1')?.textContent === '同一天的标题';
+            })()
+            """
+        var focused = false
+        for _ in 0..<100 {
+            if try await web.evaluateJavaScript(condition) as? Bool == true { focused = true; break }
+            try await Task.sleep(for: .milliseconds(35))
+        }
+        XCTAssertTrue(focused)
+        _ = try await web.evaluateJavaScript("document.querySelector('.ProseMirror').editor.commands.insertContent('正文第一句')")
+        for _ in 0..<100 where !editor.draft.contains("正文第一句") { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(editor.draft, "# 同一天的标题\n\n正文第一句\n\n")
+        XCTAssertEqual(JournalPreview(entry).title, "同一天的标题")
+    }
+
     func testTableClipboardKeepsCellStructure() async throws {
         _ = NSApplication.shared
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
