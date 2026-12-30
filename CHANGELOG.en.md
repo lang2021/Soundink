@@ -1,3 +1,7 @@
+# V0.19.2 · 2026-12-30
+
+- Restore the former narrow body scrollbar and hover/drag feedback in the production host, preserving the original Scratch editor. Add production-body dimension/theme/native-drag regression coverage. Build 74.
+
 # V0.19.1 · 2026-12-30
 
 - Save inline code inside links normally, including nested emphasis, adjacent destinations/titles, backticks and code inside tables. Add a narrow code-aware link boundary adapter and ordered serialization outside the pinned Scratch sources. Preserve literal code spaces, pipes and entity text.
