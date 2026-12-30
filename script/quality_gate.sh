@@ -29,7 +29,7 @@ suites=()
 if has ui; then
     ./script/build_sidebar.sh
     export SOUNDCANVAS_TEST_SIDEBAR="$PWD/Sidebar/dist/Sidebar.html"
-    suites+=(ReadingTests SidebarTests)
+    suites+=(ReadingTests SidebarTests ClipboardTests)
 fi
 if has refiner; then suites+=(LocalProofTests); fi
 if has journal; then suites+=(JournalTests JournalToolsTests RevisionTests); fi

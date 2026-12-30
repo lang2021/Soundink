@@ -24,6 +24,11 @@ class QualityPlanTests(unittest.TestCase):
                      "Tests/SoundCanvasTests/ReadingTests.swift"]:
             self.assertEqual(plan([path]), "journal node swift ui")
 
+    def test_clipboard_repairs_and_audit_replay_use_ui_checks(self):
+        for path in ["Tests/SoundCanvasTests/ClipboardTests.swift", "research/interaction-audit-V1.0/InteractionAuditTests.swift",
+                     "research/interaction-audit-V1.0/run.sh", "research/interaction-audit-V1.0/check_results.py"]:
+            self.assertEqual(plan([path]), "journal node swift ui")
+
     def test_bundle_includes_ui_without_audio_models(self):
         for path in ["Assets/AppIcon.svg", "Assets/AppIcon.icns"]:
             self.assertEqual(plan([path]), "bundle journal node swift ui")

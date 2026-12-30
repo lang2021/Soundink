@@ -1,0 +1,25 @@
+Test Suite 'Selected tests' started at 2026-12-30 20:17:32.255.
+Test Suite 'SoundCanvasTests.xctest' started at 2026-12-30 20:17:32.255.
+Test Suite 'InteractionAuditTests' started at 2026-12-30 20:17:32.255.
+Test Suite 'InteractionAuditTests' passed at 2026-12-30 20:17:40.068.
+	 Executed 1 test, with 0 failures (0 unexpected) in 7.812 (7.812) seconds
+Test Suite 'JournalTests' started at 2026-12-30 20:17:40.068.
+Test Suite 'JournalTests' passed at 2026-12-30 20:17:40.103.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.035 (0.036) seconds
+Test Suite 'JournalToolsTests' started at 2026-12-30 20:17:40.103.
+Test Suite 'JournalToolsTests' passed at 2026-12-30 20:17:41.028.
+	 Executed 40 tests, with 0 failures (0 unexpected) in 0.922 (0.925) seconds
+Test Suite 'ReadingTests' started at 2026-12-30 20:17:41.028.
+Test Suite 'ReadingTests' passed at 2026-12-30 20:17:46.578.
+	 Executed 23 tests, with 0 failures (0 unexpected) in 5.547 (5.549) seconds
+Test Suite 'RevisionTests' started at 2026-12-30 20:17:46.578.
+Test Suite 'RevisionTests' passed at 2026-12-30 20:17:46.581.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.003 (0.003) seconds
+Test Suite 'SidebarTests' started at 2026-12-30 20:17:46.581.
+Test Suite 'SidebarTests' passed at 2026-12-30 20:17:48.099.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 1.516 (1.518) seconds
+Test Suite 'SoundCanvasTests.xctest' passed at 2026-12-30 20:17:48.099.
+	 Executed 81 tests, with 0 failures (0 unexpected) in 15.835 (15.844) seconds
+Test Suite 'Selected tests' passed at 2026-12-30 20:17:48.099.
+	 Executed 81 tests, with 0 failures (0 unexpected) in 15.835 (15.844) seconds
+INTERACTION_AUDIT checks=59 mismatches=11

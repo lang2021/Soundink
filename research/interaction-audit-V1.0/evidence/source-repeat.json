@@ -1,0 +1,26 @@
+[
+  {
+    "active" : true,
+    "actual" : "alpha",
+    "expected" : "alpha",
+    "id" : "source-repeat-1",
+    "pass" : true,
+    "selected" : "alpha"
+  },
+  {
+    "active" : true,
+    "actual" : "alpha",
+    "expected" : "alpha",
+    "id" : "source-repeat-2",
+    "pass" : true,
+    "selected" : "alpha"
+  },
+  {
+    "active" : false,
+    "actual" : "<nil>",
+    "expected" : "alpha",
+    "id" : "source-repeat-3",
+    "pass" : false,
+    "selected" : "alpha"
+  }
+]

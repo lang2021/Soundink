@@ -1,0 +1,140 @@
+[
+  {
+    "actual" : "海🌊",
+    "expected" : "海🌊",
+    "id" : "select.海🌊",
+    "pass" : true
+  },
+  {
+    "actual" : "海🌊",
+    "expected" : "海🌊",
+    "id" : "real-key.plain-copy",
+    "pass" : true
+  },
+  {
+    "actual" : "Keyboard audit\nAlpha  Beta\n\n\n复制\nlet alpha = 1\n\tlet beta = 2\nA\nB\n北极星\nBeta\nGamma\nDelta",
+    "expected" : "Keyboard audit\nAlpha  Beta\n\n\n复制\nlet alpha = 1\n\tlet beta = 2\nA\nB\n北极星\nBeta\nGamma\nDelta",
+    "id" : "real-key.cut",
+    "pass" : true
+  },
+  {
+    "actual" : "Keyboard audit\nAlpha 海🌊 Beta\n\n\n复制\nlet alpha = 1\n\tlet beta = 2\nA\nB\n北极星\nBeta\nGamma\nDelta",
+    "expected" : "Keyboard audit\nAlpha 海🌊 Beta\n\n\n复制\nlet alpha = 1\n\tlet beta = 2\nA\nB\n北极星\nBeta\nGamma\nDelta",
+    "id" : "real-key.undo-cut",
+    "pass" : true
+  },
+  {
+    "actual" : "Keyboard audit\nAlpha  Beta\n\n\n复制\nlet alpha = 1\n\tlet beta = 2\nA\nB\n北极星\nBeta\nGamma\nDelta",
+    "expected" : "Keyboard audit\nAlpha  Beta\n\n\n复制\nlet alpha = 1\n\tlet beta = 2\nA\nB\n北极星\nBeta\nGamma\nDelta",
+    "id" : "real-key.redo-cut",
+    "pass" : true
+  },
+  {
+    "actual" : "alpha",
+    "expected" : "alpha",
+    "id" : "select.alpha",
+    "pass" : true
+  },
+  {
+    "actual" : "```swift\nalpha\n```",
+    "expected" : "alpha",
+    "id" : "real-key.code-copy",
+    "pass" : false
+  },
+  {
+    "actual" : "北极星",
+    "expected" : "北极星",
+    "id" : "select.北极星",
+    "pass" : true
+  },
+  {
+    "actual" : "北极星",
+    "expected" : "北极星",
+    "id" : "real-key.table-text-copy",
+    "pass" : true
+  },
+  {
+    "actual" : "true",
+    "expected" : "true",
+    "id" : "real-key.source-toggle",
+    "pass" : true
+  },
+  {
+    "actual" : "alpha",
+    "expected" : "alpha",
+    "id" : "select.alpha",
+    "pass" : true
+  },
+  {
+    "actual" : "<nil>",
+    "expected" : "alpha",
+    "id" : "real-key.source-copy",
+    "pass" : false
+  },
+  {
+    "actual" : "Alpha",
+    "expected" : "Alpha",
+    "id" : "select.Alpha",
+    "pass" : true
+  },
+  {
+    "actual" : "Alpha ",
+    "expected" : "Alpha ",
+    "id" : "real-key.shift-arrow-selection",
+    "pass" : true
+  },
+  {
+    "actual" : "Keyboard audit\nAlpha 海🌊 Beta\n\n\n复制\nlet alpha = 1\n\tlet beta = 2\nA\nB\n北极星\nBeta\nGamma\nDelta",
+    "expected" : "Keyboard audit\nAlpha 海🌊 Beta\n\n\n复制\nlet alpha = 1\n\tlet beta = 2\nA\nB\n北极星\nBeta\nGamma\nDelta",
+    "id" : "real-key.shift-arrow-no-edit",
+    "pass" : true
+  },
+  {
+    "actual" : "alpha",
+    "expected" : "alpha",
+    "id" : "select.alpha",
+    "pass" : true
+  },
+  {
+    "actual" : "false",
+    "expected" : "true",
+    "id" : "real-key.code-tab-inserts-indent",
+    "pass" : false
+  },
+  {
+    "actual" : "北极星",
+    "expected" : "北极星",
+    "id" : "select.北极星",
+    "pass" : true
+  },
+  {
+    "actual" : "Beta",
+    "expected" : "Beta",
+    "id" : "real-key.table-tab-next-cell",
+    "pass" : true
+  },
+  {
+    "actual" : "北极星",
+    "expected" : "北极星",
+    "id" : "real-key.table-shift-tab-previous",
+    "pass" : true
+  },
+  {
+    "actual" : "Alpha",
+    "expected" : "Alpha",
+    "id" : "select.Alpha",
+    "pass" : true
+  },
+  {
+    "actual" : "true",
+    "expected" : "true",
+    "id" : "real-rightclick.copy-item-visible",
+    "pass" : true
+  },
+  {
+    "actual" : "Alpha",
+    "expected" : "Alpha",
+    "id" : "real-rightclick.copy",
+    "pass" : true
+  }
+]

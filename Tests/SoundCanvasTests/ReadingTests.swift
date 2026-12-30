@@ -382,7 +382,7 @@ final class ReadingTests: XCTestCase {
             """)
         window.makeFirstResponder(web)
         pasteboard.clearContents()
-        XCTAssertTrue(find.rich?.clipboard("copy") == true)
+        XCTAssertTrue(find.rich?.performEditingCommand("copy") == true)
         for _ in 0..<100 where pasteboard.string(forType: .html) == nil {
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -391,14 +391,14 @@ final class ReadingTests: XCTestCase {
         _ = try await web.evaluateJavaScript("""
             tableClipboardEditor.commands.setCellSelection({anchorCell:tableClipboardPositions[2],headCell:tableClipboardPositions[3]});
             """)
-        XCTAssertTrue(find.rich?.clipboard("paste") == true)
+        XCTAssertTrue(find.rich?.performEditingCommand("paste") == true)
         for _ in 0..<100 {
             if try await web.evaluateJavaScript("document.querySelectorAll('td')[2].textContent") as? String == "Alpha" { break }
             try await Task.sleep(for: .milliseconds(20))
         }
         let cells = try await web.evaluateJavaScript("[...document.querySelectorAll('td')].map(n=>n.textContent)")
         XCTAssertEqual(cells as? [String], ["Alpha", "Beta", "Alpha", "Beta"])
-        XCTAssertTrue(find.rich?.clipboard("cut") == true)
+        XCTAssertTrue(find.rich?.performEditingCommand("cut") == true)
         for _ in 0..<100 {
             if try await web.evaluateJavaScript("document.querySelectorAll('td')[2].textContent") as? String == "" { break }
             try await Task.sleep(for: .milliseconds(20))
@@ -430,7 +430,7 @@ final class ReadingTests: XCTestCase {
         let field = NSTextView(frame: .init(x: 0, y: 0, width: 100, height: 30))
         container.addSubview(field)
         window.makeFirstResponder(field)
-        XCTAssertFalse(find.rich?.clipboard("copy") == true)
+        XCTAssertFalse(find.rich?.performEditingCommand("copy") == true)
         field.removeFromSuperview()
     }
 

@@ -1,0 +1,26 @@
+[
+  {
+    "actual" : "true",
+    "expected" : "true",
+    "id" : "rightclick.preview-active",
+    "pass" : true
+  },
+  {
+    "actual" : "Alpha",
+    "expected" : "Alpha",
+    "id" : "select.Alpha",
+    "pass" : true
+  },
+  {
+    "actual" : "true",
+    "expected" : "true",
+    "id" : "real-rightclick.copy-item-visible",
+    "pass" : true
+  },
+  {
+    "actual" : "Alpha",
+    "expected" : "Alpha",
+    "id" : "real-rightclick.copy",
+    "pass" : true
+  }
+]

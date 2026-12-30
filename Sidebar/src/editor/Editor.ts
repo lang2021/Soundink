@@ -8,7 +8,7 @@ import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import Image from "@tiptap/extension-image";
 import { Plugin, Selection } from "@tiptap/pm/state";
-import { CellSelection } from "@tiptap/pm/tables";
+import { CellSelection, TableMap } from "@tiptap/pm/tables";
 import { closeHistory } from "@tiptap/pm/history";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node } from "@tiptap/pm/model";
@@ -23,7 +23,7 @@ type Appearance = { language: string; dark: boolean; width: number; reading: {
   family: string; chinese: string; size: number; weight: number; lineHeight: number;
   direction: string; letterSpacing: number;
 }};
-type Command = { body?: boolean; cut?: boolean; html?: string; switching?: boolean; action: string; text: string; key: string; rows: number; cols: number;
+type Command = { body?: boolean; switching?: boolean; action: string; text: string; key: string; rows: number; cols: number;
   index: number; all: boolean; style: Appearance; generation: number };
 
 // Markdown permits inline code inside emphasis, links and annotations.
@@ -189,6 +189,9 @@ export function installEditor(post: (event: object) => void) {
   const cached = blockCache();
   let editor: Editor, generation = 0, query = "", index = 0;
   let actions: ReturnType<typeof interactions>;
+  let composing = false;
+  let cutID = 0;
+  let pendingCut: {ticket: number; apply: () => boolean} | undefined;
   let hits: {from:number; to:number}[] = [];
   const send = (action: string, data = {}) => post({ action, generation, ...data });
   const search = Extension.create({
@@ -276,15 +279,26 @@ export function installEditor(post: (event: object) => void) {
       editorProps: { attributes:{class:"prose",spellcheck:"false"},
         clipboardTextSerializer: (slice, view) => {
           const selection = view.state.selection;
-          if (selection instanceof CellSelection) {
+          if (selection instanceof CellSelection || slice.content.childCount === 1 && slice.content.firstChild?.type.name === "table") {
+            const table = slice.content.firstChild?.type.name === "table"
+              ? slice.content.firstChild : editor.schema.nodes.table.create(null,slice.content);
+            const map = TableMap.get(table);
+            const seen = new Set<number>();
             const rows: string[] = [];
-            slice.content.forEach(row => {
+            for (let row = 0; row < map.height; row++) {
               const cells: string[] = [];
-              row.forEach(cell => cells.push(cell.textBetween(0,cell.content.size,"\n")));
+              for (let col = 0; col < map.width; col++) {
+                const position = map.map[row * map.width + col];
+                const cell = table.nodeAt(position);
+                cells.push(seen.has(position) ? "" : cell?.textBetween(0,cell.content.size,"\n") ?? "");
+                seen.add(position);
+              }
               rows.push(cells.join("\t"));
-            });
+            }
             return rows.join("\n");
           }
+          if (slice.content.childCount === 1 && slice.content.firstChild?.type.name === "codeBlock")
+            return slice.content.firstChild.textContent;
           for (let depth = selection.$from.depth; depth > 0; depth--) {
             if (selection.$from.node(depth).type.name === "table")
               return slice.content.textBetween(0,slice.content.size,"\n");
@@ -326,12 +340,79 @@ export function installEditor(post: (event: object) => void) {
     const block = [...root.querySelectorAll(".prose > *")].find(n => n.getBoundingClientRect().bottom > top);
     if (block) send("visible",{text:block.textContent?.trim().slice(0,80)});
   });
-  root.addEventListener("compositionstart",() => send("composition",{active:true}));
-  root.addEventListener("compositionend",() => {
+  document.addEventListener("compositionstart",() => { composing = true; send("composition",{active:true}); });
+  document.addEventListener("compositionend",() => {
     const current = generation;
-    queueMicrotask(() => { if (generation === current) send("composition",{active:false}); });
+    queueMicrotask(() => { if (generation === current) { composing = false; send("composition",{active:false}); } });
   });
   root.addEventListener("mousedown",e => { if (e.target === root) send("leave"); });
+  Object.assign(window,{ manuscriptEditingCommand(c: {action: "copy" | "cut" | "paste" | "undo" | "redo" | "selectAll" | "commitCut"; generation: number; text?: string; html?: string; ticket?: number}) {
+    if (c.generation !== generation || composing) return {};
+    if (c.action === "commitCut") {
+      const cut = pendingCut;
+      pendingCut = undefined;
+      return {applied: !!cut && cut.ticket === c.ticket && cut.apply()};
+    }
+    pendingCut = undefined;
+    const active = document.activeElement;
+    if (active instanceof HTMLSelectElement || active instanceof HTMLButtonElement) return {native:true};
+    const field = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? active : undefined;
+    if (field) {
+      if (field.disabled || field instanceof HTMLInputElement && field.type === "password") return {};
+      const start = field.selectionStart, end = field.selectionEnd;
+      if (start === null || end === null) return {native:true};
+      if (c.action === "selectAll") { field.select(); return {}; }
+      if (c.action === "undo" || c.action === "redo") {
+        if (!field.readOnly) document.execCommand(c.action);
+        return {};
+      }
+      if (c.action === "paste") {
+        if (!field.readOnly) {
+          const text = c.text || new DOMParser().parseFromString(c.html ?? "","text/html").body.textContent || "";
+          if (text && !document.execCommand("insertText",false,text)) return {native:true};
+        }
+        return {};
+      }
+      if (start === end) return {};
+      const text = field.value.slice(start,end);
+      if (c.action !== "cut" || field.readOnly) return {text,html:""};
+      const value = field.value;
+      const ticket = ++cutID;
+      pendingCut = {ticket,apply: () => document.activeElement === field && field.value === value &&
+        field.selectionStart === start && field.selectionEnd === end && document.execCommand("delete")};
+      return {text,html:"",ticket};
+    }
+    if (active && !editor.view.dom.contains(active) && active !== document.body && active !== root) return {native:true};
+    if (c.action === "selectAll") { editor.commands.selectAll(); return {}; }
+    if (c.action === "undo" || c.action === "redo") {
+      editor.commands[c.action]();
+      return {};
+    }
+    if (c.action === "paste") {
+      const data = new DataTransfer();
+      if (c.html) data.setData("text/html",c.html);
+      if (c.text) data.setData("text/plain",c.text);
+      editor.view.dispatch(closeHistory(editor.state.tr));
+      editor.view.dom.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
+      editor.view.dispatch(closeHistory(editor.state.tr));
+      return {};
+    }
+    if (editor.state.selection.empty) return {};
+    const data = new DataTransfer();
+    editor.view.dom.dispatchEvent(new ClipboardEvent("copy",{clipboardData:data,bubbles:true,cancelable:true}));
+    if (!data.types.length) return {};
+    if (c.action !== "cut") return {text:data.getData("text/plain"),html:data.getData("text/html")};
+    const state = editor.state;
+    const ticket = ++cutID;
+    pendingCut = {ticket,apply: () => {
+      if (document.activeElement !== active || editor.state.doc !== state.doc || !editor.state.selection.eq(state.selection)) return false;
+      editor.view.dispatch(closeHistory(editor.state.tr));
+      editor.commands.deleteSelection();
+      editor.view.dispatch(closeHistory(editor.state.tr));
+      return true;
+    }};
+    return {text:data.getData("text/plain"),html:data.getData("text/html"),ticket};
+  }});
   Object.assign(window,{ manuscriptCommand(c:Command) {
     if (c.action === "load") {
       if (c.switching) {
@@ -339,31 +420,14 @@ export function installEditor(post: (event: object) => void) {
         index = 0;
       }
       generation = c.generation;
+      pendingCut = undefined;
+      composing = false;
       load(c.text);
       if (c.key) [...root.querySelectorAll(".prose > *")].find(n => n.textContent?.includes(c.key))?.scrollIntoView();
       return;
     }
     if (c.generation !== generation) return;
     switch (c.action) {
-      case "clipboardCopy": {
-        if (editor.state.selection.empty) break;
-        const data = new DataTransfer();
-        if (c.cut) editor.view.dispatch(closeHistory(editor.state.tr));
-        editor.view.dom.dispatchEvent(new ClipboardEvent(c.cut ? "cut" : "copy",
-          {clipboardData:data,bubbles:true,cancelable:true}));
-        if (c.cut) editor.view.dispatch(closeHistory(editor.state.tr));
-        if (data.types.length) send("clipboardWrite",{text:data.getData("text/plain"),html:data.getData("text/html")});
-        break;
-      }
-      case "clipboardPaste": {
-        const data = new DataTransfer();
-        if (c.html) data.setData("text/html",c.html);
-        if (c.text) data.setData("text/plain",c.text);
-        editor.view.dispatch(closeHistory(editor.state.tr));
-        editor.view.dom.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
-        editor.view.dispatch(closeHistory(editor.state.tr));
-        break;
-      }
       case "copyHTML": {
         const copy = editor.view.dom.cloneNode(true) as HTMLElement;
         copy.querySelectorAll(".code-options, .ProseMirror-separator, .ProseMirror-trailingBreak, [hidden]").forEach(n => n.remove());

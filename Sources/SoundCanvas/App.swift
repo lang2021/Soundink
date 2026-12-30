@@ -26,8 +26,8 @@ struct SoundCanvas: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @Environment(\.openWindow) private var openWindow
 
-    private func clipboard(_ action: String) {
-        if recorder.find.rich?.clipboard(action) == true { return }
+    private func performEditingCommand(_ action: String) {
+        if recorder.find.rich?.performEditingCommand(action) == true { return }
         NSApp.sendAction(NSSelectorFromString(action + ":"), to: nil, from: nil)
     }
 
@@ -45,13 +45,17 @@ struct SoundCanvas: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 930, height: 660)
         .commands {
+            CommandGroup(replacing: .undoRedo) {
+                Button(ui("撤销", "Undo")) { performEditingCommand("undo") }.keyboardShortcut("z")
+                Button(ui("重做", "Redo")) { performEditingCommand("redo") }.keyboardShortcut("z", modifiers: [.command, .shift])
+            }
             CommandGroup(replacing: .pasteboard) {
-                Button(ui("剪切", "Cut")) { clipboard("cut") }.keyboardShortcut("x")
-                Button(ui("复制", "Copy")) { clipboard("copy") }.keyboardShortcut("c")
-                Button(ui("粘贴", "Paste")) { clipboard("paste") }.keyboardShortcut("v")
+                Button(ui("剪切", "Cut")) { performEditingCommand("cut") }.keyboardShortcut("x")
+                Button(ui("复制", "Copy")) { performEditingCommand("copy") }.keyboardShortcut("c")
+                Button(ui("粘贴", "Paste")) { performEditingCommand("paste") }.keyboardShortcut("v")
                 Button(ui("删除", "Delete")) { NSApp.sendAction(NSSelectorFromString("delete:"), to: nil, from: nil) }
                 Divider()
-                Button(ui("全选", "Select All")) { NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }
+                Button(ui("全选", "Select All")) { performEditingCommand("selectAll") }
                     .keyboardShortcut("a")
             }
             CommandGroup(replacing: .appSettings) {
