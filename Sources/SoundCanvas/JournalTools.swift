@@ -567,12 +567,7 @@ enum LibraryTarget {
             let renamed = parent.isEmpty ? name : parent + "/" + name
             try folder.perform { url in
                 let destination = url.deletingLastPathComponent().appending(path: name)
-                try renameExclusive(url, destination)
-                do { _ = try NoteDirectory.folderURL(renamed) }
-                catch {
-                    try renameExclusive(destination, url)
-                    throw error
-                }
+                try folder.relocate(to: destination)
             }
             return renamed
         case .note(let note):
@@ -610,7 +605,8 @@ struct FolderTarget {
     func relocate(to destination: URL) throws {
         var changes = [(URL, Data, Data)]()
         for entry in try Entry.list(in: url, ignoring: []) where entry.status != "audio" {
-            for version in try entry.revisions() {
+            _ = try entry.revisions()
+            for version in entry.materialRevisions {
                 let source = version.id
                 let relative = source.pathComponents.dropFirst(url.pathComponents.count).joined(separator: "/")
                 let next = destination.appending(path: relative)
@@ -627,6 +623,7 @@ struct FolderTarget {
                 try after.write(to: file, options: .atomic)
                 count += 1
             }
+            try GitHistory.relocate(from: url, to: destination, folder: true)
         } catch {
             for (file, before, _) in changes.prefix(count).reversed() { try before.write(to: file, options: .atomic) }
             try renameExclusive(destination, url)

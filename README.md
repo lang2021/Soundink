@@ -4,7 +4,7 @@
 
 Soundink is a local-first macOS app for recording thoughts, watching live transcripts and working with Markdown notes. It combines a SwiftUI desktop shell, a structured Markdown editor, local speech recognition and an optional local proofreading model.
 
-The desktop application is currently **V0.19.2, build 75**. The build targets Apple silicon Macs running macOS 26 or later.
+The desktop application is currently **V0.20.0, build 76**. The build targets Apple silicon Macs running macOS 26 or later.
 
 ## Features
 
@@ -102,6 +102,7 @@ Audio, transcripts, note revisions and glossary data are stored locally. Whisper
 First installation creates `~/.local/bin/soundcanvas` when that entry is available. The command name is `soundcanvas`. Replace `<id>` below with an ID returned by `list`.
 
 ```sh
+soundcanvas history-migrate
 soundcanvas list
 soundcanvas read <id>
 soundcanvas read <id> --raw
@@ -146,3 +147,5 @@ Desktop web resources and their npm dependencies are maintained in `Sidebar/` an
 - [Changelog](CHANGELOG.en.md)
 
 Soundink is licensed under MIT. Reused Scratch UI components and icon sources carry their own attribution and license notices. [Project license](LICENSE) · [Scratch component license](Sidebar/LICENSE) · [Icon notices](Sidebar/src/components/icons/LICENSE)
+
+Version history is stored in a local Git repository under `~/Library/Application Support/SoundCanvas/History`; automatic saving and the History/Restore controls remain available. Existing snapshots migrate with byte verification. Include this directory in backups. [Storage and migration](docs/History-Storage.en.md)

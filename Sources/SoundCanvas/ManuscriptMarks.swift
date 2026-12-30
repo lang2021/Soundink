@@ -229,6 +229,7 @@ enum ManuscriptBlocks {
     }
 
     nonisolated static func decode(_ line: String, file: URL) -> CGImage? {
+        let file = GitHistory.origin(file)
         guard let raw = picturePath(line) else { return nil }
         guard let path = raw.removingPercentEncoding, !path.contains("\0") else { return nil }
         let parent = file.deletingLastPathComponent()

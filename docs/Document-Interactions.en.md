@@ -54,3 +54,5 @@ Verification entry points are ClipboardTests.testLinkHoverActionsTargetTableLink
 ClipboardTests.testAdjacentLinksWithSameURLKeepSeparateTitleRanges verifies that adjacent links sharing a URL but having different titles remain separate editing targets. ReadingTests inspects only visible popup controls, excluding hidden hover actions.
 
 V0.18.15 presentation baseline and regression coverage: [Typography](Typography.en.md).
+
+From V0.20.0, [local Git history](History-Storage.en.md) supplies the same automatic history/restore flow from application data. GitHistoryTests adds migration and failure coverage.

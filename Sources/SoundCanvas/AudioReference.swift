@@ -78,6 +78,7 @@ struct AudioReference {
     }
 
     private func target(from file: URL) -> URL? {
+        let file = GitHistory.origin(file)
         if path.lowercased().hasPrefix("file:///") {
             guard let url = URL(string: path), url.isFileURL, url.host().map({ $0.isEmpty }) ?? true else { return nil }
             return url
@@ -103,6 +104,8 @@ struct AudioReference {
     // History files are real Markdown documents in a different directory.
     static func relocated(_ text: String, from source: URL, to file: URL,
                           movingBundle: URL? = nil, includePictures: Bool = true) -> String {
+        let source = GitHistory.origin(source).standardizedFileURL.resolvingSymlinksInPath()
+        let file = GitHistory.origin(file).standardizedFileURL.resolvingSymlinksInPath()
         let folder = file.deletingLastPathComponent().standardizedFileURL
         guard source.deletingLastPathComponent().standardizedFileURL.path != folder.path else { return text }
         var result = ""
@@ -131,6 +134,7 @@ struct AudioReference {
 
     // Exported notes need their own local assets outside the library boundary.
     static func copyPictures(_ markdown: String, from source: URL, to directory: URL) throws -> String {
+        let source = GitHistory.origin(source)
         let root = Entry.root.standardizedFileURL
         let boundary = source.standardizedFileURL.pathComponents.starts(with: root.pathComponents)
             ? root : source.deletingLastPathComponent()

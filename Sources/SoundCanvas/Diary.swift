@@ -17,7 +17,19 @@ struct Entry: Identifiable, Encodable {
     let original: URL
     let corrected: URL
     let status: String
-    let current: URL?
+    private let diskCurrent: URL?
+    var workingFile: URL { original.deletingLastPathComponent().appending(path: "current.md") }
+    var current: URL? {
+        if status != "markdown", status != "audio", Self.files.fileExists(atPath: workingFile.path) { return workingFile }
+        return diskCurrent
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id,forKey:.id); try c.encode(started,forKey:.started)
+        try c.encode(audio,forKey:.audio); try c.encode(original,forKey:.original)
+        try c.encode(corrected,forKey:.corrected); try c.encode(status,forKey:.status)
+        try c.encodeIfPresent(current,forKey:.current); try c.encodeIfPresent(recordingTitle,forKey:.recordingTitle)
+    }
     private let edits: [URL]
 
     private enum CodingKeys: String, CodingKey {
@@ -102,9 +114,11 @@ struct Entry: Identifiable, Encodable {
         } else {
             edits = []
         }
-        current = status == "audio" ? nil : edits.last ?? (status == "corrected" ? corrected : original)
+        diskCurrent = status == "audio" ? nil : edits.last ?? (status == "corrected" ? corrected : original)
         // Capture dates when scanning, so sorting never reads the disk during a UI update.
-        let dates = try? (current ?? audio).resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
+        let working = directory.appending(path: "current.md")
+        let live = Self.files.fileExists(atPath: working.path) ? working : (diskCurrent ?? audio)
+        let dates = try? live.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
         createdAt = Self.timestamp.date(from: started) ?? dates?.creationDate ?? .distantPast
         modifiedAt = dates?.contentModificationDate ?? createdAt
     }
@@ -120,7 +134,7 @@ struct Entry: Identifiable, Encodable {
         let parent = original.deletingLastPathComponent()
         if original.pathComponents.contains(".soundcanvas-history") { return true }
         if parent.lastPathComponent == "history" && Self.isRecordingFolder(parent.deletingLastPathComponent()) { return true }
-        return ["original.md", "corrected.md"].contains(original.lastPathComponent.lowercased())
+        return ["original.md", "corrected.md", "current.md"].contains(original.lastPathComponent.lowercased())
             && Self.isRecordingFolder(parent)
     }
 
@@ -137,7 +151,7 @@ struct Entry: Identifiable, Encodable {
         id = relativeID
         original = file
         recordingTitle = nil
-        current = file
+        diskCurrent = file
         status = "markdown"
         let folder = Self.backups(for: file)
         corrected = folder.appending(path: "corrected")
@@ -207,32 +221,34 @@ struct Entry: Identifiable, Encodable {
     struct Revision: Identifiable {
         let id: URL
         let label: String
+        var token: String? = nil
+        var archive: URL? = nil
 
         func read() throws -> String {
-            try String(contentsOf: id, encoding: .utf8)
+            if let archive { return try GitHistory.read(archive) }
+            if id.scheme == "soundink-history" { return try GitHistory.read(id) }
+            return try String(contentsOf: id, encoding: .utf8)
         }
     }
 
     private var history: URL { original.deletingLastPathComponent().appending(path: "history") }
+    var materialRevisions: [Revision] {
+        let urls = status == "markdown" ? [original] : [original,corrected,workingFile]
+        return urls.filter { Self.files.fileExists(atPath:$0.path) }.map { Revision(id:$0,label:"") }
+    }
 
-    var hasEdits: Bool { !edits.isEmpty }
+
+    var hasEdits: Bool { !edits.isEmpty || (status != "markdown" && Self.files.fileExists(atPath: workingFile.path)) || (try? GitHistory.token(original)) != nil }
 
     func revisions() throws -> [Revision] {
         guard status != "audio" else { throw Failure("录音尚未转录") }
-        if status == "markdown" {
-            return edits.map { Revision(id: $0, label: $0.deletingPathExtension().lastPathComponent) }
-                + [Revision(id: original, label: "当前笔记")]
-        }
-        var versions = [Revision(id: original, label: "原稿")]
+        let legacy = status == "markdown" ? Self.backups(for: original) : history
+        try GitHistory.migrate(note: original, legacy: legacy, recording: status != "markdown")
+        guard let current else { throw Failure("找不到稿件") }
+        let stored=try GitHistory.revisions(note:original,current:current,label:status == "markdown" ? "当前笔记" : "编辑")
+        if !stored.isEmpty { return stored }
+        var versions = [Revision(id: original, label: status == "markdown" ? "当前笔记" : "原稿")]
         if status == "corrected" { versions.append(Revision(id: corrected, label: "AI 校对稿")) }
-        for file in edits {
-            let name = file.deletingPathExtension().lastPathComponent
-            let parts = name.components(separatedBy: "_")
-            let label = parts.count == 4
-                ? parts[3] + "  " + parts[1] + " " + parts[2].replacingOccurrences(of: "-", with: ":")
-                : name
-            versions.append(Revision(id: file, label: label))
-        }
         return versions
     }
 
@@ -244,46 +260,24 @@ struct Entry: Identifiable, Encodable {
         defer { try? lock.close() }
         let fresh = status == "markdown" ? self : try Entry(original.deletingLastPathComponent())
         let versions = try fresh.revisions()
-        guard versions.last?.id == base.id else { throw Failure("稿件已更新，请重新打开后再保存。") }
+        guard versions.last?.id == base.id, versions.last?.token == base.token else { throw Failure("稿件已更新，请重新打开后再保存。") }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure("稿件不能为空") }
-        let latest = try base.read()
+        let latest = try String(contentsOf: base.id, encoding: .utf8)
         if let expected, latest != expected { throw Failure("文件已被其他程序修改，请保留草稿后重新载入。") }
-        let origin = source ?? base.id
-        let incoming = AudioReference.relocated(text, from: origin, to: base.id)
+        let origin = GitHistory.origin(source ?? base.id)
+        let target = status == "markdown" ? original : workingFile
+        let incoming = AudioReference.relocated(text, from: origin, to: target)
         guard incoming != latest else { return }
-        if status == "markdown" {
-            let folder = Self.backups(for: original)
-            guard folder.resolvingSymlinksInPath().standardizedFileURL.path == folder.standardizedFileURL.path,
-                  (try original.resourceValues(forKeys: [.isSymbolicLinkKey])).isSymbolicLink != true else {
-                throw Failure("笔记路径已更改，请重新载入。")
-            }
-            try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
-            let time = DateFormatter()
-            time.dateFormat = "yyyy-MM-dd HH-mm-ss-SSS"
-            let backup = time.string(from: Date()) + "-" + UUID().uuidString.prefix(6) + ".md"
-            let archive = folder.appending(path: backup)
-            let previous = AudioReference.relocated(latest, from: original, to: archive)
-            if !continuing { try Data(previous.utf8).write(to: archive, options: .withoutOverwriting) }
-            do { try Data(incoming.utf8).write(to: original, options: .atomic) }
-            catch {
-                if !continuing { try? Self.files.removeItem(at: archive) }
-                throw error
-            }
-            return
+        guard original.resolvingSymlinksInPath().path == original.standardizedFileURL.path else {
+            throw Failure("笔记路径已更改，请重新载入。")
         }
-        if continuing, fresh.edits.last == base.id {
-            try Data(incoming.utf8).write(to: base.id, options: .atomic)
-            return
+        if status != "markdown", Self.files.fileExists(atPath:target.path), try GitHistory.token(original) == nil {
+            throw Failure("A current.md already exists; original retained")
         }
-        try Self.files.createDirectory(at: history, withIntermediateDirectories: true)
-        let format = DateFormatter()
-        format.dateFormat = "yyyy-MM-dd_HH-mm-ss"
-        let number = String(format: "%08d", versions.count)
-        let action = restoring ? "恢复" : action
-        let filename = number + "_" + format.string(from: Date()) + "_" + action + ".md"
-        let file = history.appending(path: filename)
-        let revision = AudioReference.relocated(text, from: origin, to: file)
-        try Data(revision.utf8).write(to: file, options: .atomic)
+        let seeds: [(URL,String)] = status == "markdown" ? [] : [(original,"原稿"),(corrected,"AI 校对稿")].filter { Self.files.fileExists(atPath:$0.0.path) }
+        try GitHistory.save(incoming, note: original, current: target,
+                            previous: AudioReference.relocated(latest,from:base.id,to:target),
+                            label: restoring ? "恢复" : action, continuing: continuing, seeds: seeds, base: base, expected: latest)
     }
 
     func read(raw: Bool = false) throws -> String {
@@ -586,6 +580,7 @@ extension NoteTarget {
         guard target.path != destination.path else { return entry.id }
         try perform { source in
             let fresh = bundle ? try Entry(source) : try Entry(markdown: source, relativeID: entry.id)
+            _ = fresh.status == "audio" ? [] : try fresh.revisions()
             let history = Entry.backups(for: source)
             let archive = Entry.backups(for: destination)
             let files = Entry.files
@@ -615,7 +610,7 @@ extension NoteTarget {
                 }
             }
             var changes = [(url: URL, before: Data, after: Data)]()
-            for revision in fresh.status == "audio" ? [] : try fresh.revisions() {
+            for revision in fresh.materialRevisions {
                 let old = revision.id
                 guard old.resolvingSymlinksInPath().path == old.path,
                       try old.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
@@ -647,6 +642,7 @@ extension NoteTarget {
                     try change.after.write(to: change.url, options: .atomic)
                     written += 1
                 }
+                try GitHistory.relocate(from: source, to: destination, folder: bundle)
             } catch {
                 for change in changes.prefix(written).reversed() {
                     try change.before.write(to: change.url, options: .atomic)

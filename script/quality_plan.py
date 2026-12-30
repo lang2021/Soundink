@@ -10,7 +10,7 @@ UI = {
     "PageSearch", "AudioPanel", "RecordingPlayback", "Waveform", "ReadingStyle", "RevisionSheet", "ScratchSidebar", "SettingsPage",
     "SlimScroller", "TypographyWeb", "ReadingTests", "SidebarTests", "ClipboardTests",
 }
-JOURNAL = {"JournalPage", "JournalTools", "JournalToolsTests", "JournalTests", "RevisionTests"}
+JOURNAL = {"JournalPage", "JournalTools", "JournalToolsTests", "JournalTests", "RevisionTests", "GitHistoryTests"}
 AUDIO = {"AppleCaptions", "AudioCapture", "Captions", "LiveTranscriber", "SpeechWindows",
          "FinishTests", "ReplayTests"}
 GATE = {"script/quality_gate.sh", "script/quality_plan.py", "Tests/quality_plan_test.py",
@@ -56,7 +56,7 @@ def groups_for(name):
             return {"journal"}
         if stem == "Command":
             return {"cli"}
-        if stem in {"Diary", "AudioReference"}:
+        if stem in {"Diary", "AudioReference", "GitHistory"}:
             return {"journal", "cli", "audio"}
         if stem == "Recorder":
             return {"ui", "audio", "cli"}
