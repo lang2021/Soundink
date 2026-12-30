@@ -334,8 +334,10 @@ export function installEditor(post: (event: object) => void) {
       case "clipboardCopy": {
         if (editor.state.selection.empty) break;
         const data = new DataTransfer();
+        if (c.cut) editor.view.dispatch(closeHistory(editor.state.tr));
         editor.view.dom.dispatchEvent(new ClipboardEvent(c.cut ? "cut" : "copy",
           {clipboardData:data,bubbles:true,cancelable:true}));
+        if (c.cut) editor.view.dispatch(closeHistory(editor.state.tr));
         if (data.types.length) send("clipboardWrite",{text:data.getData("text/plain"),html:data.getData("text/html")});
         break;
       }
@@ -343,7 +345,9 @@ export function installEditor(post: (event: object) => void) {
         const data = new DataTransfer();
         if (c.html) data.setData("text/html",c.html);
         if (c.text) data.setData("text/plain",c.text);
+        editor.view.dispatch(closeHistory(editor.state.tr));
         editor.view.dom.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
+        editor.view.dispatch(closeHistory(editor.state.tr));
         break;
       }
       case "copyHTML": {

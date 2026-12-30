@@ -12,7 +12,7 @@ V0.18.9，构建 65。回归入口为 ReadingTests.testTableClipboardKeepsCellSt
 
 编辑菜单通过 HybridEditor.Coordinator.clipboard 将 Command-C、Command-X、Command-V 交给当前聚焦的结构化正文。原生输入框和源码视图继续使用 AppKit 响应链。右键剪贴板操作共用正文入口，焦点和文档代次检查限制操作当前正文。
 
-内置页面派发编辑器的复制、剪切和粘贴事件，保留矩形选区的 HTML 和切片信息。clipboardTextSerializer 在 HTML 之外提供 Markdown，并将选中的表格行包入表格后序列化。剪贴板数据通过已有本地桥接传递。只有图片的粘贴沿用 WebKit 原有路径。
+内置页面派发编辑器的复制、剪切和粘贴事件，保留矩形选区的 HTML 和切片信息。clipboardTextSerializer 在 HTML 之外提供 Markdown，并将选中的表格行包入表格后序列化。剪切和粘贴分别建立独立撤销组。剪贴板数据通过已有本地桥接传递。只有图片的粘贴沿用 WebKit 原有路径。
 
 ## 验证
 

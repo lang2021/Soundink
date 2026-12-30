@@ -49,6 +49,7 @@ struct SoundCanvas: App {
                 Button(ui("剪切", "Cut")) { clipboard("cut") }.keyboardShortcut("x")
                 Button(ui("复制", "Copy")) { clipboard("copy") }.keyboardShortcut("c")
                 Button(ui("粘贴", "Paste")) { clipboard("paste") }.keyboardShortcut("v")
+                Button(ui("删除", "Delete")) { NSApp.sendAction(NSSelectorFromString("delete:"), to: nil, from: nil) }
                 Divider()
                 Button(ui("全选", "Select All")) { NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }
                     .keyboardShortcut("a")

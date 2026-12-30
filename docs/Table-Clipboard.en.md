@@ -12,7 +12,7 @@ The custom copy handler also prevented the editor's normal HTML serialization an
 
 The Edit menu routes Command-C, Command-X and Command-V to the focused structured manuscript through HybridEditor.Coordinator.clipboard. Native text fields and source views continue through the AppKit responder chain. Right-click clipboard actions share the manuscript route. Focus and document-generation checks limit operations to the current manuscript.
 
-The bundled page dispatches the editor's copy, cut and paste events, retaining HTML and slice metadata for rectangular selections. clipboardTextSerializer supplies Markdown alongside HTML and wraps selected table rows in a table for serialization. Clipboard payloads use the existing local bridge. Image-only paste uses WebKit's existing path.
+The bundled page dispatches the editor's copy, cut and paste events, retaining HTML and slice metadata for rectangular selections. clipboardTextSerializer supplies Markdown alongside HTML and wraps selected table rows in a table for serialization. Cut and paste create separate undo groups. Clipboard payloads use the existing local bridge. Image-only paste uses WebKit's existing path.
 
 ## Verification
 
