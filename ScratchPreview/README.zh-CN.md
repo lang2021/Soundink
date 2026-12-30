@@ -2,7 +2,7 @@
 
 [English 正式版](README.md)
 
-这是使用 Swift WKWebView 宿主试用 Scratch 原版正文编辑器的独立 macOS 应用。它不替换正式版 Soundink V0.18.15，不注册 Markdown 打开方式，不加载语音模型，也不写入原始笔记。开发隔离在 feat/scratch-editor-preview 分支。
+这是使用 Swift WKWebView 宿主试用 Scratch 原版正文编辑器的独立 macOS 应用。已验收的编辑器同时接入[正式版 V0.19.0](../docs/Reference-Editor.md)。本独立宿主不注册 Markdown 打开方式，不加载语音模型，也不写入原始笔记。Production.tsx 是正式包装层；Preview.tsx 仍只编辑副本。
 
 ## 直接复用范围
 

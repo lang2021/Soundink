@@ -2,6 +2,8 @@
 
 V0.18.10，构建 66。回归入口为 ReadingTests.testTableClipboardKeepsCellStructure，由 UI 质量门禁选择。
 
+**V0.19.0：** 默认正文已使用验收通过的原版 Scratch React 编辑器及 beautiful-mermaid，见[当前接入与边界](Reference-Editor.md)。下方旧实现和检查保留为历史回归记录。`ReferenceEditorTests` 验证正式正文，包括原版展示、矩形剪贴板、字体、图表 SVG、打印及存储保护。图表语法范围跟随固定原版渲染器，旧完整 Mermaid 引擎不再作为默认。
+
 ## 现象与原因
 
 焦点回到正文后，普通文字可以复制粘贴。但通过 macOS 响应链复制矩形表格选区时，没有产生剪贴板数据。只模拟网页复制事件的测试漏掉了这个差异。

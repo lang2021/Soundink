@@ -2,6 +2,8 @@
 
 [Chinese review draft](Mermaid.md)
 
+**V0.19.0:** The default manuscript now uses the accepted original Scratch React editor and beautiful-mermaid. See [current integration and boundaries](Reference-Editor.en.md). The earlier implementation and checks below remain a legacy regression record. `ReferenceEditorTests` exercises the shipped manuscript, including original presentation, rectangular clipboard, fonts, diagram SVG, printing and storage guards. Diagram syntax support follows the pinned original renderer; the old full Mermaid engine is not the default.
+
 Open a fenced code block whose language is mermaid. The body renders the diagram automatically. Use the source button to edit the diagram and the preview button to see changes. Invalid syntax shows the editable source and an inline error. Fix it and retry the preview. Changing notes invalidates pending render results. Markdown fences and diagram text stay in the document.
 
 The offline Mermaid 11.12.3 engine replaces the partial beautiful-mermaid renderer. Rendering runs with strict configuration and text flowchart labels. Rendering support follows the bundled engine. Flowcharts, sequence diagrams and Gantt charts are covered by ReadingTests.testHybridEditorRoundTrip, including automatic rendering, source toggling, invalid syntax and recovery. The previous test required clicking the preview button and only covered a two-node flowchart.

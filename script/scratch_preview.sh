@@ -14,7 +14,9 @@ if [[ $# -gt 0 ]]; then shift; fi
 case "$mode" in --open|--build|--test) ;; *) echo 'Usage: script/scratch_preview.sh [--open|--build|--test] [--note path ...]'; exit 2;; esac
 python3 -B ScratchPreview/verify.py
 npm ci --prefix ScratchPreview --prefer-offline --ignore-scripts --no-audit --no-fund
+rm -rf ScratchPreview/dist
 npm run --prefix ScratchPreview build
+test -s ScratchPreview/dist/index.html
 swiftc -parse-as-library ScratchPreview/PreviewHost.swift ScratchPreview/Acceptance.swift \
     -o "$preview_base/ScratchPreviewHost" -framework AppKit -framework WebKit -framework UniformTypeIdentifiers
 preview_app="$preview_base/Soundink Scratch Preview.app"

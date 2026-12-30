@@ -1,0 +1,12 @@
+html,body,#root { height:100%; margin:0; }
+#root { display:flex; flex-direction:column; overflow:hidden; }
+/* Native Soundink owns this same header; retain the original format bar below. */
+#root > div > [data-tauri-drag-region] { display:none; }
+@media print { [data-format-bar] {display:none} }
+#root.printing, #root.printing > div, #root.printing [data-editor-content-area] {height:auto;overflow:visible;flex:none;}
+#root.printing [data-editor-scroll] {position:static;overflow:visible;}
+#root.printing [data-format-bar], #root.printing [data-tauri-drag-region] {display:none;}
+.soundink-context-menu {position:fixed;z-index:1000;min-width:184px;padding:4px;border:1px solid var(--color-border);border-radius:6px;background:var(--color-bg);color:var(--color-text);box-shadow:0 8px 24px #0002;font-size:13px;}
+.soundink-context-menu button {display:block;width:100%;text-align:start;padding:6px 10px;border-radius:4px;}
+.soundink-context-menu button:hover {background:var(--color-bg-muted);}
+html:has(#root.printing), body:has(#root.printing) {height:auto;overflow:visible;}

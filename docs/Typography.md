@@ -2,6 +2,8 @@
 
 [English 正式版](Typography.en.md)
 
+**V0.19.0：** 默认正文已使用验收通过的原版 Scratch React 编辑器及 beautiful-mermaid，见[当前接入与边界](Reference-Editor.md)。下方旧实现和检查保留为历史回归记录。`ReferenceEditorTests` 验证正式正文，包括原版展示、矩形剪贴板、字体、图表 SVG、打印及存储保护。图表语法范围跟随固定原版渲染器，旧完整 Mermaid 引擎不再作为默认。
+
 参考 Scratch 9a0cf13 的 App.css、context/ThemeContext.tsx 和 components/editor/Editor.tsx，依赖锁定 @tailwindcss/typography 0.5.19。Soundink 现将该依赖与 prose／prose-lg／dark:prose-invert 一起使用，保留离线编辑器和源码保留写入层。
 
 在 15px、1.6 基准下，列表每级缩进 18.75px；引用使用斜体、字重 500、4px 边线、上下各 25px 外边距；页面内边距为上 32px、两侧 24px、下 96px。恢复参考换行和普通 pre 排版。代码 NodeView 保留本应用紧凑 SVG 控件，使用参考代码留白及完整等宽字体栈。表格与 Scratch 一样标记 not-prose，保留显式单元格规则。蓝色链接和悬停操作继续作为产品要求保留。

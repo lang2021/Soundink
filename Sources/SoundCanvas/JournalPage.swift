@@ -86,6 +86,18 @@ struct JournalPage {
         return NSRange(location: start, length: map(NSMaxRange(selection)) - start)
     }
 
+    // The original rich serializer separates headings with a blank line. Undo
+    // only the separator synthesized for a recording's display-only title.
+    func referenceDraft(_ draft: String) -> String {
+        guard showsHeading else { return draft }
+        var result = draft
+        if insertedBreak && result.hasPrefix(title + "\n\n") {
+            result.remove(at: result.index(result.startIndex, offsetBy: title.count + 1))
+        }
+        if text.hasSuffix("\n") && !result.hasSuffix("\n") { result += "\n" }
+        return result
+    }
+
     func markdown(for edited: String) -> String {
         if edited == text { return original }
         let updated = formattedBody(edited)
@@ -222,6 +234,7 @@ final class JournalEditor: ObservableObject {
     @Published private(set) var raw = false
     @Published private(set) var sourceMode = false
     @Published private(set) var editing = false
+    @Published var representationError: String?
     @Published var saveError: String?
     @Published var draft = "" {
         didSet {
@@ -276,12 +289,14 @@ final class JournalEditor: ObservableObject {
 
     func cancel() {
         checkpoint = nil
+        representationError = nil
         saveError = nil
         editing = false
         draft = ""
     }
 
     func save(keepEditing: Bool = false) throws {
+        if let representationError { throw Failure(representationError) }
         guard editing, let document, let page else { return }
         if dirty {
             guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

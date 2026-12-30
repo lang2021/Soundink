@@ -4,6 +4,8 @@
 
 桌面前端位于本目录，构建为 macOS 应用内置的 WebKit 资源。参考 UI 来自 Scratch 1.0.1，提交为 9a0cf13d1fa5c466bfeba0305835dfe22042f830。复用组件保留 MIT 许可与图标声明。[组件许可](LICENSE) · [图标声明](src/components/icons/LICENSE)
 
+V0.19.0 默认正文使用 `../ScratchPreview/Production.tsx` 与固定的上游 React 源码。本包管理侧栏／设置，保留旧正文作为回归基线。`script/build_sidebar.sh` 同时构建两包，桌面验收使用该入口。[正式编辑器](../docs/Reference-Editor.md)。
+
 ## 组件与职责
 
 | 源码 | 职责 |

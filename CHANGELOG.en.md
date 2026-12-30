@@ -1,7 +1,8 @@
-# V0.19.0 · Independent editor preview · 2026-12-30
+# V0.19.0 · Production Scratch editor · 2026-12-30
 
-- Add a standalone copy-only macOS trial using 38 byte-identical Scratch source files, the complete React editor, original typography/fonts, math and beautiful-mermaid. Adapt Tauri host operations outside the imported sources.
-- Keep production V0.18.15 and its notes/settings unchanged. Add a dedicated preview gate for source provenance, copy boundaries and native WebKit editing/font/save regressions. This experimental branch is not a production release.
+- Promote the accepted original Scratch manuscript into production, build 72: pinned React editor, original typography, Chinese FontFace, code controls, math and beautiful-mermaid. Preserve native library, audio, history and settings ownership.
+- Adapt native ordered clipboard operations and template focus outside upstream sources. Block unsafe serializer writes, isolate undo across notes, replace duplicate format/width controls, and include production resources in local CD verification.
+- Keep the standalone copy-only preview and provenance gate. See [production editor boundaries](docs/Reference-Editor.en.md).
 
 # V0.18.15 · 2026-12-30
 

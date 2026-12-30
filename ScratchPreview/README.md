@@ -2,7 +2,7 @@
 
 [Chinese review draft](README.zh-CN.md)
 
-This standalone macOS application trials the original Scratch manuscript editor inside a Swift WKWebView host. It does not replace production Soundink V0.18.15, register a Markdown document handler, load speech models or write to original notes. Development is isolated on feat/scratch-editor-preview.
+This standalone macOS application trials the original Scratch manuscript editor inside a Swift WKWebView host. The accepted editor is now also adopted by [production V0.19.0](../docs/Reference-Editor.en.md). This standalone host does not register a Markdown document handler, load speech models or write to original notes. The production wrapper is Production.tsx; Preview.tsx remains copy-only.
 
 ## Reused implementation
 

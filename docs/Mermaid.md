@@ -2,6 +2,8 @@
 
 [英文正式版](Mermaid.en.md)
 
+**V0.19.0：** 默认正文已使用验收通过的原版 Scratch React 编辑器及 beautiful-mermaid，见[当前接入与边界](Reference-Editor.md)。下方旧实现和检查保留为历史回归记录。`ReferenceEditorTests` 验证正式正文，包括原版展示、矩形剪贴板、字体、图表 SVG、打印及存储保护。图表语法范围跟随固定原版渲染器，旧完整 Mermaid 引擎不再作为默认。
+
 打开语言为 mermaid 的围栏代码块，正文自动显示图表。点击源码按钮修改图表，再点图示预览。语法错误时显示可编辑源码及行内错误，修正后重试图示。切换笔记会使旧渲染结果失效。Markdown 围栏和图表文字保留在文档中。
 
 离线 Mermaid 11.12.3 引擎替代语法覆盖有限的 beautiful-mermaid，采用严格配置和流程图文本标签。渲染范围由内置引擎决定。ReadingTests.testHybridEditorRoundTrip 覆盖流程图、时序图、甘特图，以及自动显示、源码切换、语法错误与恢复。旧测试要求手动点击预览，只覆盖两个节点的流程图。

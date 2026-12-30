@@ -60,6 +60,12 @@ class QualityPlanTests(unittest.TestCase):
             self.assertEqual(plan([path]), "gate preview")
         self.assertNotIn("preview", plan(["Sidebar/src/editor/Editor.ts"]))
 
+    def test_reference_editor_dependencies_cover_production_and_preview(self):
+        for path in ["ScratchPreview/Production.tsx", "ScratchPreview/production/clipboard.ts", "ScratchPreview/host/core.ts", "ScratchPreview/upstream/src/components/editor/Editor.tsx"]:
+            self.assertEqual(plan([path]), "gate journal node preview swift ui")
+        for path in ["Sources/SoundCanvas/ReferenceServices.swift", "Tests/SoundCanvasTests/ReferenceEditorTests.swift"]:
+            self.assertEqual(plan([path]), "journal node swift ui")
+
     def test_gate_changes(self):
         self.assertEqual(plan([".github/workflows/quality.yml", "script/quality_gate.sh"]), "gate")
 

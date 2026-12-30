@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 /// The page owns the selection and undo stack. JournalEditor remains the only
 /// source of drafts, revisions and disk writes, including for web edits.
 struct HybridEditor: NSViewRepresentable {
-    var resource = Bundle.main.url(forResource: "Manuscript", withExtension: "html")
+    var resource = Bundle.main.url(forResource: "production", withExtension: "html", subdirectory: "ReferenceWeb")
+    var referenceFocused = false
     @ObservedObject var editor: JournalEditor
     let find: PageSearch
     let entry: String
@@ -52,9 +53,31 @@ struct HybridEditor: NSViewRepresentable {
             let language: InterfaceLanguage
             let dark: Bool
             let width: CGFloat
+            let focused: Bool
         }
         var parent: HybridEditor
+        var usesReference: Bool { parent.resource?.lastPathComponent == "production.html" }
+        private lazy var reference = ReferenceServices(owner: self)
+        override func configure(_ config: WKWebViewConfiguration) {
+            guard usesReference else { return }
+            config.userContentController.addScriptMessageHandler(reference, contentWorld: .page, name: "reference")
+            config.setURLSchemeHandler(reference, forURLScheme: "reference")
+        }
+        override func load(_ view: WKWebView, resource: URL) -> Bool {
+            guard usesReference else { return false }
+            reference.resources = resource.deletingLastPathComponent()
+            view.load(URLRequest(url: URL(string: "reference://app/production.html")!))
+            return true
+        }
+        override func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction,
+                              decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            if usesReference {
+                let url = action.request.url
+                decisionHandler(url?.scheme == "reference" && url?.host == "app" ? .allow : .cancel)
+            } else { super.webView(view, decidePolicyFor: action, decisionHandler: decisionHandler) }
+        }
         private var lastStyle: Appearance?
+        private var blockedRepresentation = false
         private var lastText: String?
         private var loadedEntry: String?
         private var projectedTitle = false
@@ -113,6 +136,10 @@ struct HybridEditor: NSViewRepresentable {
         override func render() {
             guard ready, current, !reclaiming, let web, let doc = parent.editor.document,
                   let text = parent.editor.editing ? parent.editor.draft : parent.editor.displayedText else { return }
+            if blockedRepresentation && parent.editor.representationError == nil && !parent.editor.editing {
+                blockedRepresentation = false
+                lastText = nil
+            }
             let switching = loadedEntry != doc.id
             if switching, loadedEntry != nil, let reclaim = parent.reclaim,
                HybridEditor.shouldReclaim(after: lastText ?? "") {
@@ -137,12 +164,13 @@ struct HybridEditor: NSViewRepresentable {
                 // restores its original punctuation, timestamp and audio links.
                 projectedTitle = parent.editor.page?.showsHeading == true && !text.isEmpty
                 send("load", ["text": projectedTitle ? "# " + text : text,
-                              "key": parent.find.visibleParagraph, "switching": switching])
-                loadImages(text, file: doc.base.id)
+                              "key": parent.find.visibleParagraph, "switching": switching, "path": doc.base.id.path])
+                if !usesReference { loadImages(text, file: doc.base.id) }
+                if usesReference && switching { loadReferenceNotes() }
                 if parent.find.showing { search() }
             }
             let style = Appearance(reading: parent.reading, language: .current, dark: parent.dark,
-                                   width: min(parent.liveWidth ?? parent.reading.maxWidth, 100_000))
+                                   width: min(parent.liveWidth ?? parent.reading.maxWidth, 100_000), focused: parent.referenceFocused)
             if style != lastStyle {
                 lastStyle = style
                 web.underPageBackgroundColor = NSColor(Ink(dark: parent.dark).paper)
@@ -151,6 +179,17 @@ struct HybridEditor: NSViewRepresentable {
                 send("style", ["style": state])
             }
             if let pendingFocus { focus(title: pendingFocus.title, body: pendingFocus.body) }
+        }
+        private func loadReferenceNotes() {
+            let entries = parent.notes
+            suggestion?.cancel()
+            suggestion = Task { [weak self, generation] in
+                let items = await Task.detached {
+                    entries.map { ["title": JournalPreview($0).title, "id": $0.id] }
+                }.value
+                guard let self, !Task.isCancelled, self.generation == generation else { return }
+                send("notes", ["items": items])
+            }
         }
         private func loadImages(_ text: String, file: URL) {
             images?.cancel()
@@ -308,6 +347,13 @@ struct HybridEditor: NSViewRepresentable {
             guard current, loadedEntry == parent.entry, body["generation"] as? Int == generation else { return }
             let editor = parent.editor, find = parent.find
             switch body["action"] as? String {
+            case "safeState":
+                if usesReference, editor.representationError != nil { blockedRepresentation = false; editor.representationError = nil; editor.saveError = nil }
+            case "unsafeSave":
+                blockedRepresentation = true
+                editor.edit()
+                editor.representationError = body["text"] as? String
+                editor.saveError = editor.representationError
             case "addTerm":
                 if let term = body["text"] as? String { parent.addTerm(term) }
             case "clipboardCommand":
@@ -387,8 +433,10 @@ struct HybridEditor: NSViewRepresentable {
             case "escape":
                 if find.showing { find.close() } else { parent.back() }
             case "change":
+                if usesReference, editor.representationError != nil { blockedRepresentation = false; editor.representationError = nil; editor.saveError = nil }
                 guard var text = body["text"] as? String else { return }
                 if projectedTitle && text.hasPrefix("# ") { text.removeFirst(2) }
+                if usesReference, projectedTitle, let page = editor.page { text = page.referenceDraft(text) }
                 lastText = text
                 editor.edit()
                 editor.draft = text

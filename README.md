@@ -4,7 +4,7 @@
 
 Soundink is a local-first macOS app for recording thoughts, watching live transcripts and working with Markdown notes. It combines a SwiftUI desktop shell, a structured Markdown editor, local speech recognition and an optional local proofreading model.
 
-The desktop application is currently **V0.18.15, build 71**. The build targets Apple silicon Macs running macOS 26 or later.
+The desktop application is currently **V0.19.0, build 72**. The build targets Apple silicon Macs running macOS 26 or later.
 
 ## Features
 
@@ -12,7 +12,7 @@ The desktop application is currently **V0.18.15, build 71**. The build targets A
 | --- | --- |
 | Recording and live captions | Record while captions appear, pause and resume a take, then save the transcript. Whisper handles Chinese and English. Optional Apple Chinese and English engines use installed system speech resources. |
 | Audio cards | Show a waveform, recording controls, playback progress and duration above the note. Each recording is saved as a WAV attachment referenced by Markdown. A note can contain multiple recordings. |
-| Markdown editing | Click the body to edit, save automatically when leaving the editor or switching notes, and browse or restore saved revisions. Use the formatting toolbar, source view, tables, task lists, links, inline code, code blocks, images, highlighting and text colors. |
+| Markdown editing | Click the body to edit, save automatically when leaving the editor or switching notes, and browse or restore saved revisions. Use the formatting toolbar, source view, tables, task lists, links, inline code, code blocks, images and the original Scratch formatting and font system. See [editor integration and save boundaries](docs/Reference-Editor.en.md). |
 | Diagrams | Preview fenced Mermaid diagrams using the bundled offline engine. Switch between diagram source and preview, with inline syntax feedback. |
 | Note library | Browse a collapsible folder tree, drag notes into folders, rename, pin, copy paths and move items to Trash. Sort notes by creation time, modification time or filename in either direction, with pinned items first. Recent files are ordered by their last opening time. |
 | Find and presentation | Search the library, find or replace within a note, adjust typography and content width, switch interface language, and keep the app window on top. |

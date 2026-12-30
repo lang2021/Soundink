@@ -6,7 +6,7 @@ import subprocess
 
 UI = {
     "App", "ButtonHint", "CloseGuard", "DiaryView", "DocumentTools", "LibrarySidebar",
-    "HybridEditor", "LocalWebBridge", "ManuscriptMarks", "ManuscriptView", "MarkdownAction",
+    "HybridEditor", "LocalWebBridge", "ReferenceServices", "ReferenceEditorTests", "ManuscriptMarks", "ManuscriptView", "MarkdownAction",
     "PageSearch", "AudioPanel", "RecordingPlayback", "Waveform", "ReadingStyle", "RevisionSheet", "ScratchSidebar", "SettingsPage",
     "SlimScroller", "TypographyWeb", "ReadingTests", "SidebarTests", "ClipboardTests",
 }
@@ -24,6 +24,8 @@ def groups_for(name):
     path = Path(name)
     if name.startswith("docs/") or path.suffix == ".md" or name in {"LICENSE", "Sidebar/LICENSE"}:
         return set()
+    if name.startswith("ScratchPreview/production") or name in {"ScratchPreview/Production.tsx", "ScratchPreview/vite.config.ts", "ScratchPreview/tsconfig.json"} or name.startswith("ScratchPreview/upstream/") or name.startswith("ScratchPreview/host/"):
+        return {"preview", "gate", "ui"}
     if name.startswith("ScratchPreview/") or name in {"script/scratch_preview.sh", "Tests/scratch_preview_test.py"}:
         return {"preview", "gate"}
     if name.startswith("Refiner/") or name in {"Tests/refiner_test.py", "script/install_refiner.sh",

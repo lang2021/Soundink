@@ -4,6 +4,8 @@
 
 The desktop frontend lives in this directory. It is built into bundled WebKit resources for the macOS application. The reference UI comes from Scratch 1.0.1 at commit 9a0cf13d1fa5c466bfeba0305835dfe22042f830. Reused components retain their MIT and icon notices. [Component license](LICENSE) · [Icon notices](src/components/icons/LICENSE)
 
+V0.19.0 uses `../ScratchPreview/Production.tsx` plus pinned upstream React sources for the default manuscript. This package owns sidebar/settings and retains the previous editor as a regression baseline. `script/build_sidebar.sh` builds both packages; use that entry point for desktop acceptance. [Production editor](../docs/Reference-Editor.en.md).
+
 ## Components and ownership
 
 | Source | Responsibility |
