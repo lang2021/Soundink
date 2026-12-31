@@ -32,7 +32,6 @@ trap 'rm -rf "$SOUNDCANVAS_DIR"' EXIT
 suites=()
 if has ui; then
     ./script/build_sidebar.sh
-    node --experimental-strip-types ScratchPreview/production/pages.test.mjs
     export SOUNDCANVAS_TEST_SIDEBAR="$PWD/Sidebar/dist/Sidebar.html"
     suites+=(ReadingTests SidebarTests ClipboardTests ReferenceEditorTests FolderVersionUITests)
 fi

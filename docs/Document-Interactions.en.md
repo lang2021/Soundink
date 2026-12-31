@@ -61,4 +61,4 @@ V0.18.15 presentation baseline and regression coverage: [Typography](Typography.
 
 From V0.20.0, [local Git history](History-Storage.en.md) supplies the same automatic history/restore flow from application data. GitHistoryTests adds migration and failure coverage.
 
-Large table loading, section navigation, full-source edits and print verification: [Large tables](Large-Tables.en.md).
+Continuous table search, editing, save and reopen are covered by ReferenceEditorTests.testContinuousTableSearchEditAndReopen. See [Large tables](Large-Tables.en.md).

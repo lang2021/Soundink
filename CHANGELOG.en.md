@@ -1,3 +1,7 @@
+# V0.21.2 · 2026-12-31
+
+- Restore continuous table editing, search and printing. Use the immutable editor document for change detection and check table cells during save. Build 79.
+
 # V0.21.1 · 2026-12-31
 
 - Segment oversized GFM tables into source-backed sections of up to 100 rows / approximately 32 KB; retain the original Scratch editor and normal-note styles. Build78.
