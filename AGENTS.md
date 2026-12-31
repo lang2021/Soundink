@@ -57,3 +57,5 @@ V0.19.0 起 ScratchPreview/upstream 同时是正式正文源码。修改共享�
 GitHistoryTests 属于 journal 范围，共享 GitHistory 存储与 Diary 使用相同的录音／CLI 检查范围；该门禁覆盖旧历史迁移校验、失败回滚、不可变快照与本地 Git 历史。修改共享 Diary／AudioReference 时仍须运行录音回放和 CLI 检查。
 
 FolderVersions／FolderVersionsTests 纳入 journal；FolderVersionModel、FolderVersionPanel、FolderVersionUITests 纳入 UI。手动库引用与自动逐篇引用分离。验收必须走设置开启／初始化、固定底栏、提交、预览与逐篇恢复，不能只用存储测试证明控件存在。库身份和边界比较前通过 FolderVersions.canonical 统一路径。
+
+大表格分段位于锁定上游之外的ScratchPreview/production/pages.ts；UI门禁执行源切片完整性测试，ReferenceEditorTests覆盖有界DOM、完整保存及全段打印。私有性能输入仅通过环境变量进入副本夹具，见docs/Large-Tables.md。

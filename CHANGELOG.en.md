@@ -1,3 +1,8 @@
+# V0.21.1 · 2026-12-31
+
+- Segment oversized GFM tables into source-backed sections of up to 100 rows / approximately 32 KB; retain the original Scratch editor and normal-note styles. Build78.
+- Merge edits into the full manuscript, preserve unseen rows and references, and print all sections. Add integrity, save/reopen and copy-only large-inventory performance regressions.
+
 # V0.21.0 · 2026-12-31
 
 - Add per-library version-control enable/init, fixed sidebar Git status/commit icons reused from Scratch, and a native right panel for manuscript differences, manual commits, history and individual-note restore. Build77.

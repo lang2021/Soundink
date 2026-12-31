@@ -54,3 +54,5 @@ ScratchPreview/upstream is also the production manuscript source from V0.19.0. S
 GitHistoryTests belongs to the journal group; shared GitHistory storage uses the same audio/CLI scope as Diary. The journal gate includes verified legacy migration, failure rollback, immutable snapshots and local Git history. Shared Diary/AudioReference changes retain audio replay and CLI coverage.
 
 FolderVersions and FolderVersionsTests use the journal group; FolderVersionModel, FolderVersionPanel and FolderVersionUITests use UI. Keep manual library refs separate from automatic note refs. Acceptance must exercise Settings enable/init, the fixed footer, commit, preview and per-note restore; storage tests alone do not prove those entries exist. Canonicalize paths through FolderVersions.canonical before library identity or containment comparisons.
+
+Large-table sections live outside pinned upstream in ScratchPreview/production/pages.ts. The UI gate runs its source-integrity tests and ReferenceEditorTests covers bounded DOM, complete saved manuscripts and all-section printing. Private benchmark inputs stay in environment-selected copy fixtures; see docs/Large-Tables.en.md.
