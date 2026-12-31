@@ -156,6 +156,14 @@ struct JournalPreview {
     let detail: String
 
     init(_ entry: Entry) {
+        self.init(entry, titleOnly: false)
+    }
+
+    static func title(for entry: Entry) -> String {
+        JournalPreview(entry, titleOnly: true).title
+    }
+
+    private init(_ entry: Entry, titleOnly: Bool) {
         guard let url = entry.current, let file = try? FileHandle(forReadingFrom: url) else {
             hasRecording = entry.status == "audio"
             title = entry.recordingTitle ?? entry.started
@@ -168,7 +176,9 @@ struct JournalPreview {
         let page = JournalPage(markdown: String(decoding: data, as: UTF8.self), started: entry.started,
                                standalone: standalone)
         // A later recording can be appended beyond the short preview.
-        if !page.references.isEmpty {
+        if titleOnly {
+            hasRecording = false
+        } else if !page.references.isEmpty {
             hasRecording = true
         } else if data.count == 8192, let source = try? entry.read() {
             hasRecording = AudioReference(source) != nil || entry.hasLegacyRecording(source)
@@ -203,6 +213,10 @@ struct JournalPreview {
         } else {
             let visibleTitle = JournalOutput.unmarked(page.title)
             title = entry.recordingTitle ?? (visibleTitle.isEmpty ? entry.started : String(visibleTitle.prefix(page.showsHeading ? 100 : 24)))
+        }
+        guard !titleOnly else {
+            detail = ""
+            return
         }
         let preview = JournalOutput.plain(String(body.prefix(320)))
         detail = String(preview.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(100))

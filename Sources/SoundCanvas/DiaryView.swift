@@ -688,7 +688,7 @@ struct CommandPalette: View {
         }.padding(16).frame(width: 460, height: 330)
             .onChange(of: query) { cursor = 0 }
             .task {
-                notes = await Task.detached { entries.map { (JournalPreview($0).title, $0.id) } }.value
+                notes = await Task.detached { entries.map { (JournalPreview.title(for: $0), $0.id) } }.value
             }
     }
 }

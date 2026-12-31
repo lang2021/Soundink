@@ -479,7 +479,7 @@ enum JournalOutput {
         let directory = entry.isExternal ? try NoteFolder.available(root) : source.deletingLastPathComponent()
         let folder = entry.isExternal ? "" : NoteDirectory.parent(of: entry)
         let parent = entry.status == "markdown" ? directory : try NoteDirectory.resolve(folder, in: root)
-        let stem = entry.status == "markdown" ? entry.original.deletingPathExtension().lastPathComponent : JournalPreview(entry).title
+        let stem = entry.status == "markdown" ? entry.original.deletingPathExtension().lastPathComponent : JournalPreview.title(for: entry)
         let name = stem.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         let original = try entry.read()
         let assets = parent.appending(path: "assets-" + UUID().uuidString)
@@ -652,7 +652,7 @@ struct NoteTarget {
         self.entry = entry
         target = entry.status == "markdown" ? entry.original : entry.original.deletingLastPathComponent()
         identity = try Self.validate(entry, target)
-        title = JournalPreview(entry).title
+        title = JournalPreview.title(for: entry)
     }
 
     private static func validate(_ entry: Entry, _ target: URL) throws -> NSObject {

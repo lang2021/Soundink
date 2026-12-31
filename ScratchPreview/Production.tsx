@@ -164,6 +164,9 @@ function App() {
     function command(c: Command) {
         if (c.action === 'load') {
             context.generation = c.generation;
+            clearTimeout(scrollTimer);
+            scrollTimer = 0;
+            lastAnchor = undefined;
             context.composing = false;
             loading = true;
             pending = [];
@@ -370,14 +373,42 @@ document.addEventListener('click', event => {
         send('jump', { key: link.getAttribute('data-note-title') ?? '' });
     }
 }, true);
+// The native anchor needs only a short prefix, even when a block is a whole table.
+function anchorText(block: Element) {
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    let prefix = '';
+    while (prefix.length < 80 && walker.nextNode()) {
+        const text = walker.currentNode as Text;
+        const start = prefix ? 0 : text.data.search(/\S/);
+        if (start >= 0)
+            prefix += text.substringData(start, 80 - prefix.length);
+    }
+    return prefix;
+}
+
+let scrollTimer = 0;
+let lastAnchor: string | undefined;
 document.addEventListener('scroll', event => {
     const scroll = event.target;
-    if (!(scroll instanceof HTMLElement) || !scroll.hasAttribute('data-editor-scroll'))
+    if (!(scroll instanceof HTMLElement) || !scroll.hasAttribute('data-editor-scroll') || scrollTimer)
         return;
-    const top = scroll.getBoundingClientRect().top;
-    const block = [...scroll.querySelectorAll('.ProseMirror > *')].find(n => n.getBoundingClientRect().bottom > top);
-    if (block)
-        send('visible', { text: block.textContent?.trim().slice(0, 80) ?? '' });
+    const generation = context.generation;
+    scrollTimer = window.setTimeout(() => {
+        scrollTimer = 0;
+        if (!scroll.isConnected || generation !== context.generation)
+            return;
+        const top = scroll.getBoundingClientRect().top;
+        let block = scroll.querySelector('.ProseMirror')?.firstElementChild;
+        while (block && block.getBoundingClientRect().bottom <= top)
+            block = block.nextElementSibling;
+        if (!block)
+            return;
+        const text = anchorText(block);
+        if (text !== lastAnchor) {
+            lastAnchor = text;
+            send('visible', { text });
+        }
+    }, 16);
 }, true);
 document.addEventListener('compositionstart', () => { context.composing = true; send('composition', { active: true }); });
 document.addEventListener('compositionend', () => { context.composing = false; send('composition', { active: false }); publish(); });
@@ -385,10 +416,23 @@ document.addEventListener('input', event => { if (event.target instanceof HTMLTe
     publish(event.target.value); });
 // Keep the native shell's Save/Pin/Search/Source/Export controls. Only the
 // duplicate reference title bar is removed; manuscript and format styling is original.
-const images = new MutationObserver(() => { for (const image of document.querySelectorAll<HTMLImageElement>('.ProseMirror img')) {
+function resolveImage(image: HTMLImageElement) {
     const raw = image.getAttribute('src');
     if (raw && !/^(reference:|https?:|data:|blob:)/.test(raw))
         image.src = 'reference://asset?path=' + encodeURIComponent(raw);
-} });
+}
+const images = new MutationObserver(records => {
+    for (const record of records) {
+        if (record.target instanceof HTMLImageElement && record.target.closest('.ProseMirror'))
+            resolveImage(record.target);
+        for (const node of record.addedNodes) {
+            if (!(node instanceof Element) || !node.isConnected)
+                continue;
+            if (node instanceof HTMLImageElement && node.closest('.ProseMirror'))
+                resolveImage(node);
+            node.querySelectorAll<HTMLImageElement>('.ProseMirror img').forEach(resolveImage);
+        }
+    }
+});
 images.observe(document.getElementById('root')!, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
 createRoot(document.getElementById('root')!).render(<ThemeProvider><TooltipProvider><App /></TooltipProvider></ThemeProvider>);

@@ -185,7 +185,7 @@ struct HybridEditor: NSViewRepresentable {
             suggestion?.cancel()
             suggestion = Task { [weak self, generation] in
                 let items = await Task.detached {
-                    entries.map { ["title": JournalPreview($0).title, "id": $0.id] }
+                    entries.map { ["title": JournalPreview.title(for: $0), "id": $0.id] }
                 }.value
                 guard let self, !Task.isCancelled, self.generation == generation else { return }
                 send("notes", ["items": items])
@@ -393,7 +393,7 @@ struct HybridEditor: NSViewRepresentable {
                 suggestion = Task { [weak self, generation] in
                     let matches = await Task.detached {
                         entries.compactMap { entry -> [String: String]? in
-                            let title = JournalPreview(entry).title
+                            let title = JournalPreview.title(for: entry)
                             guard query.isEmpty || title.localizedCaseInsensitiveContains(query) else { return nil }
                             return ["title": title, "id": entry.id, "folder": NoteDirectory.parent(of: entry)]
                         }
@@ -414,7 +414,7 @@ struct HybridEditor: NSViewRepresentable {
                 if let id = links[key], notes.contains(where: { $0.id == id }) { parent.select(id); return }
                 Task { [weak self, generation] in
                     let matches = await Task.detached {
-                        notes.filter { $0.id == key || JournalPreview($0).title == key }
+                        notes.filter { $0.id == key || JournalPreview.title(for: $0) == key }
                     }.value
                     guard let self, self.current, self.generation == generation else { return }
                     if matches.count == 1 { parent.select(matches[0].id) }
