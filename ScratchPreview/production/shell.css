@@ -11,32 +11,41 @@ html,body,#root { height:100%; margin:0; }
 .soundink-context-menu button:hover {background:var(--color-bg-muted);}
 html:has(#root.printing), body:has(#root.printing) {height:auto;overflow:visible;}
 
-/* Large manuscripts retain Scratch's native scrollbar, including its drag handling.
-   Keep the compact scrollbar on ordinary notes only.
-   The transparent border keeps a 12px hit lane around the visible 4px thumb. */
-#root [data-editor-scroll]:not([data-native-scroll]) { overflow-y: scroll; }
-#root [data-editor-scroll]:not([data-native-scroll])::-webkit-scrollbar {
+/* Keep a single thumb style at every manuscript size. */
+#root [data-editor-scroll] { overflow-y: scroll; }
+#root [data-editor-scroll]::-webkit-scrollbar {
   width: 12px;
   background: transparent;
 }
-#root [data-editor-scroll]:not([data-native-scroll])::-webkit-scrollbar-thumb {
+#root [data-editor-scroll]::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--color-text) 25%, transparent);
   background-clip: padding-box;
   border: 4px solid transparent;
   border-radius: 10px;
   min-height: 32px;
 }
-#root [data-editor-scroll]:not([data-native-scroll])::-webkit-scrollbar-thumb:hover {
+#root [data-editor-scroll]::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in srgb, var(--color-text) 43%, transparent);
 }
-#root [data-editor-scroll]:not([data-native-scroll])::-webkit-scrollbar-thumb:active {
+#root [data-editor-scroll]::-webkit-scrollbar-thumb:active {
   background-color: color-mix(in srgb, var(--color-text) 56%, transparent);
 }
 
-/* Let WebKit choose its standard track and thumb geometry for long documents. */
-#root [data-editor-scroll][data-native-scroll]::-webkit-scrollbar,
-#root [data-editor-scroll][data-native-scroll]::-webkit-scrollbar-thumb {
-  all: revert;
+/* Keep very tall text tables on the document's scrolling surface. Only
+   selected cells need a containing block for the selection overlay. */
+@media screen {
+  .ProseMirror table.not-prose:has(> tbody > tr:nth-child(300)) {
+    display: table;
+    width: 100%;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+  .ProseMirror table.not-prose:has(> tbody > tr:nth-child(300)) :is(td, th) {
+    min-width: 0;
+  }
+  .ProseMirror table.not-prose:has(> tbody > tr:nth-child(300)) :is(td, th):not(.selectedCell) {
+    position: static;
+  }
 }
 
 /* Width handles share the content viewport, never the native scrollbar lane. */

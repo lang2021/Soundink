@@ -1,4 +1,4 @@
-# Continuous tables · V0.21.5
+# Continuous tables · V0.21.6
 
 [Chinese review](Large-Tables.md)
 
@@ -11,3 +11,5 @@ The V0.21.2 baseline and V0.21.3 both rendered 4,459 rows. The copy probe measur
 V0.21.4: The production wrapper no longer monitors scrolling. The source switch requests the visible prefix once, with a generation check. In an active 1180 × 820 WKWebView, scroll the same inventory by 64 CSS pixels per animation frame for 60 intervals per run. Four Scratch editor preview runs gave 17 ms median and 18 ms maximum. With the production wrapper, the first interval series peaked at 37 ms with the narrow scrollbar first and 28 ms with native first. Later runs peaked at 18 ms. These are scripted frame callbacks, not trackpad or display measurements. Background XCTest windows suspend callbacks. Verify the anchor and absence of scroll messages in testContinuousTableSearchEditAndReopen.
 
 V0.21.5: A desktop thumb drag sampled WebCore compositing, hit testing and layer transactions. This identifies the hot path, not a proven CSS cause. Use native scrollbar geometry for manuscripts of at least 131,072 UTF-16 units, selected once on load. Removing scrollbar rules alone left the thumb hidden in the test window. Explicitly revert the track and thumb. Verify drag response and the final row on the inventory copy, and narrow thumb behavior on the ordinary fixture.
+
+V0.21.6 supersedes the length-based scrollbar switch. Tables with at least 300 body rows use normal table layout, wrap long paths and share the body scroll surface. Only selected cells require relative positioning. The inventory spans more vertical space. Check testContinuousTableSearchEditAndReopen and testLargeTablePrivatePerformanceProbe for scroll geometry, cell overflow and byte identity. The desktop baseline recording showed blank content during thumb drag. Verify the rendered pixels during rapid reversals and release in a new desktop recording before accepting the interaction.

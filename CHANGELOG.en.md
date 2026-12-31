@@ -1,3 +1,7 @@
+# V0.21.6 · 2026-12-31
+
+- Keep a consistent manuscript scrollbar and let tall tables wrap on the main scrolling surface. Keep selection overlays and all rows. Build 83.
+
 # V0.21.5 · 2026-12-31
 
 - Use WebKit scrollbar geometry for large manuscripts and retain the compact thumb on ordinary notes. Build 82.
