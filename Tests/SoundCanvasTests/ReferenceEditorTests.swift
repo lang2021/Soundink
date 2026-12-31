@@ -411,6 +411,14 @@ final class ReferenceEditorTests: XCTestCase {
     defer { f.close() }
     let count = try await f.js("return document.querySelectorAll('.ProseMirror tr').length") as? Int
     XCTAssertEqual(count, 351)
+    let singleSurface = try await f.js("""
+      const table = editor.view.dom.querySelector('table');
+      const scroll = table.closest('[data-editor-scroll]');
+      return getComputedStyle(table).overflowY === 'visible' &&
+        getComputedStyle(table.querySelector('td')).position === 'static' &&
+        getComputedStyle(scroll, '::-webkit-scrollbar').width === '12px';
+      """)
+    XCTAssertEqual(singleSurface as? Bool, true)
     // Scrolling over a table must never flatten its entire DOM into a string.
     _ = try await f.js("""
       const scroll = document.querySelector('[data-editor-scroll]');
@@ -456,11 +464,12 @@ final class ReferenceEditorTests: XCTestCase {
     let f = try await Fixture(String(decoding: original, as: UTF8.self))
     defer { f.close() }
     let seconds = Date().timeIntervalSince(start)
-    let native = try await f.js("""
-      const scroll = document.querySelector('[data-editor-scroll]');
-      return scroll.hasAttribute('data-native-scroll') && getComputedStyle(scroll).overflowY === 'auto';
+    let fits = try await f.js("""
+      const table = [...document.querySelectorAll('.ProseMirror table')].find(t => t.rows.length > 4000);
+      return table && table.getBoundingClientRect().width <= table.parentElement.clientWidth + 1 &&
+        [...table.querySelectorAll('td,th')].every(c => c.scrollWidth <= c.clientWidth + 1);
       """)
-    XCTAssertEqual(native as? Bool, true)
+    XCTAssertEqual(fits as? Bool, true)
     print("TABLE_READY seconds=", f.readyTime)
     let metrics = try await f.js("return {rows:document.querySelectorAll('.ProseMirror tr').length,characters:editor.state.doc.textContent.length,last:document.querySelector(\".ProseMirror tr:last-child\")?.textContent.length}")
     let rows = try await f.js("return document.querySelectorAll('.ProseMirror tr').length") as? Int
