@@ -1,3 +1,7 @@
+# V0.21.7 · 2026-12-31
+
+- Add PERF-02 tall-table snapshot and integrity checks to the local UI gate. Build 84.
+
 # V0.21.6 · 2026-12-31
 
 - Keep a consistent manuscript scrollbar and let tall tables wrap on the main scrolling surface. Keep selection overlays and all rows. Build 83.
