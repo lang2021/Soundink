@@ -151,6 +151,9 @@ function App() {
         if (!active || active.isDestroyed || !note)
             return;
         const editor = active;
+        // Choose the scrollbar once per load for large manuscripts,
+        // never during a drag or a transaction.
+        editor.view.dom.closest('[data-editor-scroll]')?.toggleAttribute('data-native-scroll', note.text.length >= 128 * 1024);
         const changed = () => { publish(); if (lastFind && !loading)
             command(lastFind); };
         const focused = () => send('focus');

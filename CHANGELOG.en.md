@@ -1,3 +1,7 @@
+# V0.21.5 · 2026-12-31
+
+- Use WebKit scrollbar geometry for large manuscripts and retain the compact thumb on ordinary notes. Build 82.
+
 # V0.21.4 · 2026-12-31
 
 - Use the Scratch editor’s native scroll path. Resolve the visible anchor only when switching to Markdown source. Keep the existing scrollbar and continuous tables. Build 81.

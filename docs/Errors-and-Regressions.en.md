@@ -54,3 +54,5 @@ Every entry should contain symptoms and context, confirmed causes or open questi
 **PERF-02 follow-up, V0.21.3.** Scratch 1.0.1 also mounts all cells. Inspect host work separately. A scroll anchor needs only a prefix. Animation frames may pause in background WebKit fixtures, so coalesce events with a short timer and cancel on document changes. Verify with testContinuousTableSearchEditAndReopen and testTitleLookupKeepsLateRecordingDetectionInFullPreview.
 
 **PERF-02 follow-up, V0.21.4.** Synchronous event dispatch timing missed deferred layout work. Use an active window for frame sampling and check the installed build separately. Eliminate recurring host work during scrolling and request the anchor on source switch. See [Large tables](Large-Tables.en.md).
+
+**PERF-02 follow-up, V0.21.5.** Test thumb dragging independently of scripted scrolling. Avoid accessibility reads while sampling. Check actual native thumb movement and note integrity. See [Large tables](Large-Tables.en.md).

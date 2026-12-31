@@ -1,4 +1,4 @@
-# Continuous tables · V0.21.4
+# Continuous tables · V0.21.5
 
 [Chinese review](Large-Tables.md)
 
@@ -9,3 +9,5 @@ Run ReferenceEditorTests.testContinuousTableSearchEditAndReopen for the 350-row 
 The V0.21.2 baseline and V0.21.3 both rendered 4,459 rows. The copy probe measures time through the first WKWebView snapshot, before the fixture settles. One run per build gave 2.07 s and 579 MiB peak RSS before, 2.05 s and 580 MiB after. The main-thread dispatch time for 30 synthetic scroll events fell from 16 ms to below timer resolution. This excludes the deferred anchor update. The test checks the visible anchor, rejects full table text reads and verifies bytes. Native title lookups use only the preview prefix. Full previews still detect late audio references.
 
 V0.21.4: The production wrapper no longer monitors scrolling. The source switch requests the visible prefix once, with a generation check. In an active 1180 × 820 WKWebView, scroll the same inventory by 64 CSS pixels per animation frame for 60 intervals per run. Four Scratch editor preview runs gave 17 ms median and 18 ms maximum. With the production wrapper, the first interval series peaked at 37 ms with the narrow scrollbar first and 28 ms with native first. Later runs peaked at 18 ms. These are scripted frame callbacks, not trackpad or display measurements. Background XCTest windows suspend callbacks. Verify the anchor and absence of scroll messages in testContinuousTableSearchEditAndReopen.
+
+V0.21.5: A desktop thumb drag sampled WebCore compositing, hit testing and layer transactions. This identifies the hot path, not a proven CSS cause. Use native scrollbar geometry for manuscripts of at least 131,072 UTF-16 units, selected once on load. Removing scrollbar rules alone left the thumb hidden in the test window. Explicitly revert the track and thumb. Verify drag response and the final row on the inventory copy, and narrow thumb behavior on the ordinary fixture.

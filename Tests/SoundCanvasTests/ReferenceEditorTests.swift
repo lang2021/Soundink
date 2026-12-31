@@ -456,6 +456,11 @@ final class ReferenceEditorTests: XCTestCase {
     let f = try await Fixture(String(decoding: original, as: UTF8.self))
     defer { f.close() }
     let seconds = Date().timeIntervalSince(start)
+    let native = try await f.js("""
+      const scroll = document.querySelector('[data-editor-scroll]');
+      return scroll.hasAttribute('data-native-scroll') && getComputedStyle(scroll).overflowY === 'auto';
+      """)
+    XCTAssertEqual(native as? Bool, true)
     print("TABLE_READY seconds=", f.readyTime)
     let metrics = try await f.js("return {rows:document.querySelectorAll('.ProseMirror tr').length,characters:editor.state.doc.textContent.length,last:document.querySelector(\".ProseMirror tr:last-child\")?.textContent.length}")
     let rows = try await f.js("return document.querySelectorAll('.ProseMirror tr').length") as? Int
