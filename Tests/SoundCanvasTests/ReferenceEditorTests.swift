@@ -425,11 +425,12 @@ final class ReferenceEditorTests: XCTestCase {
       scroll.scrollTop += table.getBoundingClientRect().top - scroll.getBoundingClientRect().top + 10;
       scroll.dispatchEvent(new Event('scroll'));
       """)
-    for _ in 0..<100 where !f.find.visibleParagraph.contains("row0") {
-      try await Task.sleep(for: .milliseconds(20))
-    }
-    XCTAssertTrue(f.find.visibleParagraph.contains("row0"), f.find.visibleParagraph)
-    XCTAssertLessThanOrEqual(f.find.visibleParagraph.count, 80)
+    try await Task.sleep(for: .milliseconds(40))
+    XCTAssertTrue(f.find.visibleParagraph.isEmpty)
+    let value = await f.find.rich?.visibleAnchor()
+    let anchor = try XCTUnwrap(value)
+    XCTAssertTrue(anchor.contains("row0"), anchor)
+    XCTAssertLessThanOrEqual(anchor.count, 80)
     let reads = try await f.js("return window.anchorReads")
     XCTAssertEqual(reads as? Int, 0)
     _ = try await f.js("return delete window.anchorBlock.textContent")
@@ -455,18 +456,7 @@ final class ReferenceEditorTests: XCTestCase {
     let f = try await Fixture(String(decoding: original, as: UTF8.self))
     defer { f.close() }
     let seconds = Date().timeIntervalSince(start)
-    let scroll = try await f.js("""
-      const target = document.querySelector('[data-editor-scroll]');
-      const table = target.querySelector('table');
-      target.scrollTop += table.getBoundingClientRect().top - target.getBoundingClientRect().top + 10;
-      await new Promise(resolve => setTimeout(resolve, 40));
-      const start = performance.now();
-      for (let i = 0; i < 30; i++) target.dispatchEvent(new Event('scroll'));
-      const elapsed = performance.now() - start;
-      await new Promise(resolve => setTimeout(resolve, 40));
-      return elapsed;
-      """)
-    print("TABLE_READY seconds=", f.readyTime, "scroll30ms=", String(describing:scroll))
+    print("TABLE_READY seconds=", f.readyTime)
     let metrics = try await f.js("return {rows:document.querySelectorAll('.ProseMirror tr').length,characters:editor.state.doc.textContent.length,last:document.querySelector(\".ProseMirror tr:last-child\")?.textContent.length}")
     let rows = try await f.js("return document.querySelectorAll('.ProseMirror tr').length") as? Int
     XCTAssertEqual(rows, 4459)
