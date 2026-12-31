@@ -48,3 +48,5 @@ Every entry should contain symptoms and context, confirmed causes or open questi
 **Pending-ref retry lesson, V0.21.0.** A failed publication leaves a private pending ref reachable. A retry with a different message can fork that prepared commit, so fast-import must allow replacing only its application-owned pending ref; the published manual ref still uses an expected-head transaction. testPublicationFailureKeepsLastCommitAndPendingChanges verifies failure, unchanged last published commit and a successful nonduplicating retry.
 
 **PERF-02, occurrence1, V0.21.1.** A multi-thousand-row GFM inventory mounted every cell in one editor. Deep AX measurement amplified the stall; removing AX alone did not bound the DOM or its memory. Keep ordinary typography, segment supported tables through source slices, merge guarded edits into the complete manuscript and print all segments. Regression and measurement boundaries: [Large tables](Large-Tables.en.md).
+
+**PERF-02 follow-up, V0.21.2.** The user rejected pagination. Preserve continuous navigation and measure the cost of full rendering separately from AX traversal. Check the last row and byte integrity on a copy.

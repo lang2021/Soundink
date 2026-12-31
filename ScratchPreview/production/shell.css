@@ -37,11 +37,3 @@ html:has(#root.printing), body:has(#root.printing) {height:auto;overflow:visible
   right: 12px;
   overflow: hidden;
 }
-
-/* Only segmented documents receive this control; original note typography is untouched. */
-.soundink-pages {display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 16px;font-size:12px;color:var(--color-text-muted);border-bottom:1px solid var(--color-border);flex-shrink:0;}
-.soundink-pages button,.soundink-pages input {border:1px solid var(--color-border);border-radius:5px;padding:3px 7px;color:var(--color-text);background:var(--color-bg);}
-.soundink-pages button:disabled {opacity:.35;}
-.soundink-pages input {width:60px;}
-.soundink-pages + div {min-height:0;flex:1;}
-#root.printing .soundink-pages {display:none;}

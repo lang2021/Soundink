@@ -8,8 +8,6 @@ import { Editor } from './upstream/src/components/editor/Editor';
 import { ThemeProvider, useTheme } from './upstream/src/context/ThemeContext';
 import { TooltipProvider } from './upstream/src/components/ui';
 import {installCodeLinkSerialization} from './host/markdown';
-import { PagedDocument } from './production/pages';
-import { marked } from 'marked';
 import { installClipboard } from './production/clipboard';
 import './upstream/src/App.css';
 import 'katex/dist/katex.min.css';
@@ -42,53 +40,49 @@ type Command = {
 };
 const context = { generation: 0, composing: false };
 let active: TiptapEditor | null = null, loading = false;
-let paged = new PagedDocument('');
-let refreshPageControls = () => {};
 let lastFind: Command | undefined;
-let sourceText = '', savedJSON = '', lastPublished = '', pending: Command[] = [];
+let savedDoc: Node | undefined;
+let sourceText = '', lastPublished = '', pending: Command[] = [];
 function send(action: string, values: object = {}) { window.webkit.messageHandlers.manuscript?.postMessage({ action, generation: context.generation, ...values }); }
 function signature(doc: Node) {
-    const text: string[] = [], links: string[] = [];
-    doc.descendants(n => { if (n.isTextblock) {
+    const text: string[] = [], links: string[] = [], cells: string[] = [];
+    doc.descendants(n => {
+        if (n.type.name === 'tableRow') cells.push('row');
+        if (n.type.name === 'tableCell' || n.type.name === 'tableHeader')
+            cells.push(JSON.stringify([n.type.name, n.attrs.colspan, n.attrs.rowspan, n.textContent.replaceAll('\u00a0', ' ').trim()]));
+        if (n.isTextblock) {
         const t = n.type.spec.code ? n.textContent : n.textContent.replaceAll('\u00a0', ' ').trim();
         if (t)
             text.push(t);
     } n.marks.forEach(m => { if (m.type.name === 'link')
         links.push(m.attrs.href); }); });
-    return JSON.stringify([text, [...new Set(links)].sort()]);
+    return JSON.stringify([text, [...new Set(links)].sort(), cells]);
 }
 function markdown(editor: TiptapEditor) {
     return editor.storage.markdown.manager.serialize(editor.getJSON()).replace(/reference:\/\/asset\?path=([^\s)]+)/g, (_, path: string) => decodeURIComponent(path));
 }
-function publish(content?: string): boolean {
+function publish(content?: string) {
     if (!active || active.isDestroyed || loading || context.composing)
-        return false;
+        return;
     const source = document.querySelector<HTMLTextAreaElement>('[data-editor-content-area] textarea');
-    const json = JSON.stringify(active.getJSON());
-    if (!source && json === savedJSON) {
+    const doc = active.state.doc;
+    if (!source && (doc === savedDoc || savedDoc?.eq(doc))) {
         send('safeState');
-        return true;
+        return;
     }
     const text = content ?? source?.value ?? markdown(active);
     if (!source) {
         const parsed = active.schema.nodeFromJSON(active.storage.markdown.manager.parse(text));
         if (signature(active.state.doc) !== signature(parsed)) {
             send('unsafeSave', { text: '保存会改变正文或链接目标，已阻止写入。请撤销这次修改，或复制内容后切换源码编辑。' });
-            return false;
+            return;
         }
     }
-    let complete = text;
-    const sectionCount = paged.parts.length;
-    try { if (paged.enabled) complete = paged.update(text); }
-    catch (error) { send('unsafeSave', {text:String(error)}); return false; }
-    if (sectionCount !== paged.parts.length) refreshPageControls();
-    if (complete !== lastPublished) {
-        lastPublished = complete;
-        sourceText = complete;
-        send('change', { text: complete });
+    if (text !== lastPublished) {
+        lastPublished = text;
+        send('change', { text });
     }
-    savedJSON = json;
-    return true;
+    savedDoc = doc;
 }
 function tableText(editor: TiptapEditor, slice: import('@tiptap/pm/model').Slice) {
     const selection = editor.state.selection;
@@ -127,21 +121,6 @@ function App() {
         version: number;
     } | null>(null);
     const version = useRef(0);
-    const [pageIndex, setPageIndex] = useState(0);
-    const [, refreshSections] = useState(0);
-    refreshPageControls = () => {
-        refreshSections(value => value+1);
-        const owner = paged;
-        if (owner.parts.length === 1 && (owner.current.start !== 0 || owner.current.end !== owner.source.length))
-            queueMicrotask(() => { if (paged === owner) showPage(0); });
-    };
-    function showPage(index: number) {
-        if (!publish()) return;
-        const text = paged.select(index);
-        loading = true; savedJSON = ''; pending = []; lastFind = undefined;
-        setPageIndex(paged.index);
-        setNote(previous => ({text, path:previous?.path ?? '', version:++version.current}));
-    }
     const onReady = useCallback((editor: TiptapEditor | null) => {
         if (!editor) {
             active = null;
@@ -179,7 +158,7 @@ function App() {
         editor.on('focus', focused);
         const epoch = context.generation;
         queueMicrotask(() => { if (context.generation !== epoch)
-            return; loading = false; savedJSON = JSON.stringify(editor.getJSON()); pending.splice(0).forEach(command); });
+            return; loading = false; savedDoc = editor.state.doc; pending.splice(0).forEach(command); });
         return () => { editor.off('update', changed); editor.off('focus', focused); };
     }, [note, instance]);
     function command(c: Command) {
@@ -192,11 +171,9 @@ function App() {
             if (c.key)
                 pending.push({ action: 'anchor', generation: c.generation, key: c.key });
             sourceText = c.text ?? '';
-            paged = new PagedDocument(sourceText);
-            setPageIndex(0);
             lastPublished = sourceText;
-            savedJSON = '';
-            setNote({ text: paged.enabled ? paged.text : sourceText, path: c.path ?? '', version: ++version.current });
+            savedDoc = undefined;
+            setNote({ text: sourceText, path: c.path ?? '', version: ++version.current });
             return;
         }
         if (c.generation !== context.generation)
@@ -298,7 +275,7 @@ function App() {
                 break;
             }
             case 'copyHTML':
-                send('html', { text: paged.enabled ? marked.parse(sourceText, {async:false}) : editor.getHTML() });
+                send('html', { text: editor.getHTML() });
                 break;
             case 'insertImage':
                 editor.chain().focus().setImage({ src: c.key ?? '' }).run();
@@ -358,7 +335,7 @@ function App() {
             }
         }
     }
-    Object.assign(window, { manuscriptCommand: command, referenceEditor: active, referenceFlush: publish, referenceState: () => ({ loading, generation: context.generation, note: note?.path, instance: !!instance, sourceText, savedJSON, lastPublished, pages:paged.enabled ? {index:pageIndex,count:paged.parts.length,sourceLength:paged.source.length,span:paged.current} : null }), referencePage:(index:number) => showPage(index) });
+    Object.assign(window, { manuscriptCommand: command, referenceEditor: active, referenceFlush: publish, referenceState: () => ({ loading, generation: context.generation, note: note?.path, instance: !!instance, sourceText, lastPublished }) });
     useEffect(() => {
         const contextMenu = (event: MouseEvent) => {
             if (!active || !((event.target as Element).closest?.('.ProseMirror')) || active.state.selection.empty || active.state.selection instanceof CellSelection)
@@ -380,13 +357,7 @@ function App() {
     }, []);
     useEffect(() => { setMenu(null); }, [note]);
     useEffect(() => { send('ready'); }, []);
-    return <>{paged.enabled && <nav className="soundink-pages" aria-label={language === 'en' ? 'Document sections' : '正文分段'}>
-      <span>{language === 'en' ? `Section ${pageIndex+1} / ${paged.parts.length}` : `第 ${pageIndex+1} / ${paged.parts.length} 段`}</span>
-      <button disabled={pageIndex === 0} onClick={() => showPage(pageIndex-1)}>{language === 'en' ? 'Previous' : '上一段'}</button>
-      <input aria-label={language === 'en' ? 'Go to section' : '跳转到段'} type="number" min="1" max={paged.parts.length} value={pageIndex+1} onChange={e => {const n=Number(e.target.value); if(n>=1 && n<=paged.parts.length) showPage(n-1);}} />
-      <button disabled={pageIndex+1 >= paged.parts.length} onClick={() => showPage(pageIndex+1)}>{language === 'en' ? 'Next' : '下一段'}</button>
-      <small>{language === 'en' ? 'Selection, edits, search and undo apply to this section. Use the native source/copy buttons for the whole note.' : '选择、编辑、搜索与撤销仅当前段；全文用顶部源码／复制按钮。'}</small>
-    </nav>}<Editor key={note ? note.path + ':' + note.version : 'empty'} focusMode={focusMode} previewMode={{ content: note?.text ?? null, title: '', filePath: note?.path ?? '', modified: 0, hasExternalChanges: false, reloadVersion: note?.version ?? 0, save: async () => { publish(); }, reload: async () => { } }} onEditorReady={onReady}/>{menu && <div className="soundink-context-menu" role="menu" style={{ left: menu.x, top: menu.y }} onMouseDown={event => event.preventDefault()}>
+    return <><Editor key={note ? note.path + ':' + note.version : 'empty'} focusMode={focusMode} previewMode={{ content: note?.text ?? null, title: '', filePath: note?.path ?? '', modified: 0, hasExternalChanges: false, reloadVersion: note?.version ?? 0, save: async () => { publish(); }, reload: async () => { } }} onEditorReady={onReady}/>{menu && <div className="soundink-context-menu" role="menu" style={{ left: menu.x, top: menu.y }} onMouseDown={event => event.preventDefault()}>
  {(['copy', 'cut', 'paste'] as const).map((key, index) => <button role="menuitem" key={key} onClick={() => { send('clipboardCommand', { key }); setMenu(null); }}>{language === 'en' ? ['Copy', 'Cut', 'Paste'][index] : ['复制', '剪切', '粘贴'][index]}</button>)}
  <button role="menuitem" onClick={() => { send('addTerm', { text: menu.text }); setMenu(null); }}>{language === 'en' ? 'Add to personal glossary' : '添加到个人术语库'}</button>
  </div>}</>;

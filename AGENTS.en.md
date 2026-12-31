@@ -55,4 +55,4 @@ GitHistoryTests belongs to the journal group; shared GitHistory storage uses the
 
 FolderVersions and FolderVersionsTests use the journal group; FolderVersionModel, FolderVersionPanel and FolderVersionUITests use UI. Keep manual library refs separate from automatic note refs. Acceptance must exercise Settings enable/init, the fixed footer, commit, preview and per-note restore; storage tests alone do not prove those entries exist. Canonicalize paths through FolderVersions.canonical before library identity or containment comparisons.
 
-Large-table sections live outside pinned upstream in ScratchPreview/production/pages.ts. The UI gate runs its source-integrity tests and ReferenceEditorTests covers bounded DOM, complete saved manuscripts and all-section printing. Private benchmark inputs stay in environment-selected copy fixtures; see docs/Large-Tables.en.md.
+Continuous table search, editing, save and reopen are covered by ReferenceEditorTests.testContinuousTableSearchEditAndReopen. See [Large tables](docs/Large-Tables.en.md).

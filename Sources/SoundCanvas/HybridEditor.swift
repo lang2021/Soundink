@@ -225,37 +225,6 @@ struct HybridEditor: NSViewRepresentable {
         }
 
         static func printPDF(_ web: WKWebView, info: NSPrintInfo) async throws -> PDFDocument {
-            let pages = try await web.evaluateJavaScript("window.referenceState?.().pages ?? null") as? [String: Any]
-            guard let pages, let count = pages["count"] as? Int, let original = pages["index"] as? Int else {
-                return try await printRenderedPDF(web, info: info)
-            }
-            func select(_ index: Int) async throws {
-                _ = try await web.callAsyncJavaScript("window.referencePage(index)", arguments: ["index": index], in: nil, contentWorld: .page)
-                for _ in 0..<100 {
-                    let ready = try await web.callAsyncJavaScript("return window.referenceState().pages.index === index && !window.referenceState().loading", arguments: ["index": index], in: nil, contentWorld: .page) as? Bool
-                    if ready == true {
-                        _ = try await web.evaluateJavaScript("document.getElementById('root').scrollHeight")
-                        return
-                    }
-                    try await Task.sleep(for: .milliseconds(20))
-                }
-                throw Failure("无法载入打印分段")
-            }
-            let result = PDFDocument()
-            do {
-                for index in 0..<count {
-                    try await select(index)
-                    let section = try await printRenderedPDF(web, info: info)
-                    for page in 0..<section.pageCount {
-                        if let value = section.page(at: page) { result.insert(value, at: result.pageCount) }
-                    }
-                }
-                try await select(original)
-            } catch { try? await select(original); throw error }
-            return result
-        }
-
-        private static func printRenderedPDF(_ web: WKWebView, info: NSPrintInfo) async throws -> PDFDocument {
             let width = max(320, info.paperSize.width - info.leftMargin - info.rightMargin)
             let height = max(400, info.paperSize.height - info.topMargin - info.bottomMargin)
             let result = PDFDocument()
