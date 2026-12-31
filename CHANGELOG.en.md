@@ -1,3 +1,7 @@
+# V0.21.3 · 2026-12-31
+
+- Bound scroll anchors, process only changed image nodes and avoid full-note reads for title lookup. Keep the complete table in one editor. Build 80.
+
 # V0.21.2 · 2026-12-31
 
 - Restore continuous table editing, search and printing. Use the immutable editor document for change detection and check table cells during save. Build 79.

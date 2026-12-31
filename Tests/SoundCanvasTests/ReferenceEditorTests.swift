@@ -13,9 +13,11 @@ final class ReferenceEditorTests: XCTestCase {
     let window: NSWindow
     let host: NSHostingView<HybridEditor>
     let web: WKWebView
+    private(set) var readyTime = 0.0
     private let savedClipboard: [[(NSPasteboard.PasteboardType, Data)]]
 
     init(_ source: String = "Alpha Beta", onTerm: @escaping (String)->Void = {_ in}) async throws {
+      let started = Date()
       let resource = try XCTUnwrap(ProcessInfo.processInfo.environment["SOUNDCANVAS_TEST_SIDEBAR"])
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
       let file = folder.appending(path: "clipboard.md")
@@ -47,8 +49,12 @@ final class ReferenceEditorTests: XCTestCase {
           item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
         } ?? []
       try await until(
-        "return !!document.querySelector('.ProseMirror')?.editor && document.querySelector('.ProseMirror').textContent.length > 0 && window.referenceState?.().loading === false"
+        "return !!document.querySelector('.ProseMirror')?.editor && editor.state.doc.content.size > 2 && window.referenceState?.().loading === false"
       )
+      if ProcessInfo.processInfo.environment["SOUNDINK_TABLE_BENCH"] != nil {
+        _ = try await web.takeSnapshot(configuration: nil)
+      }
+      readyTime = Date().timeIntervalSince(started)
       _ = try await js("editor.commands.focus()")
       window.makeFirstResponder(web)
       try await Task.sleep(for: .milliseconds(600))
@@ -405,6 +411,28 @@ final class ReferenceEditorTests: XCTestCase {
     defer { f.close() }
     let count = try await f.js("return document.querySelectorAll('.ProseMirror tr').length") as? Int
     XCTAssertEqual(count, 351)
+    // Scrolling over a table must never flatten its entire DOM into a string.
+    _ = try await f.js("""
+      const scroll = document.querySelector('[data-editor-scroll]');
+      const table = scroll.querySelector('table');
+      const block = [...editor.view.dom.children].find(n => n.contains(table));
+      window.anchorReads = 0;
+      window.anchorBlock = block;
+      Object.defineProperty(block, 'textContent', { configurable: true, get() {
+        window.anchorReads++;
+        return Object.getOwnPropertyDescriptor(Node.prototype, 'textContent').get.call(this);
+      }});
+      scroll.scrollTop += table.getBoundingClientRect().top - scroll.getBoundingClientRect().top + 10;
+      scroll.dispatchEvent(new Event('scroll'));
+      """)
+    for _ in 0..<100 where !f.find.visibleParagraph.contains("row0") {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    XCTAssertTrue(f.find.visibleParagraph.contains("row0"), f.find.visibleParagraph)
+    XCTAssertLessThanOrEqual(f.find.visibleParagraph.count, 80)
+    let reads = try await f.js("return window.anchorReads")
+    XCTAssertEqual(reads as? Int, 0)
+    _ = try await f.js("return delete window.anchorBlock.textContent")
     _ = try await f.js("window.manuscriptCommand({action:'find',generation:window.referenceState().generation,text:'row349'})")
     try await f.until("return editor.state.doc.textBetween(editor.state.selection.from,editor.state.selection.to) === 'row349'")
     _ = try await f.js("editor.commands.insertContent('changed')")
@@ -427,6 +455,18 @@ final class ReferenceEditorTests: XCTestCase {
     let f = try await Fixture(String(decoding: original, as: UTF8.self))
     defer { f.close() }
     let seconds = Date().timeIntervalSince(start)
+    let scroll = try await f.js("""
+      const target = document.querySelector('[data-editor-scroll]');
+      const table = target.querySelector('table');
+      target.scrollTop += table.getBoundingClientRect().top - target.getBoundingClientRect().top + 10;
+      await new Promise(resolve => setTimeout(resolve, 40));
+      const start = performance.now();
+      for (let i = 0; i < 30; i++) target.dispatchEvent(new Event('scroll'));
+      const elapsed = performance.now() - start;
+      await new Promise(resolve => setTimeout(resolve, 40));
+      return elapsed;
+      """)
+    print("TABLE_READY seconds=", f.readyTime, "scroll30ms=", String(describing:scroll))
     let metrics = try await f.js("return {rows:document.querySelectorAll('.ProseMirror tr').length,characters:editor.state.doc.textContent.length,last:document.querySelector(\".ProseMirror tr:last-child\")?.textContent.length}")
     let rows = try await f.js("return document.querySelectorAll('.ProseMirror tr').length") as? Int
     XCTAssertEqual(rows, 4459)

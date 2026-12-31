@@ -24,6 +24,20 @@ final class JournalTests: XCTestCase {
         XCTAssertEqual(page.markdown(for: text + "字"), text + "字")
     }
 
+    func testTitleLookupKeepsLateRecordingDetectionInFullPreview() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "Long.md")
+        let source = "# Shared title\n\n" + String(repeating: "x", count: 9000) + "\n\n" + AudioReference.recording
+        try source.write(to: file, atomically: true, encoding: .utf8)
+        let entry = try Entry.openedMarkdown(file)
+        let preview = JournalPreview(entry)
+        XCTAssertTrue(preview.hasRecording)
+        XCTAssertEqual(JournalPreview.title(for: entry), preview.title)
+        XCTAssertEqual(preview.title, "Shared title")
+    }
+
     func testMixedAndCustomTitles() {
         let english = JournalPage(markdown: "The 3.5 mile walk. It was sunny.", started: stamp)
         XCTAssertEqual(english.title, "The 3.5 mile walk.")
