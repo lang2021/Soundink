@@ -164,9 +164,6 @@ function App() {
     function command(c: Command) {
         if (c.action === 'load') {
             context.generation = c.generation;
-            clearTimeout(scrollTimer);
-            scrollTimer = 0;
-            lastAnchor = undefined;
             context.composing = false;
             loading = true;
             pending = [];
@@ -338,7 +335,7 @@ function App() {
             }
         }
     }
-    Object.assign(window, { manuscriptCommand: command, referenceEditor: active, referenceFlush: publish, referenceState: () => ({ loading, generation: context.generation, note: note?.path, instance: !!instance, sourceText, lastPublished }) });
+    Object.assign(window, { manuscriptCommand: command, referenceVisibleAnchor: visibleAnchor, referenceEditor: active, referenceFlush: publish, referenceState: () => ({ loading, generation: context.generation, note: note?.path, instance: !!instance, sourceText, lastPublished }) });
     useEffect(() => {
         const contextMenu = (event: MouseEvent) => {
             if (!active || !((event.target as Element).closest?.('.ProseMirror')) || active.state.selection.empty || active.state.selection instanceof CellSelection)
@@ -386,30 +383,17 @@ function anchorText(block: Element) {
     return prefix;
 }
 
-let scrollTimer = 0;
-let lastAnchor: string | undefined;
-document.addEventListener('scroll', event => {
-    const scroll = event.target;
-    if (!(scroll instanceof HTMLElement) || !scroll.hasAttribute('data-editor-scroll') || scrollTimer)
-        return;
-    const generation = context.generation;
-    scrollTimer = window.setTimeout(() => {
-        scrollTimer = 0;
-        if (!scroll.isConnected || generation !== context.generation)
-            return;
-        const top = scroll.getBoundingClientRect().top;
-        let block = scroll.querySelector('.ProseMirror')?.firstElementChild;
-        while (block && block.getBoundingClientRect().bottom <= top)
-            block = block.nextElementSibling;
-        if (!block)
-            return;
-        const text = anchorText(block);
-        if (text !== lastAnchor) {
-            lastAnchor = text;
-            send('visible', { text });
-        }
-    }, 16);
-}, true);
+// Match Scratch's native scroll path. Only a source-mode transition needs an anchor.
+function visibleAnchor() {
+    const scroll = active?.view.dom.closest('[data-editor-scroll]');
+    if (!scroll || loading)
+        return '';
+    const top = scroll.getBoundingClientRect().top;
+    let block = active?.view.dom.firstElementChild;
+    while (block && block.getBoundingClientRect().bottom <= top)
+        block = block.nextElementSibling;
+    return block ? anchorText(block) : '';
+}
 document.addEventListener('compositionstart', () => { context.composing = true; send('composition', { active: true }); });
 document.addEventListener('compositionend', () => { context.composing = false; send('composition', { active: false }); publish(); });
 document.addEventListener('input', event => { if (event.target instanceof HTMLTextAreaElement)

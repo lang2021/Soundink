@@ -548,7 +548,19 @@ struct DiaryView: View {
         case .save:
             recorder.saveEdits()
         case .source:
-            guard let id = editor.document?.id, recorder.saveEdits(), editor.document?.id == id else { return }
+            guard let id = editor.document?.id else { return }
+            if !editor.sourceMode, let rich = find.rich, rich.usesReference {
+                Task { @MainActor in
+                    guard let anchor = await rich.visibleAnchor(), find.rich === rich,
+                          editor.document?.id == id, !editor.sourceMode, recorder.saveEdits(),
+                          editor.document?.id == id else { return }
+                    find.close(restore: false)
+                    find.visibleParagraph = anchor
+                    editor.toggleSource()
+                }
+                return
+            }
+            guard recorder.saveEdits(), editor.document?.id == id else { return }
             find.close(restore: false)
             if editor.sourceMode, let text = find.textView, let layout = text.layoutManager,
                let container = text.textContainer {

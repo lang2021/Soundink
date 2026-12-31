@@ -157,7 +157,6 @@ struct HybridEditor: NSViewRepresentable {
                     composing = false
                     suggestion?.cancel()
                     links.removeAll()
-                    parent.find.visibleParagraph = ""
                 }
                 lastText = text
                 // A recording's first sentence is a display heading. JournalPage
@@ -207,6 +206,13 @@ struct HybridEditor: NSViewRepresentable {
                     if let png { self?.send("image", ["key": path, "text": png]) }
                 }
             }
+        }
+        func visibleAnchor() async -> String? {
+            guard current, ready, let web else { return nil }
+            let revision = generation
+            let result = try? await web.evaluateJavaScript("window.referenceVisibleAnchor?.() ?? ''")
+            guard current, generation == revision else { return nil }
+            return result as? String
         }
         func copyHTML() { send("copyHTML") }
 

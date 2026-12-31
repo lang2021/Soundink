@@ -52,3 +52,5 @@ Every entry should contain symptoms and context, confirmed causes or open questi
 **PERF-02 follow-up, V0.21.2.** The user rejected pagination. Preserve continuous navigation and measure the cost of full rendering separately from AX traversal. Check the last row and byte integrity on a copy.
 
 **PERF-02 follow-up, V0.21.3.** Scratch 1.0.1 also mounts all cells. Inspect host work separately. A scroll anchor needs only a prefix. Animation frames may pause in background WebKit fixtures, so coalesce events with a short timer and cancel on document changes. Verify with testContinuousTableSearchEditAndReopen and testTitleLookupKeepsLateRecordingDetectionInFullPreview.
+
+**PERF-02 follow-up, V0.21.4.** Synchronous event dispatch timing missed deferred layout work. Use an active window for frame sampling and check the installed build separately. Eliminate recurring host work during scrolling and request the anchor on source switch. See [Large tables](Large-Tables.en.md).

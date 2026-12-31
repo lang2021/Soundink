@@ -1,3 +1,7 @@
+# V0.21.4 · 2026-12-31
+
+- Use the Scratch editor’s native scroll path. Resolve the visible anchor only when switching to Markdown source. Keep the existing scrollbar and continuous tables. Build 81.
+
 # V0.21.3 · 2026-12-31
 
 - Bound scroll anchors, process only changed image nodes and avoid full-note reads for title lookup. Keep the complete table in one editor. Build 80.
