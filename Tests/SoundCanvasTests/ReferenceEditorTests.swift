@@ -398,6 +398,113 @@ final class ReferenceEditorTests: XCTestCase {
     try await f.until("return getComputedStyle(document.querySelector('.ProseMirror')).fontFamily.includes('Georgia') && [...document.fonts].some(f=>f.family.includes('Scratch Chinese Text')&&f.status==='loaded')")
   }
 
+  func testSegmentedTablesKeepUnseenRowsAcrossEditSaveAndSwitch() async throws {
+    let header = "| Name | Value |\n| --- | --- |\n"
+    let rows = (0..<350).map { "| row\($0) | [`cell`](https://example.com/\($0)) |\n" }.joined()
+    let original = "# Preamble\n\n" + header + rows + "\nTail sentinel\n"
+    let f = try await Fixture(original)
+    defer { f.close() }
+    let pageState = try await f.js("return window.referenceState().pages")
+    XCTAssertNotNil(pageState)
+    _ = try await f.js("window.referencePage(1)")
+    try await f.until("return !window.referenceState().loading && editor.state.doc.textContent.includes('row0')")
+    let visibleRows = try await f.js("return document.querySelectorAll('.ProseMirror tr').length") as? Int ?? 9999
+    XCTAssertLessThan(visibleRows,103)
+    XCTAssertFalse(f.editor.dirty)
+    try await f.select("row0")
+    _ = try await f.js("editor.commands.insertContent('edited0')")
+    try await f.until("return window.referenceState().lastPublished.includes('edited0')")
+    XCTAssertNil(f.editor.representationError)
+    XCTAssertTrue(f.editor.draft.contains("row349"))
+    XCTAssertTrue(f.editor.draft.contains("Tail sentinel"))
+    try f.editor.save(keepEditing: true)
+    let saved = try String(contentsOf:f.folder.appending(path:"clipboard.md"),encoding:.utf8)
+    XCTAssertTrue(saved.contains("edited0")); XCTAssertTrue(saved.contains("row349"))
+    XCTAssertEqual(saved.components(separatedBy:"https://example.com/").count,351)
+    _ = try await f.js("window.referencePage(4)")
+    try await f.until("return !window.referenceState().loading && editor.state.doc.textContent.includes('row349')")
+    let pdf = try await HybridEditor.Coordinator.printPDF(f.web,info:NSPrintInfo.shared)
+    XCTAssertTrue((pdf.string ?? "").contains("Tail sentinel"))
+    XCTAssertTrue((pdf.string ?? "").contains("row349"))
+    try f.editor.save()
+    let other = f.folder.appending(path:"small.md")
+    try "# Small\n\nNormal note".write(to:other,atomically:true,encoding:.utf8)
+    try f.editor.open(Entry.openedMarkdown(other));f.show(f.editor.document!.id)
+    try await f.until("return !window.referenceState().loading && editor.state.doc.textContent.includes('Normal note')")
+    let controls = try await f.js("return document.querySelectorAll('.soundink-pages').length") as? Int
+    XCTAssertEqual(controls,0)
+    try f.editor.open(Entry.openedMarkdown(f.folder.appending(path:"clipboard.md")));f.show(f.editor.document!.id)
+    try await f.until("return !window.referenceState().loading && !!window.referenceState().pages")
+    XCTAssertFalse(f.editor.dirty)
+    XCTAssertEqual(try String(contentsOf:f.folder.appending(path:"clipboard.md"),encoding:.utf8),saved)
+  }
+
+  func testSegmentShrinkKeepsHiddenRowsOnFollowingEdits() async throws {
+    let header = "| Name | Value |\n| --- | --- |\n"
+    let source = "# Intro\n\n" + header + (0..<201).map {"| row\($0) | data |\n"}.joined()
+    let f = try await Fixture(source)
+    defer {f.close()}
+    _ = try await f.js("window.referencePage(1)")
+    try await f.until("return !window.referenceState().loading && editor.state.doc.textContent.includes('row0')")
+    _ = try await f.js("editor.commands.setContent(editor.storage.markdown.manager.parse(text))",["text":header+"| changed | data |\n"])
+    try await f.until("return !window.referenceState().loading && editor.state.doc.textContent.includes('row200')")
+    XCTAssertTrue(f.editor.draft.contains("row200"))
+    _ = try await f.js("editor.commands.insertContentAt(editor.state.doc.content.size-1,' another edit')")
+    try await f.until("return window.referenceState().lastPublished.includes('another edit')")
+    XCTAssertTrue(f.editor.draft.contains("row200"))
+    XCTAssertTrue(f.editor.draft.contains("# Intro"))
+    try f.editor.save()
+    let saved = try String(contentsOf:f.folder.appending(path:"clipboard.md"),encoding:.utf8)
+    XCTAssertTrue(saved.contains("row200"));XCTAssertTrue(saved.contains("changed"))
+  }
+
+  func testLargeTablePrivatePagesPreserveOriginalAndFullSavedManuscript() async throws {
+    guard let path = ProcessInfo.processInfo.environment["SOUNDINK_TABLE_BENCH"] else { throw XCTSkip("Optional inventory copy acceptance") }
+    let original = try Data(contentsOf:URL(fileURLWithPath:path))
+    let text = String(decoding:original,as:UTF8.self)
+    let f = try await Fixture(text)
+    defer {f.close()}
+    let pageCount = try await f.js("return window.referenceState().pages.count") as? Int
+    let count = try XCTUnwrap(pageCount)
+    for page in 0..<count {
+      _ = try await f.js("window.referencePage(index)",["index":page])
+      try await f.until("return !window.referenceState().loading && window.referenceState().pages.index === index",["index":page])
+      XCTAssertFalse(f.editor.dirty)
+      let rows = try await f.js("return document.querySelectorAll('.ProseMirror tr').length") as? Int ?? 9999
+      XCTAssertLessThanOrEqual(rows,102)
+    }
+    let full = try await f.js("return window.referenceState().sourceText") as? String
+    XCTAssertTrue(full == text)
+    let span = try await f.js("return window.referenceState().pages.span") as? [String:Int] ?? [:]
+    let units = Array(text.utf16)
+    let headerEnd = try XCTUnwrap(span["headerEnd"]), start = try XCTUnwrap(span["start"])
+    let untouched = String(decoding:units[headerEnd..<start],as:UTF16.self)
+    _ = try await f.js("let last;editor.state.doc.descendants((n,pos)=>{if(n.isText)last={from:pos,to:pos+n.text.length}});editor.commands.setTextSelection(last);editor.commands.insertContent('Inventory acceptance marker')")
+    try await f.until("return window.referenceState().lastPublished.includes('Inventory acceptance marker')")
+    XCTAssertNil(f.editor.representationError)
+    XCTAssertTrue(f.editor.draft.contains(untouched))
+    XCTAssertTrue(f.editor.draft.hasPrefix(String(text.prefix(1000))))
+    XCTAssertGreaterThan(f.editor.draft.utf8.count,original.count-10000)
+    try f.editor.save()
+    let saved = try Data(contentsOf:f.folder.appending(path:"clipboard.md"))
+    XCTAssertTrue(String(decoding:saved,as:UTF8.self).contains("Inventory acceptance marker"))
+    XCTAssertEqual(try Data(contentsOf:URL(fileURLWithPath:path)),original)
+    print("TABLE_COPY_ACCEPTANCE pages=",count,"originalBytes=",original.count,"savedBytes=",saved.count)
+  }
+
+  func testLargeTablePrivatePerformanceProbe() async throws {
+    guard let path = ProcessInfo.processInfo.environment["SOUNDINK_TABLE_BENCH"] else { throw XCTSkip("Optional large-table copy benchmark") }
+    let original = try Data(contentsOf: URL(fileURLWithPath: path))
+    let start = Date()
+    let f = try await Fixture(String(decoding: original, as: UTF8.self))
+    defer { f.close() }
+    let seconds = Date().timeIntervalSince(start)
+    let metrics = try await f.js("return {rows:document.querySelectorAll('.ProseMirror tr').length,characters:editor.state.doc.textContent.length,paged:!!window.referenceState?.().pages}")
+    print("TABLE_BENCH seconds=", seconds, "metrics=", String(describing: metrics))
+    XCTAssertFalse(f.editor.dirty)
+    XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath:path)), original)
+  }
+
   func testPrivateAcceptanceDocumentUsesCopy() async throws {
     guard let path=ProcessInfo.processInfo.environment["SOUNDINK_TEST_REFERENCE_DOCUMENT"] else {throw XCTSkip("Optional private-copy acceptance")}
     let original=try Data(contentsOf:URL(fileURLWithPath:path))

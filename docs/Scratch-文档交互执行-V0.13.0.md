@@ -60,3 +60,5 @@ ClipboardTests.testAdjacentLinksWithSameURLKeepSeparateTitleRanges 检查地址�
 V0.18.15 排版基准及回归范围见[排版记录](Typography.md)。
 
 从 V0.20.0 起，[本地 Git 历史](History-Storage.md)在应用数据目录支持原有自动历史与恢复流程。GitHistoryTests 增加迁移与故障覆盖。
+
+大表格加载、分段导航、完整源文合并和打印验收：[大表格](Large-Tables.md)。
