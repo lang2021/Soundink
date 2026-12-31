@@ -82,6 +82,25 @@ export function FolderSettings({ state, post }: Props) {
         )}
       </section>
       {divider}
+      <section className="pb-2 flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-6">
+          <div className="flex flex-col gap-0.75">
+            <h2 id="version-control-title">{t("版本控制")}</h2>
+            <p className="text-sm text-text-muted max-w-lg">{t("仅控制当前文件夹的版本管理，笔记自动历史继续保留。")}</p>
+          </div>
+          <div role="group" aria-labelledby="version-control-title" className="flex gap-1 p-1 rounded-[10px] border border-border shrink-0">
+            {[false, true].map(enabled => <Button key={String(enabled)} size="xs"
+              aria-pressed={enabled === !!state.git?.enabled} disabled={!state.git?.root || state.git.busy}
+              variant={enabled === !!state.git?.enabled ? "primary" : "ghost"}
+              onClick={() => post({ action: "gitEnabled", value: enabled, root: state.git?.root })}>{t(enabled ? "开" : "关")}</Button>)}
+          </div>
+        </div>
+        {state.git?.enabled && !state.git.initialized && <Button variant="outline" className="self-start"
+          disabled={state.git.busy} onClick={() => post({ action: "gitInitialize", root: state.git?.root })}>{t("初始化本地版本")}</Button>}
+        {state.git?.enabled && state.git.initialized && <p className="text-sm text-text-muted">{t("本地版本已就绪，可从侧栏底部查看和提交。")}</p>}
+        {!!state.git?.error && <p className="text-sm text-red-500">{state.git.error}</p>}
+      </section>
+      {divider}
       <section className="flex items-center justify-between gap-6">
         <div className="flex flex-col gap-0.75">
           <h2 id="folder-tree-title">{t("显示文件夹树")}</h2>

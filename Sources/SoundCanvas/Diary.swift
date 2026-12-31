@@ -261,7 +261,7 @@ struct Entry: Identifiable, Encodable {
         let fresh = status == "markdown" ? self : try Entry(original.deletingLastPathComponent())
         let versions = try fresh.revisions()
         guard versions.last?.id == base.id, versions.last?.token == base.token else { throw Failure("稿件已更新，请重新打开后再保存。") }
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure("稿件不能为空") }
+        guard restoring || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure("稿件不能为空") }
         let latest = try String(contentsOf: base.id, encoding: .utf8)
         if let expected, latest != expected { throw Failure("文件已被其他程序修改，请保留草稿后重新载入。") }
         let origin = GitHistory.origin(source ?? base.id)

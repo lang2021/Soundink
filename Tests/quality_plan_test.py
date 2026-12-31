@@ -45,6 +45,11 @@ class QualityPlanTests(unittest.TestCase):
         self.assertEqual(plan(["Tests/SoundCanvasTests/GitHistoryTests.swift"]), "journal swift")
         self.assertEqual(plan(["Sources/SoundCanvas/GitHistory.swift"]), "audio cli journal model swift transcript")
 
+    def test_manual_versions_use_scoped_storage_and_ui_checks(self):
+        self.assertEqual(plan(["Sources/SoundCanvas/FolderVersions.swift", "Tests/SoundCanvasTests/FolderVersionsTests.swift"]), "journal swift")
+        self.assertEqual(plan(["Sources/SoundCanvas/FolderVersionModel.swift", "Sources/SoundCanvas/FolderVersionPanel.swift", "Tests/SoundCanvasTests/FolderVersionUITests.swift"]), "journal node swift ui")
+        self.assertNotIn("refiner", plan(["Sources/SoundCanvas/FolderVersions.swift"]))
+
     def test_mixed_work_keeps_replay(self):
         scope = plan(["Sidebar/src/theme.css", "Sources/SoundCanvas/AudioCapture.swift"])
         self.assertEqual(scope, "audio journal model node swift transcript ui")

@@ -21,7 +21,7 @@ Consult this index before development, diagnosis and reference comparison. Count
 | MD-02 | External opening stalls or prompts for attachments | 1 | Isolated unreadable attachments; show the body first. |
 | [UI-05](New-Note-Templates.en.md) | Duplicate template titles/caret starts on H1 | 1 | Three creations: filename, heading, preview and first body input. |
 | [REF-01](Body-Scrollbar.en.md) | Copied reference differs at runtime | 4 | Final runtime typography, real-window geometry and hit areas. |
-| AUDIO-01 | Shared path changes break audio references | 2 | Recording history, source deletion/restoration and finish writeback. |
+| AUDIO-01 | Shared path changes break audio references or library containment | 3 | Recording history, source deletion/restoration and finish writeback. |
 | PRINT-01 | Printed pages repeat the first paragraphs | 1 | Isolated PDF page count, last paragraph and rightmost column. |
 | [HIST-01](History-Storage.en.md) | Historical reads follow mutable current text | 1 | Immutable snapshots, interrupted migration/retry and publication rollback. |
 
@@ -40,3 +40,9 @@ Every entry should contain symptoms and context, confirmed causes or open questi
 **HIST-01, occurrence1, V0.20.0 development checks, 2026-12-31.** A real current-file URL cannot also guarantee immutable historical reads. Bind reads to Git snapshots while retaining real-file URLs for native resources and external watching. Check both document token and expected text during save. Preserve exact legacy bytes separately from normalized attachment paths. Publish verified imports incrementally, read them back before cleanup, and test interruption/retry and catalog-publication rollback. GitHistoryTests is included in the journal gate.
 
 **AUDIO-01, occurrence2, V0.20.0, 2026-12-31.** The earlier occurrence normalized recording links inconsistently; its regression covers source deletion and restoring audio. During Git migration, macOS `/var` versus `/private/var` aliases produced unnecessarily long relative paths. Canonicalize source/destination paths before relocation and check both the actual target and historical text. GitHistoryTests.testRecordingMigrationPreservesSourcesAndLatestWorkingCopy complements the existing image/move/recording tests. The chronological evidence remains in the Chinese review draft.
+
+**AUDIO-01, occurrence3, V0.21.0 development checks, 2026-12-31.** Foundation enumerated /private/var children below a /var library, so a new containment check rejected the same physical manuscript. Prior relocation tests covered audio paths but not new library scans. FolderVersions.canonical now owns identity/containment normalization; testPathAliasesShareLibraryAndNoteIdentity plus recording and moved-reference tests cover both spellings without weakening symlink boundaries.
+
+**Git-controls delivery lesson, V0.21.0.** The V0.20.0 storage change retained the old History window but did not supply the newly requested per-folder enable/footer/commit workflow. Do not count a scope extension as another HIST-01 defect. Tie UI requirements to the actual Settings/footer/native-panel regressions and the complete copy-based acceptance flow in Folder-Versions.en.md.
+
+**Pending-ref retry lesson, V0.21.0.** A failed publication leaves a private pending ref reachable. A retry with a different message can fork that prepared commit, so fast-import must allow replacing only its application-owned pending ref; the published manual ref still uses an expected-head transaction. testPublicationFailureKeepsLastCommitAndPendingChanges verifies failure, unchanged last published commit and a successful nonduplicating retry.

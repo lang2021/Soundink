@@ -27,6 +27,7 @@ const tabs = [
   ["关于", InfoIcon],
 ] as const;
 export type SettingsState = {
+  git?: { root: string; enabled: boolean; initialized: boolean; count: number; busy: boolean; error: string };
   engine: string;
   engines: string[];
   dark: boolean;

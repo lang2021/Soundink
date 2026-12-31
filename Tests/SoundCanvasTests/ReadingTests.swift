@@ -1212,7 +1212,7 @@ final class ReadingTests: XCTestCase {
             document.body.textContent.includes('忽略文件夹') &&
             document.body.textContent.includes('默认笔记名称') &&
             !document.body.textContent.includes('日记文件夹') &&
-            !document.body.textContent.includes('版本控制')
+            document.body.textContent.includes('版本控制') && document.querySelector('[aria-labelledby=version-control-title]') !== null
             """)
         XCTAssertEqual(folder as? Bool, true)
         let toggle = try await web.evaluateJavaScript("""

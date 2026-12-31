@@ -31,8 +31,9 @@ struct SidebarState: Encodable, Equatable {
     var count: Int?
     var directory = ""
     var epoch = 0
+    var git = VersionControlState()
 
-    enum Action: String { case settings, newFolder, folder, move, mode, newNote, search, query, escape, select, enter, menu, folderMenu }
+    enum Action: String { case settings, versions, commit, newFolder, folder, move, mode, newNote, search, query, escape, select, enter, menu, folderMenu }
 
     func validate(_ body: [String: Any]) -> (Action, String)? {
         guard !locked, let raw = body["action"] as? String, let action = Action(rawValue: raw),
@@ -51,6 +52,8 @@ struct SidebarState: Encodable, Equatable {
                   (value as NSString).deletingLastPathComponent != target else { return nil }
         case .newFolder:
             guard foldersEnabled, value.isEmpty else { return nil }
+        case .versions, .commit:
+            guard value.isEmpty, git.enabled, !git.busy, action != .commit || (git.initialized && git.count > 0) else { return nil }
         case .settings, .mode, .newNote, .search, .escape:
             guard value.isEmpty else { return nil }
         }
@@ -95,7 +98,7 @@ struct ScratchSidebar: NSViewRepresentable {
             guard state != last else { return }
             // Ignore queued actions from a previous recording, query session or selection.
             if last?.foldersEnabled != state.foldersEnabled || last?.directory != state.directory ||
-                last?.recent != state.recent ||
+                last?.recent != state.recent || last?.git.root != state.git.root || last?.git.enabled != state.git.enabled ||
                 last?.locked != state.locked || last?.showing != state.showing || last?.selected != state.selected {
                 state.epoch += 1
             }

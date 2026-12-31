@@ -55,3 +55,5 @@ ScratchPreview 使用独立试验 npm 包和宿主，preview 分组不代表正�
 V0.19.0 起 ScratchPreview/upstream 同时是正式正文源码。修改共享上游、依赖清单、宿主适配及正式包装层，必须同时运行 preview 和正式 UI／笔记检查。`ReferenceEditorTests` 验证出包资源及原生剪贴板／存储桥；`ReadingTests` 和 `ClipboardTests` 保留前版渲染器回归基线，不能将旧夹具当作新版正式验收证据。来源指纹门禁同时约束两者。保留原生保存／错误保护、源码模式、录音投影及代际归属。序列化被阻止时，检查点、切换及退出都必须等待撤销或用户明确放弃。
 
 GitHistoryTests 属于 journal 范围，共享 GitHistory 存储与 Diary 使用相同的录音／CLI 检查范围；该门禁覆盖旧历史迁移校验、失败回滚、不可变快照与本地 Git 历史。修改共享 Diary／AudioReference 时仍须运行录音回放和 CLI 检查。
+
+FolderVersions／FolderVersionsTests 纳入 journal；FolderVersionModel、FolderVersionPanel、FolderVersionUITests 纳入 UI。手动库引用与自动逐篇引用分离。验收必须走设置开启／初始化、固定底栏、提交、预览与逐篇恢复，不能只用存储测试证明控件存在。库身份和边界比较前通过 FolderVersions.canonical 统一路径。

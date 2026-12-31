@@ -63,6 +63,7 @@ struct ToolButton: View {
 
 struct LibrarySidebar: View {
     @ObservedObject var library: LibrarySearch
+    @ObservedObject var versions: FolderVersionModel
     let generation: Int
     let enter: (String) -> Void
     let copyPath: (Entry) -> Void
@@ -152,14 +153,19 @@ struct LibrarySidebar: View {
             }
             if !scratch {
                 ink.rule
-                Button(action: settings) {
-                    Image(systemName: "slider.horizontal.3").frame(width: 28, height: 28)
+                HStack(spacing: 4) {
+                    if versions.info.enabled {
+                        ToolButton(ui("版本管理", "Version management"), "point.3.connected.trianglepath.dotted") { versions.open() }
+                        Text(String(versions.info.count)).font(.caption).foregroundStyle(ink.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    if versions.info.enabled && versions.info.initialized {
+                        ToolButton(ui("提交更改", "Commit changes"), "checkmark.circle") { versions.open(commit: true) }
+                            .disabled(versions.info.count == 0 || versions.info.busy)
+                    }
+                    ToolButton(ui("设置", "Settings"), "slider.horizontal.3", action: settings)
                 }
-                .accessibilityLabel(ui("设置", "Settings"))
-                .buttonStyle(.plain).font(.system(size: 15))
-                .foregroundStyle(ink.secondary).disabled(locked).opacity(locked ? 0.4 : 1)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.trailing, 12).padding(.top, 8).padding(.bottom, 10)
+                .disabled(locked).padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 10)
             }
         }
         .foregroundStyle(ink.text)
@@ -203,7 +209,7 @@ struct LibrarySidebar: View {
                                  searching: library.searching, focus: library.focus, listFocus: library.listFocus,
                                  language: ui, recent: library.recentOnly,
                                  foldersEnabled: library.foldersEnabled,
-                                 count: library.browsing ? entries.count : visible.count, directory: library.creationDirectory ?? "")
+                                 count: library.browsing ? entries.count : visible.count, directory: library.creationDirectory ?? "", git: versions.info.root == FolderVersions.canonical(Entry.root).path ? versions.info : VersionControlState())
         return ScratchSidebar(state: state, perform: handle, fallback: {
             failed = true
             scratch = false
@@ -227,6 +233,8 @@ struct LibrarySidebar: View {
         guard !locked else { return }
         switch action {
         case .settings: settings()
+        case .versions: versions.open()
+        case .commit: versions.open(commit: true)
         case .mode: library.recentOnly.toggle()
         case .search:
             if library.showing { library.close() } else { library.open() }
