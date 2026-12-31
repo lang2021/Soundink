@@ -56,3 +56,5 @@ GitHistoryTests belongs to the journal group; shared GitHistory storage uses the
 FolderVersions and FolderVersionsTests use the journal group; FolderVersionModel, FolderVersionPanel and FolderVersionUITests use UI. Keep manual library refs separate from automatic note refs. Acceptance must exercise Settings enable/init, the fixed footer, commit, preview and per-note restore; storage tests alone do not prove those entries exist. Canonicalize paths through FolderVersions.canonical before library identity or containment comparisons.
 
 Continuous table search, editing, save and reopen are covered by ReferenceEditorTests.testContinuousTableSearchEditAndReopen. See [Large tables](docs/Large-Tables.en.md).
+
+The local UI gate checks tall-table landing snapshots via ReferenceEditorTests.testTallTableScrollReversalKeepsContentVisible. Verify drag smoothness separately in the installed window per PERF-02.

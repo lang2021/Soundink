@@ -457,6 +457,52 @@ final class ReferenceEditorTests: XCTestCase {
     XCTAssertEqual(result as? Int, 351)
   }
 
+  func testTallTableScrollReversalKeepsContentVisible() async throws {
+    let token = String(repeating: "longpath", count: 18)
+    let rows = (1...4100).map { "| \($0) | \(token)\($0) | item | active | file |\n" }.joined()
+    let source = "| ID | Path | Kind | Status | Name |\n|---|---|---|---|---|\n" + rows
+    let f = try await Fixture(source)
+    defer { f.close() }
+    let intact = try await f.js("""
+      const t = editor.view.dom.querySelector('table'), s = t.closest('[data-editor-scroll]');
+      const thumb = getComputedStyle(s, '::-webkit-scrollbar-thumb');
+      return t.rows.length === 4101 && getComputedStyle(t).overflowY === 'visible' &&
+        t.offsetWidth <= t.parentElement.clientWidth + 1 &&
+        getComputedStyle(s, '::-webkit-scrollbar').width === '12px' &&
+        thumb.borderLeftWidth === '4px' && thumb.minHeight === '32px' &&
+        [...t.rows].slice(1).every((r,i) => r.cells.length === 5 &&
+          r.cells[1].textContent === token + (i+1) &&
+          r.cells[1].scrollWidth <= r.cells[1].clientWidth + 1 &&
+          getComputedStyle(r.cells[1]).position === 'static');
+      """, ["token": token])
+    XCTAssertEqual(intact as? Bool, true)
+    for index in [2050, 4098, 800, 4100] {
+      let visible = try await f.js("""
+        const t = editor.view.dom.querySelector('table'), s = t.closest('[data-editor-scroll]');
+        const row = t.rows[index];
+        row.scrollIntoView({block:'center',behavior:'instant'});
+        const r = row.getBoundingClientRect(), v = s.getBoundingClientRect();
+        return s.scrollTop > 0 && t.scrollTop === 0 && r.top < v.bottom && r.bottom > v.top;
+        """, ["index": index])
+      XCTAssertEqual(visible as? Bool, true, "row \(index)")
+      // Sample the manuscript interior, excluding the toolbar and scrollbar.
+      let config = WKSnapshotConfiguration()
+      config.rect = f.web.bounds.insetBy(dx: 140, dy: 130)
+      let image = try await f.web.takeSnapshot(configuration: config)
+      let bitmap = try XCTUnwrap(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+      var ink = 0
+      for y in stride(from: 0, to: bitmap.pixelsHigh, by: 4) {
+        for x in stride(from: 0, to: bitmap.pixelsWide, by: 4) {
+          if let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceGray),
+             c.alphaComponent > 0.5 && c.whiteComponent < 0.65 { ink += 1 }
+        }
+      }
+      XCTAssertGreaterThan(ink, 50, "blank manuscript near row \(index)")
+    }
+    XCTAssertFalse(f.editor.dirty)
+    XCTAssertTrue(try Data(contentsOf: f.folder.appending(path: "clipboard.md")) == Data(source.utf8))
+  }
+
   func testLargeTablePrivatePerformanceProbe() async throws {
     guard let path = ProcessInfo.processInfo.environment["SOUNDINK_TABLE_BENCH"] else { throw XCTSkip("Optional large-table copy benchmark") }
     let original = try Data(contentsOf: URL(fileURLWithPath: path))

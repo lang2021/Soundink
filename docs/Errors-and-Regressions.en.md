@@ -14,6 +14,7 @@ Consult this index before development, diagnosis and reference comparison. Count
 | [UI-04](Sidebar-Preview.en.md) | Selected preview escapes the gray row | 1 | Long filename/preview, selected-row right boundary. |
 | [MD-03](Mermaid.en.md) | Mermaid shows source or misses graph types | 1 | Default render, source switch, multiple graphs and recovery. |
 | [PERF-01](Model-Lifecycle.en.md) | Reading keeps the speech model resident | 1 | Lifetime, pause, idle release and first caption. |
+| [PERF-02](Large-Tables.en.md) | Blank tall table and missing thumb during drag | 1 | 4,100-row snapshots and integrity checks, then reversal and release in the installed app |
 | [MD-04](Table-Clipboard.en.md) | Table clipboard fails or leaks Markdown | 3 | Web events and native editing entry points. |
 | [EDIT-01](Interaction-Audit-V1.0.en.md#a01) | Link-input clipboard affects the body | 1 | Assert input and body; include nested DOM focus. |
 | [EDIT-02](Interaction-Audit-V1.0.en.md#a02) | Immediate cut/paste reads stale clipboard | 1 | Delayed web acknowledgement and FIFO transactions. |
@@ -47,7 +48,7 @@ Every entry should contain symptoms and context, confirmed causes or open questi
 
 **Pending-ref retry lesson, V0.21.0.** A failed publication leaves a private pending ref reachable. A retry with a different message can fork that prepared commit, so fast-import must allow replacing only its application-owned pending ref; the published manual ref still uses an expected-head transaction. testPublicationFailureKeepsLastCommitAndPendingChanges verifies failure, unchanged last published commit and a successful nonduplicating retry.
 
-**PERF-02, occurrence1, V0.21.1.** A multi-thousand-row GFM inventory mounted every cell in one editor. Deep AX measurement amplified the stall; removing AX alone did not bound the DOM or its memory. Keep ordinary typography, segment supported tables through source slices, merge guarded edits into the complete manuscript and print all segments. Regression and measurement boundaries: [Large tables](Large-Tables.en.md).
+**PERF-02, occurrence1, V0.21.1.** A multi-thousand-row GFM inventory mounted every cell in one editor. Deep AX measurement amplified the stall; removing AX alone did not bound the DOM or its memory. The initial segmentation was reverted in V0.21.2. Regression and measurement boundaries: [Large tables](Large-Tables.en.md).
 
 **PERF-02 follow-up, V0.21.2.** The user rejected pagination. Preserve continuous navigation and measure the cost of full rendering separately from AX traversal. Check the last row and byte integrity on a copy.
 
@@ -58,3 +59,13 @@ Every entry should contain symptoms and context, confirmed causes or open questi
 **PERF-02 follow-up, V0.21.5.** Test thumb dragging independently of scripted scrolling. Avoid accessibility reads while sampling. Check actual native thumb movement and note integrity. See [Large tables](Large-Tables.en.md).
 
 **PERF-02 follow-up, V0.21.6.** Moving scroll offsets hid prolonged blank frames. Native thumb styling alone failed. Remove nested scrolling and excess positioning for tall tables. Measure visible content in a recording before claiming success. See [Large tables](Large-Tables.en.md).
+
+### PERF-02 review and prevention · V0.21.7
+
+One continuous incident through V0.21.6, including the unsuccessful attempts. No edit was needed. The old recording showed near-white content at 38.32–44.08 s and 46.13–51.82 s. Scroll offsets, event timings and animation callbacks missed blank frames after the offset changed. Reducing host callbacks and changing thumb styling alone did not resolve the issue.
+
+Drag samples showed WebKit compositing updates, hit testing and layer transactions. The previous layout nested a horizontal table scroller inside the manuscript and positioned many cells relatively. There is no evidence of Markdown reparsing on every frame. Individual CSS contributions were not isolated. V0.21.6 puts tables with at least 300 tbody rows on the manuscript scroll surface, wraps long paths, keeps relative positioning for selection and uses the same narrow thumb. This increases height but preserves every row without paging. The user confirmed improved speed in the installed build. No post-fix frame recording was available.
+
+The local UI gate runs ReferenceEditorTests.testTallTableScrollReversalKeepsContentVisible. Generate 4,100 five-column rows with long paths. Check continuous rows, paths, overflow, thumb dimensions, clean state and disk bytes. Inspect manuscript snapshots after jumps to the middle, near the bottom, backwards and to the last row. Setting table opacity to zero in an isolated copy must fail. Keep the ordinary-note drag and tall-table search, edit, save and reopen tests.
+
+Snapshots cover landing positions only. After scrolling changes, compare the foreground installed app with Scratch using the same unedited copy and window size. Drag quickly down, reverse and release. Inspect pointer, thumb and text frame by frame for blanks and jumps after release. Verify the final row and original bytes separately.

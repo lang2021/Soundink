@@ -59,3 +59,5 @@ GitHistoryTests 属于 journal 范围，共享 GitHistory 存储与 Diary 使用
 FolderVersions／FolderVersionsTests 纳入 journal；FolderVersionModel、FolderVersionPanel、FolderVersionUITests 纳入 UI。手动库引用与自动逐篇引用分离。验收必须走设置开启／初始化、固定底栏、提交、预览与逐篇恢复，不能只用存储测试证明控件存在。库身份和边界比较前通过 FolderVersions.canonical 统一路径。
 
 表格连续浏览、全文搜索、编辑保存和重开由 ReferenceEditorTests.testContinuousTableSearchEditAndReopen 验证。见[大表格](docs/Large-Tables.md)。
+
+本地 UI 门禁通过 ReferenceEditorTests.testTallTableScrollReversalKeepsContentVisible 检查长表格落点快照。拖动流畅度另按 PERF-02 在正式窗口验收。
