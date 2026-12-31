@@ -46,6 +46,7 @@ struct SettingsState: Encodable, Equatable {
     var foldersEnabled = true
     var noteSort: NoteSort = .modified
     var noteDirection: NoteDirection = .descending
+    var git = VersionControlState()
     var canSwitch = true
     var language: InterfaceLanguage = .zh
     var cli = false
@@ -95,6 +96,7 @@ struct SettingsPage: View {
     @State private var cli = Integrations.installedCLI
     @State private var template = NoteFolder.template
     @ObservedObject var recorder: Recorder
+    @ObservedObject var versions: FolderVersionModel
     @ObservedObject var library: LibrarySearch
     let initialTab: Int
     let ink: Ink
@@ -107,6 +109,7 @@ struct SettingsPage: View {
                                   style: reading.style, colors: reading.colors, fonts: JournalFonts.chineseFamilies,
                                   initialTab: initialTab, template: template, foldersEnabled: library.foldersEnabled,
                                   noteSort: library.noteSort, noteDirection: library.noteDirection,
+                                  git: versions.info.root == FolderVersions.canonical(Entry.root).path ? versions.info : VersionControlState(),
                                   canSwitch: recorder.state == .idle && NoteFolder.override == nil,
                                   language: ui, cli: cli, cliPath: Integrations.cliURL.path, notice: recorder.dictionaryError ?? notice,
                                   dictionary: recorder.dictionary)
@@ -150,6 +153,11 @@ struct SettingsPage: View {
                         Text(ui("升序", "Ascending")).tag(NoteDirection.ascending)
                         Text(ui("降序", "Descending")).tag(NoteDirection.descending)
                     }
+                    Toggle(ui("版本控制", "Version control"), isOn: Binding(get: { versions.info.enabled }, set: versions.enable))
+                    if versions.info.enabled && !versions.info.initialized {
+                        Button(ui("初始化本地版本", "Initialize local versions")) { versions.initialize() }.disabled(versions.info.busy)
+                    }
+                    Text(versions.info.error).font(.caption).foregroundStyle(.orange)
                     Button(ui("打开文件夹", "Open folder")) { handle(.folder) }
                     Button(ui("更换文件夹", "Change folder")) { handle(.chooseFolder) }.disabled(!state.canSwitch)
                     Text(notice).font(.caption)
@@ -232,6 +240,12 @@ struct SettingsPage: View {
                 notice = ""
                 try glossary(command, id: id)
             } catch { notice = error.localizedDescription }
+        case .gitEnabled(let enabled):
+            guard versions.info.root == FolderVersions.canonical(Entry.root).path else { return }
+            versions.enable(enabled)
+        case .gitInitialize:
+            guard versions.info.root == FolderVersions.canonical(Entry.root).path else { return }
+            versions.initialize()
         case .back: back()
         case .folder:
             do {
@@ -301,6 +315,7 @@ struct SettingsPage: View {
 struct SettingsWeb: NSViewRepresentable {
     enum Action: Equatable {
         case back, folder, engine(SubtitleEngine), theme(PaperTheme), scratch(Bool)
+        case gitEnabled(Bool), gitInitialize
         case language(InterfaceLanguage)
         case size(Int), letterSpacing(Double), waveform(WaveformStyle)
         case foldersEnabled(Bool)
@@ -350,6 +365,11 @@ struct SettingsWeb: NSViewRepresentable {
         override func receive(_ body: [String: Any]) {
             let value = body["value"] as? String ?? ""
             switch body["action"] as? String {
+            case "gitEnabled", "gitInitialize":
+                guard body["root"] as? String == parent.state.git.root, !parent.state.git.busy else { return }
+                if body["action"] as? String == "gitInitialize" {
+                    guard parent.state.git.enabled else { return }; parent.perform(.gitInitialize)
+                } else if let enabled = body["value"] as? Bool { parent.perform(.gitEnabled(enabled)) }
             case "glossary": parent.perform(.glossary(value, UUID(uuidString: body["id"] as? String ?? "")))
             case "engine":
                 if let engine = SubtitleEngine(rawValue: value) { parent.perform(.engine(engine)) }

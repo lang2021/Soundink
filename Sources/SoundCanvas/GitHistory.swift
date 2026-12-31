@@ -177,7 +177,7 @@ enum GitHistory {
         try persist(catalog)
         scheduleMaintenance(record.id)
     }
-    private static func scheduleMaintenance(_ id:String) {
+    static func scheduleMaintenance(_ id:String) {
         guard NoteFolder.override == nil else { return }
         maintenance["repository"]?.cancel()
         let location=root

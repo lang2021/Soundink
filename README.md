@@ -4,7 +4,7 @@
 
 Soundink is a local-first macOS app for recording thoughts, watching live transcripts and working with Markdown notes. It combines a SwiftUI desktop shell, a structured Markdown editor, local speech recognition and an optional local proofreading model.
 
-The desktop application is currently **V0.20.0, build 76**. The build targets Apple silicon Macs running macOS 26 or later.
+The desktop application is currently **V0.21.0, build 77**. The build targets Apple silicon Macs running macOS 26 or later.
 
 ## Features
 
@@ -149,3 +149,5 @@ Desktop web resources and their npm dependencies are maintained in `Sidebar/` an
 Soundink is licensed under MIT. Reused Scratch UI components and icon sources carry their own attribution and license notices. [Project license](LICENSE) · [Scratch component license](Sidebar/LICENSE) · [Icon notices](Sidebar/src/components/icons/LICENSE)
 
 Version history is stored in a local Git repository under `~/Library/Application Support/SoundCanvas/History`; automatic saving and the History/Restore controls remain available. Existing snapshots migrate with byte verification. Include this directory in backups. [Storage and migration](docs/History-Storage.en.md)
+
+Per-library Git controls, manual text commits and individual-note restore are described in [Local folder versions](docs/Folder-Versions.en.md). Automatic note history remains independent.

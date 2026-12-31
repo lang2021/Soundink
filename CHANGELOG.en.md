@@ -1,3 +1,9 @@
+# V0.21.0 · 2026-12-31
+
+- Add per-library version-control enable/init, fixed sidebar Git status/commit icons reused from Scratch, and a native right panel for manuscript differences, manual commits, history and individual-note restore. Build77.
+- Keep manual checkpoints independent from automatic history and store text/references only. Preserve pre-restore content, library ownership, retry, deleted/moved-note and empty-manuscript recovery. Git stays in application data; note-folder .git is untouched.
+- Add scoped storage/UI regressions, batch-read commit manifests and release closed-panel previews. No remote synchronization.
+
 # V0.20.0 · 2026-12-31
 
 - Move automatic revision history to an application-owned local Git repository, build76. Preserve grouped autosave, immutable historical reads, existing History/Restore controls, external conflicts and attachment relocation.

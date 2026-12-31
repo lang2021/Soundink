@@ -13,6 +13,7 @@ struct DiaryView: View {
     @AppStorage("sidebarWidth") private var storedWidth = 256.0
     @AppStorage("sidebarHidden") private var hidden = false
     @Environment(\.colorScheme) private var scheme
+    @StateObject private var versions = FolderVersionModel()
     @State private var focused = false
     @State private var palette = false
     @State private var proofSheet: ProofReview?
@@ -102,9 +103,13 @@ struct DiaryView: View {
         GeometryReader { proxy in
             let limit = max(194, min(460, proxy.size.width - 474))
             let width = min(limit, max(194, storedWidth))
+            let sidebar = hidden || focused ? 0 : width
+            let paneWidth = min(380.0, max(280.0, (proxy.size.width - sidebar) * 0.38))
+            let versionsVisible = versions.showing && versions.info.enabled && versions.info.root == FolderVersions.canonical(Entry.root).path && !focused
+            let docked = versionsVisible && proxy.size.width - sidebar - paneWidth >= 474
             HStack(spacing: 0) {
                 if !hidden && !focused {
-                    LibrarySidebar(library: recorder.library, generation: recorder.generation,
+                    LibrarySidebar(library: recorder.library, versions: versions, generation: recorder.generation,
                                    enter: enter, copyPath: copyPath,
                                    canTrash: recorder.canTrash, trash: recorder.requestRemoval,
                                    rename: { id, folder in
@@ -126,7 +131,7 @@ struct DiaryView: View {
                         .background { HStack(spacing: 0) { ink.sidebar; ink.paper } }
                 }
                 VStack(spacing: 0) {
-                    topBar(compact: proxy.size.width - (hidden || focused ? 85 : width) < 620)
+                    topBar(compact: proxy.size.width - (hidden || focused ? 85 : width) - (docked ? paneWidth : 0) < 620)
                     if !showsRichNote, !focused, idle, let entry = recorder.selected, editor.page != nil, !editor.raw, !editor.sourceMode {
                         if toolbarFailed {
                             Text(ui("格式栏加载失败，仍可编辑 Markdown", "Formatting unavailable. You can still edit Markdown.")).font(.caption).foregroundStyle(ink.secondary)
@@ -174,6 +179,12 @@ struct DiaryView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .background(ink.paper)
+                .overlay(alignment: .trailing) {
+                    if versionsVisible && !docked {
+                        versionPanel.frame(width: paneWidth).padding(.top, showsRichNote ? 82 : 44)
+                    }
+                }
+                if docked { versionPanel.frame(width: paneWidth) }
             }
         }
         .opacity(settingsOpen ? 0 : 1)
@@ -182,7 +193,7 @@ struct DiaryView: View {
         .disabled(settingsOpen)
         .overlay {
             if settingsOpen {
-                SettingsPage(choice: $choice, theme: $theme, reading: reading, recorder: recorder,
+                SettingsPage(choice: $choice, theme: $theme, reading: reading, recorder: recorder, versions: versions,
                              library: recorder.library, initialTab: settingsTab, ink: ink, back: { perform(.settings) })
             }
         }
@@ -216,6 +227,12 @@ struct DiaryView: View {
         }
     }
 
+    private var versionPanel: some View {
+        FolderVersionPanel(model: versions, ink: ink,
+            flush: { recorder.canBrowse && recorder.saveEdits() },
+            restored: { id in recorder.refresh(id) })
+    }
+
     private var themedWorkspace: some View {
         workspace
         .onChange(of: recorder.quitPhase) {
@@ -236,6 +253,10 @@ struct DiaryView: View {
 
     var body: some View {
         themedWorkspace
+        .task(id: Entry.root.path + ":" + String(recorder.generation) + ":" + String(versions.showing)) {
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            await versions.refresh(root: Entry.root, ignoring: NoteFolder.ignored)
+        }
         .onChange(of: useTipTap) { fallbackID = nil }
         .onChange(of: recorder.selected?.id) {
             fallbackID = nil

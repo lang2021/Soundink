@@ -8,11 +8,12 @@ import { Typography, type TypographyState } from "./Typography";
 import { memo, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { IconButton, Input, ListItem, ToolbarButton, TooltipProvider } from "./components/ui";
-import { PinIcon, PlusIcon, SearchIcon, XIcon, ChevronDownIcon, ChevronRightIcon, AddNoteIcon, FolderPlusIcon, FolderIcon, SettingsIcon } from "./components/icons";
+import { PinIcon, PlusIcon, SearchIcon, XIcon, ChevronDownIcon, ChevronRightIcon, AddNoteIcon, FolderPlusIcon, FolderIcon, SettingsIcon, GitBranchIcon, GitCommitIcon } from "./components/icons";
 import { mod, shift, shortcut } from "./lib/platform";
 
 type Row = { id: string; title: string; time: string; detail: string; pinned: boolean; depth: number; expanded?: boolean; movable: boolean; hasRecording: boolean };
 type State = {
+  git?: { root: string; enabled: boolean; initialized: boolean; count: number; busy: boolean; error: string };
   rows: Row[];
   count?: number;
   directory: string;
@@ -30,7 +31,7 @@ type State = {
   listFocus: number;
   epoch: number;
 };
-type Action = "settings" | "mode" | "newNote" | "newFolder" | "folder" | "search" | "query" | "escape" | "select" | "enter" | "menu";
+type Action = "versions" | "commit" | "settings" | "mode" | "newNote" | "newFolder" | "folder" | "search" | "query" | "escape" | "select" | "enter" | "menu";
 
 declare global {
   interface Window {
@@ -312,7 +313,21 @@ function Sidebar({ state }: { state: State }) {
           })}
         </div>
         <footer className="shrink-0 border-t border-border">
-          <div className="pl-4 pr-3 pt-2 pb-2.5 flex items-center justify-end">
+          <div className="pl-4 pr-3 pt-2 pb-2.5 flex items-center gap-1.5">
+            {state.git?.enabled && <>
+              <IconButton data-hint aria-label={t("版本管理")} disabled={state.locked || state.git.busy}
+                          onClick={() => send("versions")}>
+                <GitBranchIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+              </IconButton>
+              <span className="min-w-0 truncate text-2xs text-text-muted" title={state.git.error}>
+                {state.git.busy ? t("正在处理…") : state.git.error ? t("版本操作失败") : !state.git.initialized ? t("待初始化") : `${state.git.count} ${t("篇待提交")}`}
+              </span>
+            </>}
+            <span className="flex-1" />
+            {state.git?.enabled && state.git.initialized && <IconButton data-hint aria-label={t("提交更改")}
+                disabled={state.locked || state.git.busy || !state.git.count} onClick={() => send("commit")}>
+              <GitCommitIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+            </IconButton>}
             <IconButton tabIndex={0} disabled={state.locked} onClick={() => send("settings")}
                         data-hint aria-label={t("设置")}>
               <SettingsIcon className="w-4.5 h-4.5 stroke-[1.5]" />

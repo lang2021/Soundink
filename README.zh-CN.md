@@ -4,7 +4,7 @@
 
 Soundink 是一款本地优先的 macOS 录音与 Markdown 笔记应用，可以边说边看转录文字，并继续编辑、整理和回看笔记。应用结合 SwiftUI 桌面界面、结构化 Markdown 编辑器、本地语音识别和可选的本地校对模型。
 
-当前桌面应用为 **V0.20.0，构建 76**。构建目标为运行 macOS 26 或更新系统的 Apple 芯片 Mac。
+当前桌面应用为 **V0.21.0，构建 77**。构建目标为运行 macOS 26 或更新系统的 Apple 芯片 Mac。
 
 ## 主要功能
 
@@ -149,3 +149,5 @@ soundcanvas correct <id>
 Soundink 使用 MIT 许可，复用的 Scratch UI 组件和图标源码保留各自的署名与许可声明。[项目许可](LICENSE) · [Scratch 组件许可](Sidebar/LICENSE) · [图标声明](Sidebar/src/components/icons/LICENSE)
 
 版本历史改存到 `~/Library/Application Support/SoundCanvas/History` 下的本地 Git 仓库，保留自动保存和历史／恢复操作，旧副本经过字节校验后迁移。备份时请包含该目录。[存储与迁移说明](docs/History-Storage.md)
+
+每库 Git 开关、正文手动提交和逐篇恢复见[本地文件夹版本管理](docs/Folder-Versions.md)，原有笔记自动历史独立保留。

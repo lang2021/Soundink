@@ -33,10 +33,10 @@ suites=()
 if has ui; then
     ./script/build_sidebar.sh
     export SOUNDCANVAS_TEST_SIDEBAR="$PWD/Sidebar/dist/Sidebar.html"
-    suites+=(ReadingTests SidebarTests ClipboardTests ReferenceEditorTests)
+    suites+=(ReadingTests SidebarTests ClipboardTests ReferenceEditorTests FolderVersionUITests)
 fi
 if has refiner; then suites+=(LocalProofTests); fi
-if has journal; then suites+=(JournalTests JournalToolsTests RevisionTests GitHistoryTests); fi
+if has journal; then suites+=(JournalTests JournalToolsTests RevisionTests GitHistoryTests FolderVersionsTests); fi
 if has transcript; then suites+=(TranscriptTests); fi
 if has audio; then suites+=(FinishTests ReplayTests); fi
 if has transcript || has model; then ./script/prepare_vad.sh; fi

@@ -8,6 +8,16 @@ export function useText() {
 
 // Only UI labels pass through this dictionary. Never translate user text or storage keys.
 const english: Record<string, string> = {
+  "版本控制": "Version control",
+  "版本管理": "Version management",
+  "提交更改": "Commit changes",
+  "正在处理…": "Working…",
+  "版本操作失败": "Version action failed",
+  "待初始化": "Initialize versions",
+  "篇待提交": "pending notes",
+  "初始化本地版本": "Initialize local versions",
+  "仅控制当前文件夹的版本管理，笔记自动历史继续保留。": "Controls this folder’s version management. Automatic note history continues.",
+  "本地版本已就绪，可从侧栏底部查看和提交。": "Local versions are ready. View and commit from the sidebar footer.",
   "默认排版 · 系统无衬线 · 15 号 · 1.6 倍行距 · 标准宽度": "Default · System sans · 15 pt · 1.6 line height · Normal width",
   "个人术语库": "Glossary",
   "显示文件夹树": "Show folder tree",

@@ -4,6 +4,10 @@
 
 The original comparison on 2026-12-27 used Scratch 9a0cf13 and SoundCanvas V0.12.1; the earlier checklist observed V0.11.7. Reuse includes TipTap extensions, code languages and block math. Swift owns files, recording and history.
 
+## V0.21.0 local folder versions
+
+Settings → Folders → Version control and the fixed Git footer expose manual text commits independently from automatic note history. [Feature map and regressions](Folder-Versions.en.md) cover init, Changes/Commits, safe per-note restore and per-library ownership.
+
 ## V0.19.0 production override
 
 The default manuscript now uses the accepted original Scratch React editor. [Production integration](Reference-Editor.en.md) defines current entry points, checks and intentional reference behavior. The V0.18.14 rows below remain the previous renderer's baseline, not claims about the new default. ReferenceEditorTests checks the shipped original editor; native library, history and audio checks remain applicable.
